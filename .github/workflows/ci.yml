@@ -1,0 +1,68 @@
+# Every push and pull request: the installer and the launcher build on Windows and Linux, and the tests that
+# need no game pass. The runners never have a game file, so the recompiled game itself is not built here
+# (check-game-files.yml refuses anything derived from it).
+# The Windows job follows the one Davidstron23 wrote for crashott-dx12 (MIT).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Toolchain cache (pinned archives, checked by SHA-256)
+        uses: actions/cache@v4
+        with:
+          path: toolchain
+          key: toolchain-${{ runner.os }}-${{ hashFiles('tools/toolchain.py') }}
+
+      - name: Toolchain
+        run: python tools/toolchain.py check || python tools/toolchain.py fetch
+
+      - name: Unit tests
+        run: python -m unittest discover -s tests/unit -v
+
+      - name: Installer
+        run: python tools/setup.py --installer-only
+
+      - name: Launcher
+        shell: bash
+        run: |
+          export PATH="$PWD/toolchain/llvm-mingw/bin:$PWD/toolchain/cmake/bin:$PWD/toolchain/ninja:$PATH"
+          cmake --build build --target CrashLauncher
+
+      - name: Installer package (Windows)
+        if: runner.os == 'Windows'
+        run: python tools/make_installer.py ci --worktree
+
+      - name: Keep the Windows installer
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: CrashSetup-ci-windows
+          path: release/ci/CrashSetup-ci.exe
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
