@@ -1,7 +1,7 @@
 #pragma once
 
 // Skipping the intros, booting straight into a level or a save, and the game's milestones as
-// events for tests (direct_boot.cpp; README "Boot direto e eventos", runtime/NOTES.md).
+// events for tests (direct_boot.cpp; docs/internals/frontend-and-boot.md).
 //
 //   CRASH_SKIP_INTROS=1 / --skip-intros   no logo videos, no title screen: straight to the main menu
 //   CRASH_BOOT=<spec> / --boot <spec>     menu | level:<L1_E2> | load:<slot>[:continue|hub|<L1_E2>]

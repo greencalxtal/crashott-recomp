@@ -2176,7 +2176,7 @@ static int RunLauncher(int argc, char** argv)
                              info.rcWork.top + (workH - wh) / 2, ww, wh, nullptr, nullptr, instance, nullptr);
     if (!CreateDevice(g_hwnd))
     {
-        MessageBoxW(nullptr, L"Direct3D 11 não está disponível.", L"CrashLauncher", MB_OK | MB_ICONERROR);
+        MessageBoxW(nullptr, L"Direct3D 11 is not available.", L"CrashLauncher", MB_OK | MB_ICONERROR);
         return 1;
     }
     ShowWindow(g_hwnd, screenshot.empty() ? SW_SHOWDEFAULT : SW_SHOWNOACTIVATE);
@@ -2211,7 +2211,7 @@ static int RunLauncher(int argc, char** argv)
     if (!g_renderer)
     {
         Log("[launcher] no window: %s", SDL_GetError());
-        plat::ShowMessageBox("CrashLauncher", "Não foi possível abrir a janela (SDL).", plat::MessageKind::Error);
+        plat::ShowMessageBox("CrashLauncher", "The window could not be opened (SDL).", plat::MessageKind::Error);
         return 1;
     }
     SDL_SetWindowMinimumSize(g_window, 800, 480);

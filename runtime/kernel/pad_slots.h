@@ -1,7 +1,7 @@
 #pragma once
 
 // Which physical controller drives which game controller (the XamInput user index 0-3), so that
-// local co-op works with any mix of pads (pad_slots.cpp, runtime/NOTES.md "Co-op local").
+// local co-op works with any mix of pads (pad_slots.cpp; docs/internals/input-and-coop.md).
 //
 // Every XInput pad and every PlayStation pad read over HID (hid_pads.h) is one device. A PlayStation
 // pad that DS4Windows/DSX also present as a virtual Xbox pad (both visible) is recognised by its
@@ -42,7 +42,7 @@ namespace input::slots
     uint32_t KeyboardUser();
 
     // The devices connected now, for the settings screen: settings key ("xbox1", "playstation2"),
-    // name ("Controle 1", "DualSense (USB)") and player (0 = player 1, -1 = none).
+    // name ("Controller 1", "DualSense (USB)") and player (0 = player 1, -1 = none).
     struct Device
     {
         std::string key, name;

@@ -1,5 +1,4 @@
-// PlayStation pad light bars by what each player controls (pad_lights.h; runtime/NOTES.md "Barra de
-// luz dos controles PlayStation").
+// PlayStation pad light bars by what each player controls (pad_lights.h).
 //
 // Where the game keeps it:
 //   - CGameDatabase 0x824A76A4: +16 / +20 the actor each player controls (GetCurrentPlayer), +24 / +28

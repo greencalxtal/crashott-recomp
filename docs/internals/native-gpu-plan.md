@@ -1,19 +1,19 @@
 # Native GPU path: plan and status
 
-> **Resumo (PT-BR).** Objetivo: deixar a renderização mais nativa e mais rápida, sem a tradução da GPU do
-> Xbox 360 em tempo real, sem regressões. Medido em 2026-10-24 (base `a906172`, vila, 1080p, 5700X +
-> RTX 5080): **a thread do jogo passa 62% do quadro esperando o fence do quadro anterior** e o command
-> processor fica 44% ocioso: as duas threads trabalham **em série** (2,3 ms + 3,5 ms ≈ 5,8 ms por quadro,
-> 162 fps). A causa é o **tiling predicado** do D3D do Xbox: entre `BeginTiling` e `EndTiling` o D3D guarda
-> os comandos da cena numa lista e só os entrega à GPU no fim, uma vez por tile. A camada que o jogo usa
-> para desenhar é o backend Xenon do Pure3D (`pure3d::xn*`, nomes do RTTI), que faz quase todas as
-> chamadas ao D3D: 98 pontos de entrada D3D no total (`tools/d3d_map.py`). Plano: (1) shaders
-> pré-compilados na instalação; (2) **cena numa passada só, sem tiling** (ainda no caminho PM4: o maior
-> ganho esperado, ~1,5–2x, e acaba com os remendos de emenda de tile); (3) draws diretos: ganchos nas
-> funções D3D de draw que entregam o estado ao renderer sem gerar nem interpretar PM4; (4) recursos
-> nativos (texturas, buffers, render targets reais, resolves como cópias) com `--gpu-path pm4|native`;
-> (5) efeitos, DLSS/FSR, iluminação e texturas HD no caminho novo; (6) limpeza e (7) desempenho. Cada
-> marco tem testes, medição, commit e tarefas para o colaborador (seção "Tarefas").
+> **Summary.** Goal: make rendering more native and faster, without translating the Xbox 360 GPU in real
+> time, with no regressions. Measured on 2026-10-24 (base `a906172`, village, 1080p, 5700X + RTX 5080):
+> **the game thread spends 62% of the frame waiting for the previous frame's fence** and the command
+> processor is 44% idle: the two threads work **in series** (2.3 ms + 3.5 ms ≈ 5.8 ms per frame, 162 fps).
+> The cause is the **predicated tiling** of the Xbox's D3D: between `BeginTiling` and `EndTiling` D3D keeps
+> the scene's commands in a list and only hands them to the GPU at the end, once per tile. The layer the
+> game draws with is Pure3D's Xenon backend (`pure3d::xn*`, names from the RTTI), which makes almost every
+> D3D call: 98 D3D entry points in total (`tools/d3d_map.py`). Plan: (1) shaders precompiled at install
+> time; (2) **the scene in a single pass, without tiling** (still on the PM4 path: the largest expected
+> gain, ~1.5–2x, and it ends the tile-seam patches); (3) direct draws: hooks on the D3D draw functions that
+> hand the state to the renderer without generating or interpreting PM4; (4) native resources (textures,
+> buffers, real render targets, resolves as copies) with `--gpu-path pm4|native`; (5) effects, DLSS/FSR,
+> lighting and HD textures on the new path; (6) cleanup and (7) performance. Each milestone has tests, a
+> measurement, a commit and tasks for the collaborator ("Tasks" section).
 
 Status (2026-10-24): **M0, M1, M2, M3a and M8a are done and on `main`** (the `native-gpu` branch was merged
 and deleted; work continues on `main` only). The console-tiling path and the fallback switches were removed:
@@ -24,7 +24,7 @@ Owner of this file: whoever lands a milestone updates its row in [Milestones](#m
 [task board](#task-board-for-collaborators).
 
 Related: [graphics.md](graphics.md) (renderer facts), [performance.md](performance.md) (earlier rounds),
-[recompiler-and-runtime.md](recompiler-and-runtime.md), `runtime/NOTES.md` "Desempenho de CPU" and "Vulkan".
+[recompiler-and-runtime.md](recompiler-and-runtime.md).
 
 ## 1. Where the time goes today (measured)
 
@@ -180,7 +180,7 @@ Done in M2 (`runtime/gpu/tiling_hooks.cpp`; the only path since the merge into `
   they are keyed by the guest surface object (`D3DSurface`) instead; EDRAM aliasing tricks the game relies on
   must be kept explicitly: the depth-only clears into the velocity RT (`DEPTH_ALIAS_PS`, stencil ref 0x80 =
   neutral velocity), the 640-pitch 4x fast clear of the 1x depth, depth resolves to packed RGBA8 (stencil in
-  R) for the stencil shadows. Each one is a named case in the native code, with its NOTES reference.
+  R) for the stencil shadows. Each one is a named case in the native code, with a comment saying why.
 - Resolves become copies/blits (MSAA resolve, format conversion, exp bias, swap), to the same host textures
   the renderer's resolve targets use now (so the scene/velocity/depth resolves that DLSS/FSR and the lighting
   pass consume stay where they are).
@@ -384,7 +384,7 @@ listed so two people never edit the same file.
 | Task | Files | Needs | Done when |
 |---|---|---|---|
 | ~~T1 Shader precompile (M1)~~ done | `gpu/xenos_renderer.cpp` (`TestShaders` area only), `gpu/rhi_vulkan.cpp` (pipeline cache), `main.cpp` (flag), `tools/setup.py` | nothing | M1 test above passes |
-| ~~T2 Tiling bracket trace (M2 step 1)~~ done | new `gpu/tiling_hooks.cpp` (logging only) | nothing | a table of brackets per frame in NOTES |
+| ~~T2 Tiling bracket trace (M2 step 1)~~ done | new `gpu/tiling_hooks.cpp` (logging only) | nothing | a table of brackets per frame in this doc |
 | T3 Name the D3D entry points | new `gpu/native/d3d_functions.h`, this doc 2.1 | `tools/d3d_map.py`, Xbox 360 D3D API knowledge | every entry point has a name + confidence |
 | T4 Device shadow-state layout | new `gpu/native/d3d_device.h` | T3 for the draw/flush functions | the renderer state of one draw can be rebuilt from guest memory and matches the PM4 path (logged side by side) |
 | ~~T5 One-pass scene (M2)~~ done | `gpu/tiling_hooks.cpp`, `gpu/xenos_renderer.cpp` (`Resolve`, tile stash) | T2 | M2 checks pass, bench recorded |

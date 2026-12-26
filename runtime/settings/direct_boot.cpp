@@ -1,5 +1,5 @@
 // Skipping the intros, booting straight into a level or a save, and the game's milestones as
-// events (direct_boot.h; README "Boot direto e eventos", runtime/NOTES.md "Boot direto").
+// events (direct_boot.h; docs/internals/frontend-and-boot.md).
 //
 // The frontend is a fight tree (fighttrees\Frontend.bfig): nodes (screens) and exits numbered
 // together in file order, every node's conditions native code (sub_820F9BA8 returns the exit to

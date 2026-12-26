@@ -38,7 +38,7 @@ NGX_DLSS = (SDK + "lib/Linux_x86_64/rel/libnvidia-ngx-dlss.so.310.9.16",
 def main():
     for tool in ("clang++", "ld.lld"):
         if not shutil.which(tool):
-            raise SystemExit(f"falta {tool} nesta máquina (a de release)")
+            raise SystemExit(f"{tool} is missing on this (release) machine")
     sysroot = WORK.parent / "steamrt" / "sysroot"
     linux_sdl3.unpack_sysroot(linux_sdl3.download(*linux_sdl3.SYSROOT, linux_sdl3.DOWNLOADS / "steamrt" /
                                                   "com.valvesoftware.SteamRuntime.Sdk-amd64,i386-sniper-sysroot.tar.gz"), sysroot)

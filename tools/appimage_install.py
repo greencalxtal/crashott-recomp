@@ -128,9 +128,9 @@ def check_game(game):
     if not (game / "shaders").is_dir():
         missing.append("shaders/")
     if missing:
-        return f"{game} não parece o Crash of the Titans de Xbox 360: falta {', '.join(missing)}."
+        return f"{game} does not look like Crash of the Titans for Xbox 360: missing {', '.join(missing)}."
     if setup.sha256(game / "default.xex") != setup.XEX_SHA256:
-        return "Esse default.xex é de outra versão do jogo, que o CrashRecomp não suporta."
+        return "This default.xex is from another version of the game, which CrashRecomp does not support."
     return None
 
 
@@ -149,7 +149,7 @@ def copy_project(target, ui):
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(f, dest)
         if i % 200 == 0:
-            ui.update(0.15 * i / len(files), f"Copiando os arquivos de instalação ({i}/{len(files)})")
+            ui.update(0.15 * i / len(files), f"Copying the installation files ({i}/{len(files)})")
 
 
 def run_setup(project, install, game, subtitles, ui, log_path):
@@ -179,7 +179,7 @@ def run_setup(project, install, game, subtitles, ui, log_path):
             elif ui.kind == "text" and not line.startswith("@@"):
                 print("   " + line)
         code = proc.wait()
-    return None if code == 0 else (error or f"o setup.py saiu com o código {code}")
+    return None if code == 0 else (error or f"setup.py exited with code {code}")
 
 
 def write_desktop_entry(install, project):
@@ -202,11 +202,11 @@ def write_desktop_entry(install, project):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--game", help="a pasta do seu jogo ou o .iso dele (senão, pergunta)")
-    p.add_argument("--dir", help=f"onde instalar (padrão: {DEFAULT_DIR})")
-    p.add_argument("--subtitles", action="store_true", help="instala as legendas sem perguntar")
-    p.add_argument("--yes", action="store_true", help="sem perguntas: as respostas padrão")
-    p.add_argument("--text", action="store_true", help="no terminal, sem janelas")
+    p.add_argument("--game", help="your game folder or its .iso (otherwise asks)")
+    p.add_argument("--dir", help=f"where to install (default: {DEFAULT_DIR})")
+    p.add_argument("--subtitles", action="store_true", help="install the subtitles without asking")
+    p.add_argument("--yes", action="store_true", help="no questions: the default answers")
+    p.add_argument("--text", action="store_true", help="in the terminal, no windows")
     args = p.parse_args()
     ui = Ui(force_text=args.text)
 
@@ -218,26 +218,26 @@ def main():
             ui.error(problem)
             if args.game:
                 return 1
-        game = ui.choose_dir("Escolha a pasta do seu Crash of the Titans (default.xex, default.rcf...)", Path.home())
+        game = ui.choose_dir("Choose your Crash of the Titans folder (default.xex, default.rcf...)", Path.home())
         if game is None:
             return 1
         if game.suffix.lower() == ".iso" and game.is_file():  # typed in the terminal
             game = setup.unpack_iso(game)
 
     install = Path(args.dir).expanduser() if args.dir else DEFAULT_DIR
-    if not args.dir and not args.yes and not ui.question(f"Instalar em:\n{install}\n\n(Não = escolher outra pasta)"):
-        parent = ui.choose_dir("Escolha onde criar a pasta do jogo", Path.home())
+    if not args.dir and not args.yes and not ui.question(f"Install to:\n{install}\n\n(No = choose another folder)"):
+        parent = ui.choose_dir("Choose where to create the game folder", Path.home())
         if parent is None:
             return 1
         install = parent / TITLE
     subtitles = args.subtitles or (not args.yes and ui.question(
-        "Instalar as legendas (inglês e português)?\n\nSão baixadas da página do projeto (precisa de internet)."))
+        "Install the subtitles (English and Portuguese)?\n\nThey are downloaded from the project's page (needs internet)."))
 
     install = install.resolve()
     project = install / "CrashRecomp"
     project.mkdir(parents=True, exist_ok=True)
     log_path = install / "setup.log"
-    ui.begin("Preparando a instalação...")
+    ui.begin("Preparing the installation...")
     copy_project(project, ui)
     tag = (PAYLOAD / ".crashrecomp_version").read_text().strip() if (PAYLOAD / ".crashrecomp_version").is_file() else ""
     if tag:
@@ -245,18 +245,18 @@ def main():
     error = run_setup(project, install, game, subtitles, ui, log_path)
     ui.end()
     if error:
-        ui.error(f"A instalação falhou: {error}\n\nO registro completo está em:\n{log_path}")
+        ui.error(f"The installation failed: {error}\n\nThe full log is in:\n{log_path}")
         return 1
     entry = write_desktop_entry(install, project)
-    message = (f"Pronto! O jogo foi instalado em:\n{install}\n\n"
-               f"Ele está no menu de aplicativos (Jogos) como \"{TITLE}\".\n"
-               "No Steam Deck: no modo desktop, clique com o botão direito nele no menu e escolha "
-               "\"Adicionar à Steam\" para jogar no modo de jogo.")
+    message = (f"Done! The game was installed to:\n{install}\n\n"
+               f"It is in the application menu (Games) as \"{TITLE}\".\n"
+               "On the Steam Deck: in desktop mode, right-click it in the menu and choose "
+               "\"Add to Steam\" to play in game mode.")
     if args.yes:
         print(message)
         print(f"menu: {entry}")
         return 0
-    if ui.question(message + "\n\nAbrir o jogo agora?"):
+    if ui.question(message + "\n\nOpen the game now?"):
         subprocess.Popen([str(install / "CrashOTTDE")], cwd=install, start_new_session=True,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return 0

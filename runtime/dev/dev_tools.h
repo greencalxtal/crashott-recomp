@@ -1,7 +1,7 @@
 #pragma once
 
 // Developer leftovers of the retail game, exposed for tests and modding (dev_tools.cpp;
-// docs/dev_features.md, README "Recursos DEV").
+// docs/dev_features.md).
 //
 //   CRASH_DEV_LUA="<lua>"          Lua run inside the game's own script state (the game's
 //                                  luaL_loadbuffer + lua_pcall), on the game thread, between two

@@ -1,7 +1,6 @@
 // Free third-person camera (experimental): an orbit camera around the player that replaces the
 // game's scripted / volume cameras during gameplay. See free_camera.h for the idea; the guest
-// structures it relies on (all found by reading the recompiled code, runtime/NOTES.md "Câmera
-// livre"):
+// structures it relies on (all found by reading the recompiled code):
 //
 //   managers      sub_821FB4F0() = 0x824A7A24, manager i at +28 + 4*i: 4 = CCameraManager,
 //                 5 = CCollisionManager, 12 = CRenderManager, 18 = CCinematicsManager.

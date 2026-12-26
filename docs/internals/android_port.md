@@ -289,8 +289,7 @@ SM-G781B, Snapdragon 865 (SM8250), Adreno 650, Android 13 (API 33), 4 KB pages, 
       another 1.5 ms on the main PS (GPU 17.7 ms with the hoist above), but those runs lost the
       device as well, and the plain product too (one run), so it was not kept either.
     - **Implicit derivatives in uniform control flow (2026-10-27, branch `shader-linear`):**
-      the translator now samples with `SampleBias` wherever the whole quad runs the fetch
-      (runtime/NOTES.md, "Derivadas implícitas"). On the S20 FE it still lost the device (frames
+      the translator now samples with `SampleBias` wherever the whole quad runs the fetch. On the S20 FE it still lost the device (frames
       ~3370 and ~3590, the second without touching the main PS), while the old translation at
       800x360 (a faster GPU) ran 200 s: it is Turnip and implicit-LOD sampling, not timing. So the
       renderer turns it off on Turnip (`SupportsImplicitDerivatives`); the S25 Ultra (Qualcomm's

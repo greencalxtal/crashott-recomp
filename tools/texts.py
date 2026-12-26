@@ -190,7 +190,7 @@ def cmd_scan(args):
     for (bible, letter), variants in sorted(found.items()):
         for digest, places in variants.items():
             print(f"{bible:24} {letter} ({LANGUAGE_NAMES.get(letter, '?'):8}) {len(parsed[digest]['texts']):5} textos  "
-                  f"versão {digest}  em {len(places)} pacote(s)")
+                  f"version {digest}  in {len(places)} package(s)")
     return 0
 
 
@@ -204,15 +204,15 @@ def cmd_export(args):
         path = out / bible / f"{letter}.txt"
         path.parent.mkdir(parents=True, exist_ok=True)
         lines = [f"# {bible} / {letter} ({LANGUAGE_NAMES.get(letter, '?')}): {len(order)} textos, "
-                 f"{len(variants)} versão(ões) em {len(packages)} pacote(s): {', '.join(packages)}",
-                 "# Edite só o texto depois de ' = '. Escapes: \\n quebra de linha, \\\\ barra, \\uXXXX caractere",
-                 "# especial (ícones de botão). Não mude os hashes. Linhas apagadas ficam com o texto original.",
-                 "# Depois rode: python tools\\texts.py build --mod <nome>",
+                 f"{len(variants)} version(s) in {len(packages)} package(s): {', '.join(packages)}",
+                 "# Edit only the text after ' = '. Escapes: \\n line break, \\\\ backslash, \\uXXXX special",
+                 "# character (button icons). Don't change the hashes. Deleted lines keep the original text.",
+                 "# Then run: python tools\\texts.py build --mod <name>",
                  ""]
         lines += [f"{h:#010x} = {escape(texts[h])}" for h in order]
         path.write_text("\n".join(lines) + "\n", encoding="utf-8")
         total += 1
-    print(f"{total} arquivo(s) de texto em {out}")
+    print(f"{total} text file(s) in {out}")
     return 0
 
 
@@ -246,7 +246,7 @@ def cmd_build(args):
         edited = read_text_file(path)
         unknown = [h for h in edited if h not in baseline]
         if unknown:
-            raise SystemExit(f"{path}: hash(es) que não existem nesta bíblia: {', '.join(f'{h:#010x}' for h in unknown[:5])}")
+            raise SystemExit(f"{path}: hash(es) that don't exist in this bible: {', '.join(f'{h:#010x}' for h in unknown[:5])}")
         # A line counts as edited when it differs from what export wrote; it then replaces that
         # key in every version, while unedited keys keep each version's own text.
         changes = {h: t for h, t in edited.items() if t != baseline[h]}
@@ -262,7 +262,7 @@ def cmd_build(args):
             for entry_name, off in places:
                 edits.setdefault(entry_name, {})[off] = texts
                 touched += 1
-        print(f"{bible}/{letter}.txt: {len(changes)} texto(s) alterado(s), aplicado(s) em {touched} cópia(s)")
+        print(f"{bible}/{letter}.txt: {len(changes)} text(s) changed, applied to {touched} copy(ies)")
 
     out_root = Path(args.mods_dir) / args.mod / "rcf" / Path(ARCHIVE).stem
     for entry_name, chunks in sorted(edits.items()):
@@ -284,7 +284,7 @@ def cmd_build(args):
     if not changed_files:
         print("nenhum texto mudou; nada foi gerado")
     else:
-        print(f"mod '{args.mod}' pronto: {len(edits)} pacote(s) em {out_root}")
+        print(f"mod '{args.mod}' ready: {len(edits)} package(s) in {out_root}")
     return 0
 
 
@@ -371,21 +371,21 @@ def cmd_lang_init(args):
             print(f"{path} já existe; mantido")
             continue
         order, common, sections = pack_layout(variants, parsed)
-        lines = [f"# {bible}: textos do pacote de idioma '{args.id}' (base {args.base}, {LANGUAGE_NAMES.get(args.base, '?')}).",
-                 "# Traduza só o texto depois de ' = '. Mantenha os ícones de botão (± ² ³ ´ µ ¶ · ¸ ¹ º » ¼ ½ ¾),",
-                 "# © ® †, os espaços das pontas e os escapes (\\n quebra de linha, \\\\ barra, \\uXXXX). Não mude",
-                 "# os hashes. Chave sem linha = texto original. Confira com: python tools\\texts.py lang-check " + args.id,
+        lines = [f"# {bible}: texts of language pack '{args.id}' (base {args.base}, {LANGUAGE_NAMES.get(args.base, '?')}).",
+                 "# Translate only the text after ' = '. Keep the button icons (± ² ³ ´ µ ¶ · ¸ ¹ º » ¼ ½ ¾),",
+                 "# © ® †, the leading/trailing spaces and the escapes (\\n line break, \\\\ backslash, \\uXXXX). Don't",
+                 "# change the hashes. A key without a line = original text. Check with: python tools\\texts.py lang-check " + args.id,
                  ""]
         lines += [f"{h:#010x} = {escape(common[h])}" for h in order]
         for packages, diff in sections:
-            lines += ["", f"# Outra cópia desta bíblia ({len(diff)} chave(s) com outro texto nela):", f"[{' '.join(packages)}]"]
+            lines += ["", f"# Another copy of this bible ({len(diff)} key(s) with a different text in it):", f"[{' '.join(packages)}]"]
             lines += [f"{h:#010x} = {escape(t)}" for h, t in diff]
         path.write_text("\n".join(lines) + "\n", encoding="utf-8")
         written += 1
-        print(f"{path}: {len(order)} texto(s), {sum(len(d) for _, d in sections)} em {len(sections)} seção(ões) de outras cópias")
-    print(f"{written} arquivo(s) em {out}")
+        print(f"{path}: {len(order)} text(s), {sum(len(d) for _, d in sections)} in {len(sections)} section(s) of other copies")
+    print(f"{written} file(s) in {out}")
     packages = sorted({p for variants in base_texts(found, args.base).values() for places in variants.values() for p, _ in places})
-    print("pacotes com textos (packages do language.toml):")
+    print("packages with texts (packages in language.toml):")
     for p in packages:
         print(f'    "{p.replace(chr(92), "/")}",')
     return 0
@@ -403,9 +403,9 @@ def cmd_lang_check(args):
     wanted = sorted({p.lower() for variants in bibles.values() for places in variants.values() for p, _ in places})
     listed = sorted(p.replace("/", "\\").lower() for p in config.get("packages", []))
     for p in sorted(set(wanted) - set(listed)):
-        problems.append(f"language.toml: falta o pacote {p} em packages (os textos dele ficam no idioma base)")
+        problems.append(f"language.toml: package {p} is missing from packages (its texts stay in the base language)")
     for p in sorted(set(listed) - set(wanted)):
-        warnings.append(f"language.toml: {p} não tem textos do idioma base")
+        warnings.append(f"language.toml: {p} has no base-language texts")
 
     font = font_characters(_archive)
     for recipe in config.get("glyphs", []):  # "ã = a + ñ - n @ å": composed by the runtime
@@ -420,21 +420,21 @@ def cmd_lang_check(args):
         path = folder / "texts" / f"{bible}.txt"
         order, common, sections = pack_layout(variants, parsed)
         if not path.exists():
-            problems.append(f"{path}: não existe ({len(order)} texto(s) ficam no idioma base)")
+            problems.append(f"{path}: does not exist ({len(order)} text(s) stay in the base language)")
             continue
         pack_common, pack_sections = read_pack_texts(path)
         expected = [(None, common, order)] + [(packages, dict(diff), [h for h, _ in diff]) for packages, diff in sections]
         for h in pack_common:
             if h not in common:
-                problems.append(f"{path}:{pack_common[h][1]}: {h:#010x} não existe nesta bíblia")
+                problems.append(f"{path}:{pack_common[h][1]}: {h:#010x} does not exist in this bible")
         for package, texts in pack_sections.items():
             section = next((dict(diff) for packages, diff in sections if package in packages), None)
             if section is None:
-                problems.append(f"{path}: seção [{package}] não corresponde a uma cópia com textos diferentes")
+                problems.append(f"{path}: section [{package}] does not match a copy with different texts")
                 continue
             for h, (_t, number) in texts.items():
                 if h not in section:
-                    problems.append(f"{path}:{number}: {h:#010x} não tem texto diferente em {package} (use a linha comum)")
+                    problems.append(f"{path}:{number}: {h:#010x} has no different text in {package} (use the common line)")
         for packages, source, keys in expected:
             for h in keys:
                 total += 1
@@ -444,9 +444,9 @@ def cmd_lang_check(args):
                 if entry is None:
                     if packages is None or not english.strip():
                         if english.strip():
-                            warnings.append(f"{path}: {h:#010x} sem tradução")
+                            warnings.append(f"{path}: {h:#010x} not translated")
                     else:
-                        warnings.append(f"{path}: {h:#010x} sem tradução em [{' '.join(packages)}] (usa a linha comum)")
+                        warnings.append(f"{path}: {h:#010x} not translated in [{' '.join(packages)}] (uses the common line)")
                     continue
                 text, number = entry
                 where = f"{path.name}:{number} {h:#010x}"
@@ -454,18 +454,18 @@ def cmd_lang_check(args):
                 if text == english and any(c.isalpha() for c in english):
                     same += 1
                 if sorted(c for c in text if c in GLYPHS) != sorted(c for c in english if c in GLYPHS):
-                    problems.append(f"{where}: ícones/símbolos diferentes do original ({''.join(sorted(c for c in english if c in GLYPHS))!r})")
+                    problems.append(f"{where}: icons/symbols differ from the original ({''.join(sorted(c for c in english if c in GLYPHS))!r})")
                 if [c for c in text if ord(c) < 0x20 and c != "\n"] != [c for c in english if ord(c) < 0x20 and c != "\n"]:
-                    problems.append(f"{where}: códigos de controle diferentes do original")
+                    problems.append(f"{where}: control codes differ from the original")
                 lead = len(english) - len(english.lstrip(" ")), len(english) - len(english.rstrip(" "))
                 if english.strip() and (len(text) - len(text.lstrip(" ")), len(text) - len(text.rstrip(" "))) != lead:
-                    warnings.append(f"{where}: espaços nas pontas diferentes do original")
+                    warnings.append(f"{where}: leading/trailing spaces differ from the original")
                 if text.count("\n") != english.count("\n"):
-                    warnings.append(f"{where}: {text.count(chr(10))} quebra(s) de linha, o original tem {english.count(chr(10))}")
+                    warnings.append(f"{where}: {text.count(chr(10))} line break(s), the original has {english.count(chr(10))}")
                 missing = sorted({c for c in text if c not in font and c not in "\n" and c not in english})
                 if missing:
-                    problems.append(f"{where}: caractere(s) que a fonte do jogo não desenha: {''.join(missing)} "
-                                    "(use outro ou componha em glyphs no language.toml)")
+                    problems.append(f"{where}: character(s) the game's font cannot draw: {''.join(missing)} "
+                                    "(use another one or compose it under glyphs in language.toml)")
                 if len(english) <= 40 and len(text) > len(english) * 1.35 + 2 and english.strip():
                     long_lines.append((len(text) / max(1, len(english)), f"{where}: {len(english)} -> {len(text)} caracteres"))
 
@@ -476,18 +476,18 @@ def cmd_lang_check(args):
     if len(warnings) > args.max_warnings:
         print(f"aviso ... e mais {len(warnings) - args.max_warnings} aviso(s)")
     if args.long:
-        print("Textos curtos que ficaram bem mais longos (conferir na tela):")
+        print("Short texts that got much longer (check on screen):")
         for _ratio, line in sorted(long_lines, reverse=True)[:args.long]:
             print("      " + line)
-    print(f"{translated}/{total} texto(s) com linha no pacote; {same} igual(is) ao original; "
-          f"{len(problems)} erro(s), {len(warnings)} aviso(s), {len(long_lines)} texto(s) curto(s) bem mais longo(s)")
+    print(f"{translated}/{total} text(s) with a line in the pack; {same} same as the original; "
+          f"{len(problems)} error(s), {len(warnings)} warning(s), {len(long_lines)} short text(s) much longer")
     return 1 if problems else 0
 
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    parser = argparse.ArgumentParser(description="Exporta e reimporta os textos do jogo.")
-    parser.add_argument("--game", type=Path, default=DEFAULT_GAME, help="pasta do jogo (somente leitura)")
+    parser = argparse.ArgumentParser(description="Exports and re-imports the game's texts.")
+    parser.add_argument("--game", type=Path, default=DEFAULT_GAME, help="game folder (read only)")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("scan")
     p = sub.add_parser("export")
@@ -495,13 +495,13 @@ def main():
     p = sub.add_parser("build")
     p.add_argument("--mod", required=True)
     p.add_argument("--src", default=str(ROOT / "private" / "texts"))
-    p.add_argument("--mods-dir", default=str(ROOT / "dist" / "mods"), help="pasta de mods onde gravar (padrão: dist/mods, a do jogo)")
-    p = sub.add_parser("lang-init", help="cria languages/ID/texts a partir do idioma base")
+    p.add_argument("--mods-dir", default=str(ROOT / "dist" / "mods"), help="mods folder to write to (default: dist/mods, the game's)")
+    p = sub.add_parser("lang-init", help="create languages/ID/texts from the base language")
     p.add_argument("id")
-    p.add_argument("--base", default="E", help="letra do idioma base (padrão E, inglês)")
-    p = sub.add_parser("lang-check", help="confere um pacote de idioma")
+    p.add_argument("--base", default="E", help="base language letter (default E, English)")
+    p = sub.add_parser("lang-check", help="check a language pack")
     p.add_argument("id")
-    p.add_argument("--long", type=int, default=0, help="lista os N textos curtos que mais cresceram")
+    p.add_argument("--long", type=int, default=0, help="list the N short texts that grew the most")
     p.add_argument("--max-warnings", type=int, default=40)
     args = parser.parse_args()
     return {"scan": cmd_scan, "export": cmd_export, "build": cmd_build,

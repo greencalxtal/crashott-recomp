@@ -1,8 +1,5 @@
 # Recompiler and runtime
 
-Full write-ups: `runtime/NOTES.md` steps 1-17, GUIA "Funções engolidas", "Lendo o código do jogo",
-"Correções locais no XenonRecomp".
-
 ## Toolchain (`toolchain\`, `tools/toolchain.py`, `tools/buildenv.py`)
 
 - Default: the portable **llvm-mingw** (clang + lld + mingw-w64, UCRT, x86-64) + CMake + Ninja + the

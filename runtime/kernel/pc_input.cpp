@@ -480,7 +480,7 @@ namespace input::pc
 
     void Init()
     {
-        rcf_overlay::RegisterBuiltinPatch("default", "fighttrees\\frontend.bfig", "nos de gameplay x menus para teclado/mouse (so leitura)",
+        rcf_overlay::RegisterBuiltinPatch("default", "fighttrees\\frontend.bfig", "gameplay vs menu nodes for keyboard/mouse (read only)",
                                           FindGameplayNodes);
         menu_mouse::Init();
         hid::Start();

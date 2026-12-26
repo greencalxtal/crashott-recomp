@@ -2,7 +2,7 @@
 
 // Subtitles for the cutscenes and the in-game dialogue clips (the game has none).
 //
-// Text: a subtitle file per language (tools/subtitles.py, README "Legendas"):
+// Text: a subtitle file per language (tools/subtitles.py):
 //   [nis01]
 //   sound = english sound\rsd\english\c\c268899e25ed5279.rsd
 //   seconds = 103.363

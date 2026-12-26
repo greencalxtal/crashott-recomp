@@ -141,7 +141,7 @@ def main():
     parser.add_argument("--map", default=str(ROOT / "build" / "CrashRecomp.map"))
     parser.add_argument("--functions", default=str(ROOT / "private" / "symbols" / "functions.csv"))
     parser.add_argument("--top", type=int, default=25)
-    parser.add_argument("--min-share", type=float, default=0.5, help="threads com menos que isto (%% de um núcleo) ficam de fora")
+    parser.add_argument("--min-share", type=float, default=0.5, help="threads below this (%% of one core) are left out")
     parser.add_argument("--out")
     args = parser.parse_args()
 
@@ -191,7 +191,7 @@ def main():
     lines = []
     total_cycles = sum(totals.values()) or sum(t["cycles"] for t in per_thread.values())
     lines.append(f"duração {duration:.1f} s, {sum(t['samples'] for t in per_thread.values())} amostras, "
-                 f"{len(per_thread)} threads com amostras" if duration else "")
+                 f"{len(per_thread)} threads with samples" if duration else "")
     order = sorted(per_thread.items(), key=lambda kv: -totals.get(kv[0], kv[1]["cycles"]))
     # Approximate cores: cycles / (duration * nominal clock). The 5700X here runs ~4.4-4.6 GHz.
     clock = 4.5e9
@@ -206,7 +206,7 @@ def main():
             if root not in name:
                 name += f" / {root}"
         lines.append("")
-        lines.append(f"=== thread {tid} ({name}): {share:.1f}% de um núcleo a 4,5 GHz, {t['samples']} amostras ===")
+        lines.append(f"=== thread {tid} ({name}): {share:.1f}% of one core at 4.5 GHz, {t['samples']} samples ===")
         weight = t["cycles"] or 1
         lines.append("  self:")
         for fn, w in t["self"].most_common(args.top):

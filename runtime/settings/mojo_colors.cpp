@@ -1,5 +1,4 @@
-// "PS2" mojo colours (settings: [game] mojo_colors = "ps2" | "xbox360"; see runtime/NOTES.md,
-// "Cores do mojo").
+// "PS2" mojo colours (settings: [game] mojo_colors = "ps2" | "xbox360").
 //
 // On the Xbox 360 every mojo size looks the same. The mojos the game draws come from
 // package\PermanentContent.p3d (default.rcf), where the four meshes mojoSShape, mojoMShape,

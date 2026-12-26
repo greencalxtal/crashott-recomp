@@ -486,77 +486,77 @@ namespace settings
         std::string Serialize(const Values& v)
         {
             std::ostringstream out;
-            out << "# CrashRecomp: configuracoes do runtime (tela SETTINGS no menu principal).\n"
-                   "# Editavel a mao com o jogo fechado; valores invalidos voltam ao padrao.\n\n";
+            out << "# CrashRecomp: runtime settings (the SETTINGS screen in the main menu).\n"
+                   "# Editable by hand with the game closed; invalid values go back to the default.\n\n";
             if (!v.gamePath.empty())
                 out << "[paths]\n"
-                       "game = \"" << v.gamePath << "\"   # pasta do jogo (default.xex, default.rcf); sem esta linha: a pasta game\\ ao lado do exe\n\n";
+                       "game = \"" << v.gamePath << "\"   # game folder (default.xex, default.rcf); without this line: the game\\ folder next to the exe\n\n";
             out << "[audio]\n"
-                   "master = " << v.masterVolume << "     # 0-100, vale na hora\n"
-                   "music = " << v.musicVolume << "      # 0-100, musica (vale na hora)\n"
-                   "effects = " << v.effectsVolume << "    # 0-100, efeitos e ambiente (vale na hora)\n"
-                   "voice = " << v.voiceVolume << "      # 0-100, dialogos (vale na hora)\n"
-                   "output = \"" << AudioOutputName(v.audioOutput) << "\"   # stereo | 5.1 | 7.1: surround em PCM multicanal (receiver HDMI, TV com eARC; estereo se o dispositivo nao tiver as caixas), vale na hora\n\n"
+                   "master = " << v.masterVolume << "     # 0-100, applies at once\n"
+                   "music = " << v.musicVolume << "      # 0-100, music (applies at once)\n"
+                   "effects = " << v.effectsVolume << "    # 0-100, effects and ambience (applies at once)\n"
+                   "voice = " << v.voiceVolume << "      # 0-100, dialogue (applies at once)\n"
+                   "output = \"" << AudioOutputName(v.audioOutput) << "\"   # stereo | 5.1 | 7.1: multichannel PCM surround (HDMI receiver, TV with eARC; stereo if the device lacks the speakers), applies at once\n\n"
                    "[video]\n"
                    "window = \"" << WindowModeName(v.window) << "\"   # windowed | borderless | fullscreen\n"
                    "vsync = " << (v.vsync ? "true" : "false") << "\n"
-                   "fps_limit = " << v.fpsLimit << "   # 30 (original) | 60 | 120 | 0 = sem limite\n"
-                   "resolution = \"" << ResolutionOf(v.aspect, v.renderHeight).name << "\"   # resolucao interna: 1280x720 (original) | 1600x900 | 1920x1080 | 2560x1440 | 3840x2160; 21:9 2560x1080 | 3440x1440...; 32:9 5120x1440...; 16:10 1280x800...; 4:3 960x720, 1440x1080... (a largura segue aspect; vale ao sair da tela SETTINGS)\n"
-                   "aspect = \"" << AspectName(v.aspect) << "\"   # auto (o do monitor) | 4:3 (o 4:3 do jogo, com barras) | 16:9 (original) | 16:10 | 21:9 | 32:9: telas mais largas veem mais dos lados (vale ao sair da tela SETTINGS)\n"
-                   "gamma = " << v.gamma << "   # 50-150 %, gamma da imagem final (acima de 100 = mais clara; 100 = original), vale na hora\n"
-                   "saturation = " << v.saturation << "   # 0-200 %, saturacao das cores da imagem final (100 = original), vale na hora\n"
-                   "overlay = \"" << OverlayModeName(v.overlay) << "\"   # off | fps | frametime | full (F1 alterna)\n"
-                   "antialiasing = \"" << AntiAliasingName(v.antiAliasing) << "\"   # off | fxaa | smaa (pos-processamento da imagem final)\n"
-                   "gpu_safe_mode = \"" << v.gpuSafeMode << "\"   # off | on | lista: barriers, instances, serial, memory, depth, present, cache (telas pretas em alguns drivers; ao reiniciar)\n"
-                   "gpu_diagnostics = " << (v.gpuDiagnostics ? "true" : "false") << "   # detalhes da GPU e do driver no log (ao reiniciar)\n\n"
+                   "fps_limit = " << v.fpsLimit << "   # 30 (original) | 60 | 120 | 0 = unlimited\n"
+                   "resolution = \"" << ResolutionOf(v.aspect, v.renderHeight).name << "\"   # internal resolution: 1280x720 (original) | 1600x900 | 1920x1080 | 2560x1440 | 3840x2160; 21:9 2560x1080 | 3440x1440...; 32:9 5120x1440...; 16:10 1280x800...; 4:3 960x720, 1440x1080... (the width follows aspect; applies when you leave the SETTINGS screen)\n"
+                   "aspect = \"" << AspectName(v.aspect) << "\"   # auto (the monitor's) | 4:3 (the game's 4:3, with bars) | 16:9 (original) | 16:10 | 21:9 | 32:9: wider screens see more at the sides (applies when you leave the SETTINGS screen)\n"
+                   "gamma = " << v.gamma << "   # 50-150 %, final image gamma (above 100 = brighter; 100 = original), applies at once\n"
+                   "saturation = " << v.saturation << "   # 0-200 %, final image colour saturation (100 = original), applies at once\n"
+                   "overlay = \"" << OverlayModeName(v.overlay) << "\"   # off | fps | frametime | full (F1 cycles)\n"
+                   "antialiasing = \"" << AntiAliasingName(v.antiAliasing) << "\"   # off | fxaa | smaa (post-processing of the final image)\n"
+                   "gpu_safe_mode = \"" << v.gpuSafeMode << "\"   # off | on | a list: barriers, instances, serial, memory, depth, present, cache (for black screens on some drivers; needs a restart)\n"
+                   "gpu_diagnostics = " << (v.gpuDiagnostics ? "true" : "false") << "   # GPU and driver details in the log (needs a restart)\n\n"
                    "[graphics]\n"
-                   "upscaler = \"" << UpscalerName(v.upscaler) << "\"   # off | dlss (DLSS/DLAA, so NVIDIA RTX) | fsr (FSR 3.1, qualquer GPU) (vale ao sair da tela SETTINGS)\n"
-                   "upscaler_quality = \"" << UpscalerQualityName(v.upscalerQuality) << "\"   # native (DLAA / FSR Native AA) | quality | balanced | performance | ultra_performance (vale ao sair da tela SETTINGS)\n"
-                   "sharpness = " << v.sharpness << "   # 0-100, nitidez do FSR (RCAS); o DLSS 4 nao tem\n"
-                   "motion_blur = " << v.motionBlur << "   # 0-100 %, 0 = sem motion blur\n"
-                   "depth_of_field = " << v.depthOfField << "   # 0-100 %, 0 = sem profundidade de campo\n"
-                   "anisotropic_filtering = " << v.anisotropy << "   # 1 (desligado) | 2 | 4 | 8 | 16\n"
-                   "shadow_softness = " << v.shadowSoftness << "   # 0-200 %, raio do filtro das sombras (sombras por stencil: nao ha resolucao de sombra)\n"
-                   "shader_compilation = \"" << ShaderCompilationName(v.shaderCompilation) << "\"   # async (em segundo plano, sem engasgos) | sync (na hora do primeiro uso, como antes) | aggressive (async e pula por alguns quadros o que pode esperar) (vale na hora)\n"
-                   "hd_textures = " << (v.hdTextures ? "true" : "false") << "   # texturas HD das pastas hd_textures dos mods (tools\\hd_textures.py) (ao reiniciar)\n"
-                   "texture_dump = " << (v.textureDump ? "true" : "false") << "   # grava as texturas do jogo em userdata\\texture_dump para o tools\\hd_textures.py (ao reiniciar)\n"
-                   "hd_remaster = " << (v.hdRemaster ? "true" : "false") << "   # HD AI Remaster: texturas e modelos remasterizados por IA (data\\remaster_full ao lado do exe, ou so a fase 1 em data\\remaster_l1; README \"HD AI Remaster\") (reinicia o jogo)\n\n"
+                   "upscaler = \"" << UpscalerName(v.upscaler) << "\"   # off | dlss (DLSS/DLAA, NVIDIA RTX only) | fsr (FSR 3.1, any GPU) (applies when you leave the SETTINGS screen)\n"
+                   "upscaler_quality = \"" << UpscalerQualityName(v.upscalerQuality) << "\"   # native (DLAA / FSR Native AA) | quality | balanced | performance | ultra_performance (applies when you leave the SETTINGS screen)\n"
+                   "sharpness = " << v.sharpness << "   # 0-100, FSR sharpness (RCAS); DLSS 4 has none\n"
+                   "motion_blur = " << v.motionBlur << "   # 0-100 %, 0 = no motion blur\n"
+                   "depth_of_field = " << v.depthOfField << "   # 0-100 %, 0 = no depth of field\n"
+                   "anisotropic_filtering = " << v.anisotropy << "   # 1 (off) | 2 | 4 | 8 | 16\n"
+                   "shadow_softness = " << v.shadowSoftness << "   # 0-200 %, shadow filter radius (stencil shadows: there is no shadow resolution)\n"
+                   "shader_compilation = \"" << ShaderCompilationName(v.shaderCompilation) << "\"   # async (in the background, no stutter) | sync (on first use, as before) | aggressive (async, and skips for a few frames what can wait) (applies at once)\n"
+                   "hd_textures = " << (v.hdTextures ? "true" : "false") << "   # HD textures from the mods' hd_textures folders (tools\\hd_textures.py) (needs a restart)\n"
+                   "texture_dump = " << (v.textureDump ? "true" : "false") << "   # writes the game's textures to userdata\\texture_dump for tools\\hd_textures.py (needs a restart)\n"
+                   "hd_remaster = " << (v.hdRemaster ? "true" : "false") << "   # HD AI Remaster: AI-remastered textures and models (data\\remaster_full next to the exe, or only level 1 in data\\remaster_l1) (restarts the game)\n\n"
                    "[game]\n"
                    "language = \"" << v.language << "\"   # ";
             for (size_t i = 0; i < LANGUAGES.size(); i++)
                 out << (i ? " | " : "") << LANGUAGES[i].id;
-            out << " (reinicia o jogo; os da pasta languages\\ usam as vozes do idioma base)\n";
+            out << " (restarts the game; those in languages\\ use the base language's voices)\n";
             out << "mojo_colors = \"" << (v.ps2MojoColors ? "ps2" : "xbox360")
-                << "\"   # ps2 (mojo grande azul bem claro, extra grande roxo lilas) | xbox360 (todos azuis, como no original) (reinicia o jogo)\n";
-            out << "subtitles = " << (v.subtitles ? "true" : "false") << "   # legendas nas cenas e falas (tools\\subtitles.py; README \"Legendas\")\n"
-                << "subtitle_size = " << v.subtitleSize << "   # 50-200 %, tamanho da letra das legendas\n"
-                << "subtitle_background = " << v.subtitleBackground << "   # 0-100 %, opacidade da caixa atras das legendas (0 = so contorno)\n"
-                << "coop_mode = \"" << (v.coopLeapfrog ? "leapfrog" : "piggyback") << "\"   # leapfrog (pula-sela) | piggyback (cavalinho), vale na hora\n"
-                << "invert_axis = " << (v.invertAxis ? "true" : "false") << "   # inverter eixo (a opcao do jogo), vale na hora\n"
-                << "autosave = " << (v.autosave ? "true" : "false") << "   # salvamento automatico no slot escolhido; false = nunca\n"
-                << "skip_cutscenes = " << (v.skipCutscenes ? "true" : "false") << "   # segurar B (ou ESC) pula cenas e videos, com aviso no canto; vale na hora\n"
-                << "discord = " << (v.discord ? "true" : "false") << "   # Discord Rich Presence: o jogo, o episodio e o tempo de jogo no perfil do Discord; vale na hora\n\n";
+                << "\"   # ps2 (big mojo pale blue, extra big lilac purple) | xbox360 (all blue, as the original) (restarts the game)\n";
+            out << "subtitles = " << (v.subtitles ? "true" : "false") << "   # subtitles for cutscenes and dialogue (tools\\subtitles.py)\n"
+                << "subtitle_size = " << v.subtitleSize << "   # 50-200 %, subtitle font size\n"
+                << "subtitle_background = " << v.subtitleBackground << "   # 0-100 %, opacity of the box behind subtitles (0 = outline only)\n"
+                << "coop_mode = \"" << (v.coopLeapfrog ? "leapfrog" : "piggyback") << "\"   # leapfrog | piggyback, applies at once\n"
+                << "invert_axis = " << (v.invertAxis ? "true" : "false") << "   # invert axis (the game's option), applies at once\n"
+                << "autosave = " << (v.autosave ? "true" : "false") << "   # autosave to the chosen slot; false = never\n"
+                << "skip_cutscenes = " << (v.skipCutscenes ? "true" : "false") << "   # hold B (or ESC) to skip cutscenes and videos, with a prompt in the corner; applies at once\n"
+                << "discord = " << (v.discord ? "true" : "false") << "   # Discord Rich Presence: the game, episode and play time on your Discord profile; applies at once\n\n";
             out << SerializeControls(v.controls);
             out << "\n[camera]\n"
-                << "free_camera = " << (v.freeCamera ? "true" : "false") << "   # camera livre em terceira pessoa (experimental; README \"Camera livre\"), vale na hora\n"
-                << "sensitivity = " << v.cameraSensitivity << "   # 25-300 %, velocidade do analogico direito / mouse\n"
-                << "invert_y = " << (v.cameraInvertY ? "true" : "false") << "   # inverte o eixo vertical da camera\n";
+                << "free_camera = " << (v.freeCamera ? "true" : "false") << "   # free third-person camera (experimental), applies at once\n"
+                << "sensitivity = " << v.cameraSensitivity << "   # 25-300 %, right stick / mouse speed\n"
+                << "invert_y = " << (v.cameraInvertY ? "true" : "false") << "   # inverts the camera's vertical axis\n";
             out << "\n[lighting]\n"
-                << "ssao = \"" << AoQualityName(v.ssao) << "\"   # off | low (meia resolucao) | high (resolucao cheia): oclusao de ambiente em espaco de tela (README \"Iluminacao (remaster)\"), vale na hora\n"
-                << "gi = " << (v.gi ? "true" : "false") << "   # luz indireta de um rebote em espaco de tela (a cor das superficies proximas), vale na hora\n"
-                << "gi_intensity = " << v.giIntensity << "   # 0-200 %, intensidade da luz indireta\n"
-                << "contact_shadows = " << (v.contactShadows ? "true" : "false") << "   # sombras de contato sob personagens, objetos e beiradas, vale na hora\n"
-                << "soft_shadows = " << (v.softShadows ? "true" : "false") << "   # sombras do jogo com filtro mais largo e suave (disco girado), vale na hora\n";
+                << "ssao = \"" << AoQualityName(v.ssao) << "\"   # off | low (half resolution) | high (full resolution): screen-space ambient occlusion, applies at once\n"
+                << "gi = " << (v.gi ? "true" : "false") << "   # one-bounce screen-space indirect light (the colour of nearby surfaces), applies at once\n"
+                << "gi_intensity = " << v.giIntensity << "   # 0-200 %, indirect light intensity\n"
+                << "contact_shadows = " << (v.contactShadows ? "true" : "false") << "   # contact shadows under characters, objects and ledges, applies at once\n"
+                << "soft_shadows = " << (v.softShadows ? "true" : "false") << "   # the game's shadows with a wider, softer filter (rotated disc), applies at once\n";
             out << "\n[multiplayer]\n"
-                << "color = \"" << v.mpColour << "\"   # a cor do seu Crash no multijogador: orange | red | pink | purple | blue | cyan | green | yellow | brown | white | gray | black\n";
+                << "color = \"" << v.mpColour << "\"   # your Crash's colour in multiplayer: orange | red | pink | purple | blue | cyan | green | yellow | brown | white | gray | black\n";
             out << "\n[dev]\n"
-                << "console = " << (v.devConsole ? "true" : "false") << "   # console de desenvolvedor (tecla antes do 1 ou F10; guia, \"Console de desenvolvedor\"), vale na hora\n"
-                << "hulk_skin = " << (v.hulkSkin ? "true" : "false") << "   # a skin Crash_Hulk (nao usada no jogo original) no menu de skins; o console liga com \"unlock skin hulk\"\n";
+                << "console = " << (v.devConsole ? "true" : "false") << "   # developer console (key left of 1, or F10; docs/dev_features.md), applies at once\n"
+                << "hulk_skin = " << (v.hulkSkin ? "true" : "false") << "   # the Crash_Hulk skin (unused in the original game) in the skin menu; the console turns it on with \"unlock skin hulk\"\n";
             out << "\n[multiplayer]\n"
-                << "name = \"" << v.mpName << "\"   # o nome do jogador online (A-Z 0-9, ate 12 letras), digitado na tela MULTIPLAYER; vazio: CRASH_MP_NAME ou o usuario do sistema\n";
+                << "name = \"" << v.mpName << "\"   # your online player name (A-Z 0-9, up to 12), typed on the MULTIPLAYER screen; empty: CRASH_MP_NAME or the system user\n";
             out << "\n[launcher]\n"
-                << "view = \"" << (v.launcherAdvanced ? "advanced" : "simple") << "\"   # simple (as opcoes principais) | advanced (todas as abas): a ultima vista do CrashLauncher\n"
-                << "skip = " << (v.launcherSkip ? "true" : "false") << "   # Android: o app abre direto o jogo, sem o launcher (segure o icone > Launcher para voltar)\n";
+                << "view = \"" << (v.launcherAdvanced ? "advanced" : "simple") << "\"   # simple (the main options) | advanced (every tab): CrashLauncher's last view\n"
+                << "skip = " << (v.launcherSkip ? "true" : "false") << "   # Android: the app opens the game directly, without the launcher (hold the icon > Launcher to go back)\n";
             return out.str();
         }
     }

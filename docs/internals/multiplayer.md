@@ -1,8 +1,8 @@
 # Online multiplayer (prototype, M0 / M1 / M2 / streaming)
 
 Feasibility work for an online mode of up to 5 players (branch `online-coop`, 2026-10-28). Local co-op stays
-the game's own 2 players. Full write-up in Portuguese: `runtime/NOTES.md`, "Multijogador online
-(protótipo)". Code: `runtime/online/` (`mp.h`). **Everything is off unless `CRASH_MP=1` or a session is
+the game's own 2 players.
+Code: `runtime/online/` (`mp.h`). **Everything is off unless `CRASH_MP=1` or a session is
 opened from the main menu's MULTIPLAYER** ("Lobby" below); with it off no hook changes anything.
 
 | Switch | What |

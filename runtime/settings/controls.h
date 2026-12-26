@@ -19,7 +19,7 @@
 //   lightbar = true             # PlayStation pads: the light bar follows the player (kernel/pad_lights.h)
 //
 // The game's own controls (scripts\mixins\inputmap_methods.lua, Crash.bfig/Crashlua.blua; see
-// runtime/NOTES.md "Controles de PC"): A jump, X light attack, Y heavy attack, B action/jack/
+// docs/internals/input-and-coop.md): A jump, X light attack, Y heavy attack, B action/jack/
 // counter, RT block (+ stick: dodge; in the air: slide), RB finishing move, LB modifier (LB+Y
 // cheer...), and the left stick rotated (7 of its 8 octants within 0.75 s) for the spin moves.
 

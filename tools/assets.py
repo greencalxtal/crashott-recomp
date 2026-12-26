@@ -247,7 +247,7 @@ def cmd_extract(args, extract=True):
     for name in names:
         path = Path(args.game) / f"{name}.rcf"
         if not path.exists():
-            print(f"{name}: {path} não existe, pulando")
+            print(f"{name}: {path} does not exist, skipping")
             continue
         total, done, skipped = scan_archive(path, name, index, extract)
         if extract:
@@ -315,12 +315,12 @@ def main(argv):
     sub = p.add_subparsers(dest="cmd", required=True)
     for name in ("extract", "index"):
         s = sub.add_parser(name)
-        s.add_argument("--archive", action="append", help="só este .rcf (sem extensão); pode repetir")
+        s.add_argument("--archive", action="append", help="only this .rcf (no extension); repeatable")
         s.add_argument("--game", default=str(DEFAULT_GAME))
     s = sub.add_parser("verify")
     s.add_argument("--archive", action="append")
     s.add_argument("--game", default=str(DEFAULT_GAME))
-    s.add_argument("--sample", type=int, default=0, help="só N entradas sorteadas por .rcf (0 = todas)")
+    s.add_argument("--sample", type=int, default=0, help="only N random entries per .rcf (0 = all)")
     sub.add_parser("status")
     s = sub.add_parser("all", help="extract + audio export/videos + textures + models")
     s.add_argument("--game", default=str(DEFAULT_GAME))

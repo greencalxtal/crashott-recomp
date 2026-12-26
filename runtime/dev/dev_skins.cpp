@@ -1,5 +1,5 @@
 // Crash's skins: the console's "skin" / "unlock skin" commands and the unused Crash_Hulk skin
-// (dev_tools.h; docs/dev_features.md "Skins"; README "Console de desenvolvedor").
+// (dev_tools.h; docs/dev_features.md).
 //
 // How the game applies a skin (the HUB's voodoo dolls -> SkinSelectionScreen -> "wear"):
 //

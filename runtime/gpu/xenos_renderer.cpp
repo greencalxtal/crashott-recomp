@@ -174,7 +174,7 @@ namespace gpu::renderer
         // (~25 MB per frame in the village). XXH3's accumulation on SSE2 lanes: per 16 bytes, a
         // 32x32->64 multiply of the input (xor a key) by its own swapped halves, plus the input,
         // into 64-bit accumulators. ~2.5x the speed of HashBytes, whose 64-bit multiply chain
-        // limited it to ~7.5 GB/s (tools/perf, runtime/NOTES.md "Desempenho"). Only compared with
+        // limited it to ~7.5 GB/s (tools/perf). Only compared with
         // itself (TextureEntry::contentHash), so it never has to match HashBytes.
         uint64_t HashContent(const void* data, size_t size, uint64_t seed = 0)
         {
@@ -3688,7 +3688,7 @@ float4 main(float4 position : SV_Position) : SV_Target
             }
             if (polygonal)
             {
-                // Window space, y down (see runtime/NOTES.md, "Chiratta de capacete"):
+                // Window space, y down:
                 // - PA_SU_SC_MODE_CNTL.face only orients culling: 0 = counter-clockwise is front,
                 //   1 = clockwise (the 360's D3DCULL_CW is 2 = cull_back with face 0, D3DCULL_CCW is
                 //   6 = cull_back with face 1). The game culls only mirrored characters (scientist
@@ -4153,8 +4153,6 @@ float4 main(float4 position : SV_Position) : SV_Target
             // The log says which part failed (driver, GPU features, dxcompiler.dll).
             Log("[gpu] no Vulkan device: the game cannot be shown");
             plat::ShowMessageBox("Crash of the Titans (CrashRecomp)",
-                                 "O jogo precisa de uma placa de vídeo com Vulkan 1.3 (driver atualizado) e do dxcompiler.dll ao lado do "
-                                 "executável do jogo.\n\n"
                                  "The game needs a Vulkan 1.3 GPU (an up-to-date driver) and dxcompiler.dll next to the game's exe.",
                                  plat::MessageKind::Error, g_window);
             plat::ExitProcess(3);

@@ -6,7 +6,7 @@ file_path = "../private/default.xex"
 out_directory_path = "../generated/ppc"
 switch_table_file_path = "Crash_switch_tables.toml"
 
-# Optimizations (2026-10-22, runtime/NOTES.md "Desempenho"): registers as C++ locals instead of
+# Optimizations (2026-10-22): registers as C++ locals instead of
 # PPCContext fields, so the compiler keeps them in host registers. The runtime reads LR only in
 # logs, CTR only in the unmapped-indirect-call report. non_argument_as_local breaks the SEH
 # __finally funclets, which get the parent's frame in r12 (sub_82268B14: addi r31,r12,-320).

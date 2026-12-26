@@ -1,4 +1,4 @@
-// The frontend as a PC game (pc_frontend.h; runtime/NOTES.md, "Frontend de PC"). Built-in patches
+// The frontend as a PC game (pc_frontend.h; docs/internals/frontend-and-boot.md). Built-in patches
 // of default.rcf entries, all found by content (not by offsets) and left alone when the content is
 // not what they expect (another version of the game, or a mod that changed that part):
 //
@@ -605,14 +605,14 @@ namespace settings
 
     void RegisterPcFrontendPatches()
     {
-        rcf_overlay::RegisterBuiltinPatch("default", "fighttrees\\frontend.bfig", "SAIR DO JOGO e Y de armazenamento", PatchFrontendBfig);
-        rcf_overlay::RegisterEntryRewrite("default", "package\\cdd70a8c.p3d", "item SAIR DO JOGO", AddQuitItem);
+        rcf_overlay::RegisterBuiltinPatch("default", "fighttrees\\frontend.bfig", "EXIT GAME and the storage Y button", PatchFrontendBfig);
+        rcf_overlay::RegisterEntryRewrite("default", "package\\cdd70a8c.p3d", "EXIT GAME item", AddQuitItem);
         size_t bibles = 0;
         const char* const* packages = FrontendBiblePackages(bibles);
         for (size_t i = 0; i < bibles; i++)
             rcf_overlay::RegisterEntryRewrite("default", packages[i], "texto MULTIPLAYER",
                                               [](std::vector<uint8_t>& data) { return AddFrontendTextKey(data, MULTIPLAYER_KEY, MultiplayerText); });
         for (const char* package : TEXT_PACKAGES)
-            rcf_overlay::RegisterBuiltinPatch("default", package, "textos de PC (sem Xbox 360)", PatchTexts);
+            rcf_overlay::RegisterBuiltinPatch("default", package, "PC texts (no Xbox 360)", PatchTexts);
     }
 }

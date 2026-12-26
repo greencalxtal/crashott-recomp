@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-// The frontend as a PC game (runtime/NOTES.md, "Frontend de PC"): an EXIT GAME item on the main
+// The frontend as a PC game (docs/internals/frontend-and-boot.md): an EXIT GAME item on the main
 // menu, no storage device button (Y) on any screen, and the texts that mention the Xbox 360, its
 // storage devices or its Guide button reworded for the PC in every language. Built-in patches of
 // default.rcf entries (rcf_overlay), applied as the game opens the archive; game files untouched.

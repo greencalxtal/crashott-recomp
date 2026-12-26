@@ -1,6 +1,6 @@
 #pragma once
 
-// The cheat menu (cheat_menu.cpp; docs/dev_features.md "Menu de cheats", README "Cheats").
+// The cheat menu (cheat_menu.cpp; docs/dev_features.md).
 //
 // Opened from the game's pause with a code, as the game's own cheats are (pause, hold RT, X X Y A =
 // Big Head, Y X Y A = Shadow Crash; dev_cheats.cpp):

@@ -69,14 +69,14 @@ def texts(data, start, end):
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    parser = argparse.ArgumentParser(description="Mostra a árvore do frontend (Frontend.bfig) com os números do jogo.")
-    parser.add_argument("--bfig", default=str(DEFAULT_BFIG), help="o Frontend.bfig (padrão: o extraído em private/)")
-    parser.add_argument("--node", type=int, help="só este nó/saída e o que está abaixo dele")
-    parser.add_argument("--find", help="só os registros cujo nome ou snippet contém o texto")
+    parser = argparse.ArgumentParser(description="Shows the frontend tree (Frontend.bfig) with the game's numbers.")
+    parser.add_argument("--bfig", default=str(DEFAULT_BFIG), help="the Frontend.bfig (default: the one extracted into private/)")
+    parser.add_argument("--node", type=int, help="only this node/output and what is below it")
+    parser.add_argument("--find", help="only records whose name or snippet contains the text")
     args = parser.parse_args()
     path = Path(args.bfig)
     if not path.is_file():
-        raise SystemExit(f"{path} não existe: extraia o default.rcf com tools/assets.py ou passe --bfig")
+        raise SystemExit(f"{path} does not exist: extract default.rcf with tools/assets.py or pass --bfig")
     rows = records(path.read_bytes())
     names = {number: name for number, _, name, _, _, _ in rows}
     children = {}

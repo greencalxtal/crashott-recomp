@@ -38,17 +38,11 @@ SUBTITLES = [ROOT / "private" / "subtitles" / "english.txt", ROOT / "languages" 
 REMASTER_README = """HD AI Remaster - CrashRecomp (fan-made, optional)
 ==================================================
 
-EN: AI-upscaled textures (4x-UltraSharp, up to 2048 px) and Catmull-Clark subdivided models for the
+AI-upscaled textures (4x-UltraSharp, up to 2048 px) and Catmull-Clark subdivided models for the
 whole game. Experimental: tested in game on L1_E1, L3_E2 and L5_E3 (about 30 fps, no crash); report
 problems on the repository. Install with the installer (HD AI REMASTER = ON) or
 `python tools\\setup.py --remaster`, then turn on HD AI REMASTER in the launcher or in SETTINGS >
 DEFINITIVE EDITION. It needs the game: these files only replace parts of your own default.rcf.
-
-PT-BR: texturas ampliadas por IA (4x-UltraSharp, até 2048 px) e modelos suavizados (Catmull-Clark)
-no jogo todo. Experimental: testado no jogo em L1_E1, L3_E2 e L5_E3 (cerca de 30 fps, sem crash);
-avise de problemas no repositório. Instale pelo instalador (HD AI REMASTER = LIGADO) ou com
-`python tools\\setup.py --remaster` e ligue HD AI REMASTER no launcher ou em SETTINGS > DEFINITIVE
-EDITION. Precisa do jogo: estes arquivos só substituem partes do seu próprio default.rcf.
 """
 
 
@@ -68,10 +62,10 @@ def xenon_source(prefix):
     import setup  # XENON_COMMIT, XENON_PATCH
     head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=xenon, capture_output=True, text=True).stdout.strip()
     if head != setup.XENON_COMMIT:
-        raise SystemExit(f"tools/XenonRecomp está em {head[:10]}, não em {setup.XENON_COMMIT[:10]}: rode tools/setup.py")
+        raise SystemExit(f"tools/XenonRecomp is at {head[:10]}, not at {setup.XENON_COMMIT[:10]}: run tools/setup.py")
     if subprocess.run(["git", "apply", "--reverse", "--check", "--ignore-whitespace", str(setup.XENON_PATCH)],
                       cwd=xenon, capture_output=True).returncode != 0:
-        raise SystemExit("tools/XenonRecomp não tem exatamente o patches/XenonRecomp.patch aplicado")
+        raise SystemExit("tools/XenonRecomp does not have exactly patches/XenonRecomp.patch applied")
     names = subprocess.run(["git", "ls-files", "--recurse-submodules", "-z"], cwd=xenon, capture_output=True,
                            text=True, check=True).stdout.split("\0")
     return [(xenon / n, f"{prefix}/tools/XenonRecomp/{n}") for n in names if n and (xenon / n).is_file()]
@@ -103,12 +97,12 @@ def main():
     if "source" in only:
         status = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True).stdout
         if status.strip():
-            print("aviso: há mudanças não commitadas; o zip usa o HEAD", flush=True)
+            print("warning: there are uncommitted changes; the zip uses HEAD", flush=True)
         source = out / f"{prefix}.zip"
         subprocess.run(["git", "archive", "--format=zip", f"--prefix={prefix}/", "-o", str(source), "HEAD"], cwd=ROOT, check=True)
         setup = ROOT / "build" / "CrashSetup.exe"
         if not setup.is_file():
-            raise SystemExit("build\\CrashSetup.exe não existe: cmake --build build --target CrashSetup")
+            raise SystemExit("build\\CrashSetup.exe does not exist: cmake --build build --target CrashSetup")
         if toolchain.missing():
             raise SystemExit("toolchain\\ incompleta: python tools\\toolchain.py fetch")
         xenon = xenon_source(prefix)
@@ -149,7 +143,7 @@ def main():
             parts.append(current)
         for i, group in enumerate(parts, 1):
             zip_files(out / f"{prefix}-HD-AI-Remaster.part{i}.zip", group, lambda f: f.relative_to(ROOT).as_posix(),
-                      extra={"private/remaster_full/LEIA-README.txt": REMASTER_README} if i == 1 else None)
+                      extra={"private/remaster_full/README.txt": REMASTER_README} if i == 1 else None)
 
     sums = out / "SHA256SUMS.txt"
     # The Linux installer (CrashSetup-<tag>-x86_64.AppImage, tools/make_appimage.py): listed when it is

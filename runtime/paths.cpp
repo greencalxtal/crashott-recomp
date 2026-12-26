@@ -39,11 +39,11 @@ namespace paths
         {
             while (true)
             {
-                fs::path folder = plat::PickFolder("CrashRecomp: escolha a pasta do jogo (com default.xex e default.rcf)", owner);
+                fs::path folder = plat::PickFolder("CrashRecomp: choose the game folder (with default.xex and default.rcf)", owner);
                 if (folder.empty() || IsGameFolder(folder))
                     return folder;
-                plat::ShowMessageBox("CrashRecomp", "Essa pasta não tem default.xex e default.rcf.\n\n"
-                                     "Escolha a pasta com os arquivos do seu Crash of the Titans (Xbox 360).",
+                plat::ShowMessageBox("CrashRecomp", "That folder has no default.xex and default.rcf.\n\n"
+                                     "Choose the folder with your Crash of the Titans (Xbox 360) files.",
                                      plat::MessageKind::Warning, owner);
             }
         }
@@ -143,9 +143,9 @@ namespace paths
         {
             Log("[paths] no game folder: give --game <folder>, put the game in %s or set [paths] game in %s",
                 (player / "game").string().c_str(), (g_userData / "settings.toml").string().c_str());
-            plat::ShowMessageBox("CrashRecomp", "Sem a pasta do jogo não dá para abrir o CrashRecomp.\n\n"
-                                 "Coloque os arquivos do jogo (default.xex, default.rcf...) na pasta game\\ ao lado do "
-                                 "executável do jogo, ou abra de novo e escolha a pasta.", plat::MessageKind::Error);
+            plat::ShowMessageBox("CrashRecomp", "CrashRecomp can't start without the game folder.\n\n"
+                                 "Put the game files (default.xex, default.rcf...) in the game\\ folder next to the "
+                                 "game's executable, or start again and choose the folder.", plat::MessageKind::Error);
             return false;
         }
         if (g_xex.empty())

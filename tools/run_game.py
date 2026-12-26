@@ -108,7 +108,7 @@ def load_config(path):
             continue
         for name, profile in recorded.items():
             if name in profiles:
-                print(f"aviso: o perfil {name} de {file.name} já existe em run.toml; usando o de run.toml")
+                print(f"warning: profile {name} from {file.name} already exists in run.toml; using run.toml's")
                 continue
             profile["_file"] = str(file)
             profiles[name] = profile
@@ -119,8 +119,8 @@ def load_config(path):
     if not paths.get("game"):
         game = buildenv.game_folder()
         if game is None:
-            raise SystemExit("pasta do jogo desconhecida: rode python tools\\setup.py --game <pasta> ou ponha "
-                             "[paths] game em config/local.toml")
+            raise SystemExit("unknown game folder: run python tools\\setup.py --game <folder> or set "
+                             "[paths] game in config/local.toml")
         paths["game"] = str(game)
     return config
 
@@ -144,7 +144,7 @@ def parse_override(text):
 def profile_settings(config, name, overrides):
     profiles = config.get("profiles", {})
     if name not in profiles:
-        raise SystemExit(f"perfil desconhecido: {name} (use --list)")
+        raise SystemExit(f"unknown profile: {name} (use --list)")
     settings = dict(config.get("defaults", {}))
     settings.update(profiles[name])
     settings.update(overrides)
@@ -161,7 +161,7 @@ def anchor_name(entry):
     if isinstance(entry, list) and len(entry) == 1 and isinstance(entry[0], str) and entry[0].startswith("@"):
         name = entry[0][1:].strip()
         if not re.fullmatch(r"\w+(#\d+)?", name):
-            raise SystemExit(f'âncora inválida em input: {entry!r} (use ["@evento"] ou ["@evento#n"])')
+            raise SystemExit(f'invalid anchor in input: {entry!r} (use ["@event"] or ["@event#n"])')
         return "" if name == "start" else name
     return None
 
@@ -180,7 +180,7 @@ def input_script(presses):
             anchor = name
             continue
         if not (isinstance(entry, list) and len(entry) >= 2):
-            raise SystemExit(f"entrada inválida em input: {entry!r} {usage}")
+            raise SystemExit(f"invalid entry in input: {entry!r} {usage}")
         seconds, button = entry[0], str(entry[1]).upper()
         # P2_ .. P8_ + a button, stick or trigger: a virtual second (third...) controller (local co-op;
         # P5_-P8_ only drive multiplayer players 5-8), e.g. [1, "P2_START"], [2, "P2_LS", 1, 0, 1.5].
@@ -193,10 +193,10 @@ def input_script(presses):
         # DEVICE_XBOX / DEVICE_PLAYSTATION / DEVICE_KEYBOARD: that device counts as the last one
         # used (the button icons follow it with controls.prompts = "auto").
         if button not in BUTTONS | ACTIONS and not values and not (button.startswith(("KEY_", "DEVICE_")) and len(button) > 4):
-            raise SystemExit(f"botão desconhecido em input: {button} "
-                             f"(válidos: {' '.join(sorted(BUTTONS | STICKS | TRIGGERS))} e KEY_<tecla>)")
+            raise SystemExit(f"unknown button in input: {button} "
+                             f"(valid: {' '.join(sorted(BUTTONS | STICKS | TRIGGERS))} and KEY_<key>)")
         if len(entry) not in (2 + values, 3 + values):
-            raise SystemExit(f"entrada inválida em input: {entry!r} {usage}")
+            raise SystemExit(f"invalid entry in input: {entry!r} {usage}")
         name = player + button
         if values:
             name += "=" + "/".join(f"{float(v):g}" for v in entry[2:2 + values])
@@ -215,12 +215,12 @@ def ticks(seconds):
 def replay_lines(entries):
     """`replay` (game seconds) -> the runtime's CRASH_REPLAY file, one "tick KIND args" per line
     (see runtime/kernel/input_record.cpp)."""
-    usage = ('[t, "BOTÃO", (segundos)], [t, "LS"/"RS", x, y], [t, "LT"/"RT", v], [t, "SYNC", "0xOFFSET#n"], '
-             '[t, "WAIT", "texto do log"], [t, "EVENT", "evento"], [t, "SHOT"] ou [t, "END"]')
+    usage = ('[t, "BUTTON", (seconds)], [t, "LS"/"RS", x, y], [t, "LT"/"RT", v], [t, "SYNC", "0xOFFSET#n"], '
+             '[t, "WAIT", "log text"], [t, "EVENT", "event"], [t, "SHOT"] or [t, "END"]')
     lines = []
     for entry in entries:
         if not (isinstance(entry, list) and len(entry) >= 2 and isinstance(entry[1], str)):
-            raise SystemExit(f"entrada inválida em replay: {entry!r} (use {usage})")
+            raise SystemExit(f"invalid entry in replay: {entry!r} (use {usage})")
         tick, kind, args = ticks(entry[0]), entry[1].upper(), entry[2:]
         try:
             if kind in DIGITAL and len(args) <= 1:
@@ -243,7 +243,7 @@ def replay_lines(entries):
             else:
                 raise ValueError
         except (TypeError, ValueError):
-            raise SystemExit(f"entrada inválida em replay: {entry!r} (use {usage})")
+            raise SystemExit(f"invalid entry in replay: {entry!r} (use {usage})")
     return lines
 
 
@@ -296,7 +296,7 @@ def build(config, run_dir):
         if result.returncode != 0:
             tail = log_path.read_text(encoding="utf-8", errors="replace").splitlines()[-25:]
             print("\n".join(tail))
-            print(f"build falhou (código {result.returncode}); log completo em {log_path}")
+            print(f"build failed (code {result.returncode}); full log in {log_path}")
             return False
         return True
     script = run_dir / "build.cmd"
@@ -308,7 +308,7 @@ def build(config, run_dir):
     if result.returncode != 0:
         tail = log_path.read_text(encoding="utf-8", errors="replace").splitlines()[-25:]
         print("\n".join(tail))
-        print(f"build falhou (código {result.returncode}); log completo em {log_path}")
+        print(f"build failed (code {result.returncode}); full log in {log_path}")
         return False
     return True
 
@@ -324,7 +324,7 @@ def prepare_userdata(config, settings, run_dir):
     if mode == "shared":
         return player
     if mode != "copy":
-        raise SystemExit(f"userdata_mode inválido: {mode} (use \"copy\" ou \"shared\")")
+        raise SystemExit(f"invalid userdata_mode: {mode} (use \"copy\" or \"shared\")")
     copy = run_dir / "userdata"
     copy.mkdir()
     # userdata_from: the saves (content\) and settings.toml from another folder, e.g. the user
@@ -335,10 +335,10 @@ def prepare_userdata(config, settings, run_dir):
         source = Path(settings["userdata_from"])
         source = source if source.is_absolute() else base / source
     if not source.is_dir():
-        raise SystemExit(f"userdata de teste não existe: {source}")
+        raise SystemExit(f"test userdata does not exist: {source}")
     if source.resolve() == player:
-        raise SystemExit(f"{source} é a userdata do jogador: os testes usam uma cópia da base de teste "
-                         f"(paths.test_userdata), nunca a userdata de verdade")
+        raise SystemExit(f"{source} is the player's userdata: tests use a copy of the test base "
+                         f"(paths.test_userdata), never the real userdata")
     if (source / "settings.toml").is_file():
         shutil.copy2(source / "settings.toml", copy / "settings.toml")
     if (source / "content").is_dir():
@@ -425,15 +425,15 @@ def environment(settings, run_dir, profile=None):
         env["CRASH_DEV_CONSOLE_SCRIPT"] = str(script)
     if settings.get("replay"):
         replay = run_dir / REPLAY_FILE
-        replay.write_text("# replay de " + str(profile) + " (tick = segundos do jogo x 30)\n" +
+        replay.write_text("# replay of " + str(profile) + " (tick = game seconds x 30)\n" +
                           "\n".join(replay_lines(settings["replay"])) + "\n", encoding="utf-8")
         env["CRASH_REPLAY"] = str(replay)
     if settings.get("screenshots"):
         env["CRASH_SCREENSHOTS"] = ",".join(str(int(n)) for n in settings["screenshots"])
     env["CRASH_SCREENSHOT_DIR"] = str(run_dir)
     env["CRASH_FRAME_STATS"] = str(run_dir / "frametimes.csv")
-    # overlay: true = completo (o de antes), false = o que estiver no settings.toml, ou o modo:
-    # "off" | "fps" | "frametime" | "full" (também "desligado" e "completo").
+    # overlay: true = full (the old one), false = whatever settings.toml says, or the mode:
+    # "off" | "fps" | "frametime" | "full" (also "desligado" and "completo").
     overlay = settings.get("overlay")
     if overlay is True:
         env["CRASH_OVERLAY"] = "full"
@@ -443,7 +443,7 @@ def environment(settings, run_dir, profile=None):
             raise SystemExit(f"overlay = {overlay!r}: use true/false ou {', '.join(sorted(OVERLAY_MODES))}")
         env["CRASH_OVERLAY"] = mode
     if profile:
-        env["CRASH_PROFILE"] = profile  # o overlay completo mostra o perfil e o último botão
+        env["CRASH_PROFILE"] = profile  # the full overlay shows the profile and the last button
     if settings.get("screenshot_overlay"):
         env["CRASH_SCREENSHOT_OVERLAY"] = "1"
     # F5 records in any run; record_input = true starts recording at boot (the gravar profile).
@@ -535,9 +535,9 @@ def frame_stats(path, from_frame=0):
 
 
 def describe_perf(perf):
-    return (f"{perf['avg_fps']:.1f} fps médio, 1% low {perf['low_1pct_fps']:.1f} fps | frame {perf['avg_ms']:.1f} ms médio, "
-            f"p99 {perf['p99_ms']:.1f} ms, max {perf['max_ms']:.1f} ms | {perf['hitches']} acima de {HITCH_MS:.0f} ms "
-            f"({perf['frames']} quadros a partir do {perf['from_frame']})")
+    return (f"{perf['avg_fps']:.1f} fps average, 1% low {perf['low_1pct_fps']:.1f} fps | frame {perf['avg_ms']:.1f} ms average, "
+            f"p99 {perf['p99_ms']:.1f} ms, max {perf['max_ms']:.1f} ms | {perf['hitches']} over {HITCH_MS:.0f} ms "
+            f"({perf['frames']} frames from frame {perf['from_frame']})")
 
 
 def check(settings, exit_name, text, frames, screenshots, perf, restarts=0, seconds=0.0):
@@ -548,29 +548,29 @@ def check(settings, exit_name, text, frames, screenshots, perf, restarts=0, seco
     for wanted in expect.get("events", []):
         event, _, nth = str(wanted).partition("#")
         count = seen.count(event)
-        results.append((f"evento {wanted}", count >= int(nth or 1), f"{count}x"))
+        results.append((f"event {wanted}", count >= int(nth or 1), f"{count}x"))
     absent = list(expect.get("events_absent", []))
     if (settings.get("boot") or settings.get("restart_boot")) and "boot_failed" not in absent:
         absent.append("boot_failed")
     for unwanted in absent:
         detail = next((d for name, _, _, _, d in events if name == unwanted), None)
-        results.append((f"sem evento {unwanted}", detail is None, "ausente" if detail is None else (detail or "presente")))
+        results.append((f"no event {unwanted}", detail is None, "absent" if detail is None else (detail or "present")))
     if "restarts" in expect:
-        results.append((f"reinícios = {expect['restarts']}", restarts == expect["restarts"], str(restarts)))
+        results.append((f"restarts = {expect['restarts']}", restarts == expect["restarts"], str(restarts)))
     allowed = expect.get("exit")
     if allowed:
-        results.append((f"saída em {allowed}", exit_name in allowed, exit_name))
+        results.append((f"exit in {allowed}", exit_name in allowed, exit_name))
     if "min_frames" in expect:
-        results.append((f"quadros >= {expect['min_frames']}", frames >= expect["min_frames"], f"{frames} quadros"))
+        results.append((f"frames >= {expect['min_frames']}", frames >= expect["min_frames"], f"{frames} frames"))
     for pattern in expect.get("log_absent", []):
         found = re.search(pattern, text, re.MULTILINE)
-        results.append((f"log sem /{pattern}/", found is None, found.group(0) if found else "ausente"))
+        results.append((f"log without /{pattern}/", found is None, found.group(0) if found else "absent"))
     for pattern in expect.get("log_contains", []):
         found = re.search(pattern, text, re.MULTILINE)
-        results.append((f"log com /{pattern}/", found is not None, "presente" if found else "ausente"))
-    perf_checks = [("min_fps", "fps médio >= {}", lambda p, v: p["avg_fps"] >= v, "{avg_fps:.1f} fps"),
+        results.append((f"log with /{pattern}/", found is not None, "present" if found else "absent"))
+    perf_checks = [("min_fps", "average fps >= {}", lambda p, v: p["avg_fps"] >= v, "{avg_fps:.1f} fps"),
                    ("max_frame_ms_p99", "frame p99 <= {} ms", lambda p, v: p["p99_ms"] <= v, "{p99_ms:.1f} ms"),
-                   ("max_hitches", "quadros > 50 ms <= {}", lambda p, v: p["hitches"] <= v, "{hitches}")]
+                   ("max_hitches", "frames > 50 ms <= {}", lambda p, v: p["hitches"] <= v, "{hitches}")]
     for key, label, test, detail in perf_checks:
         if key in expect:
             if perf:
@@ -584,7 +584,7 @@ def check(settings, exit_name, text, frames, screenshots, perf, restarts=0, seco
         wanted += replay_shots(settings)
     wanted += input_shots(settings.get("input", []), [(n, c) for n, c, *_ in events], seconds)
     if wanted:
-        results.append((f"{wanted} captura(s)", len(screenshots) >= wanted, f"{len(screenshots)} salva(s)"))
+        results.append((f"{wanted} screenshot(s)", len(screenshots) >= wanted, f"{len(screenshots)} saved"))
     return results
 
 
@@ -600,14 +600,14 @@ def run_profile(config, name, overrides, do_build, dist=False):
         except FileExistsError:
             run_dir = resolve(config["paths"]["runs"]) / f"{stamp}_{name}_{n}"
     print(f"== {name}: {settings.get('description', '')}")
-    print(f"   pasta: {run_dir}")
+    print(f"   folder: {run_dir}")
 
     if do_build and not build(config, run_dir):
         return {"profile": name, "passed": False, "exit": "build", "run_dir": str(run_dir)}
 
     exe = resolve(config["paths"]["exe"])
     if not exe.exists():
-        raise SystemExit(f"executável não encontrado: {exe}")
+        raise SystemExit(f"executable not found: {exe}")
     userdata = prepare_userdata(config, settings, run_dir)
     recorded_before = {p: p.stat().st_mtime for p in RECORDED.glob("*.toml")} if RECORDED.is_dir() else {}
     paths = config["paths"]
@@ -642,14 +642,14 @@ def run_profile(config, name, overrides, do_build, dist=False):
             process = subprocess.Popen(launch_args, stdout=log, stderr=subprocess.STDOUT, cwd=exe.parent if dist else ROOT, env=launch_env)
             # Same identity as the window title (runtime/gpu/window.cpp): who started this instance.
             session = os.environ.get("CLAUDE_CODE_HOST_SESSION_ID", "").removeprefix("local_")[:8]
-            print(f"   jogo: PID {process.pid}" + (f", sessão {session}" if session else "")
-                  + (f", até {timeout} s" if timeout else ", sem limite de tempo"), flush=True)
+            print(f"   game: PID {process.pid}" + (f", session {session}" if session else "")
+                  + (f", up to {timeout} s" if timeout else ", no time limit"), flush=True)
             try:
                 code = process.wait(timeout=timeout + KILL_GRACE if timeout else None)
             except subprocess.TimeoutExpired:
                 process.kill()
                 code = process.wait()
-                print(f"   o watchdog do runtime não encerrou o jogo; processo morto após {timeout + KILL_GRACE} s")
+                print(f"   the runtime watchdog did not end the game; process killed after {timeout + KILL_GRACE} s")
             except KeyboardInterrupt:
                 process.kill()
                 process.wait()
@@ -659,8 +659,8 @@ def run_profile(config, name, overrides, do_build, dist=False):
             if code != RESTART_EXIT_CODE or restarts >= int(settings.get("max_restarts", 3)):
                 break
             restarts += 1
-            print(f"   o jogo pediu para reiniciar (tela de configurações): reinício {restarts}")
-            log.write(f"\n[run_game] ===== reinicio {restarts}: o jogo saiu com o codigo {RESTART_EXIT_CODE} e foi aberto de novo =====\n".encode())
+            print(f"   the game asked to restart (settings screen): restart {restarts}")
+            log.write(f"\n[run_game] ===== restart {restarts}: the game exited with code {RESTART_EXIT_CODE} and was started again =====\n".encode())
             log.flush()
             launch_args = args + ["--restarted", str(process.pid)]
             launch_env, timeout = restart_environment(env, settings, run_dir, restarts)
@@ -668,9 +668,9 @@ def run_profile(config, name, overrides, do_build, dist=False):
     if settings.get("userdata_mode", "copy") == "copy":
         added = merge_shadercache(config, userdata)
         if added:
-            print(f"   {added} shader(s) novo(s) no cache dos testes ({test_shadercache(config).relative_to(ROOT)})")
+            print(f"   {added} new shader(s) in the test cache ({test_shadercache(config).relative_to(ROOT)})")
 
-    exit_name = "interrompido" if code is None else EXIT_NAMES.get(code, f"código {code & 0xFFFFFFFF:#x}")
+    exit_name = "interrupted" if code is None else EXIT_NAMES.get(code, f"code {code & 0xFFFFFFFF:#x}")
     text, frames, problems, pacing = analyse_log(log_path)
     screenshots = sorted(str(p.relative_to(run_dir)) for p in run_dir.rglob("*.png") if "userdata" not in p.parts)
     perf = frame_stats(run_dir / "frametimes.csv", int(settings.get("perf_from_frame", 0)))
@@ -678,10 +678,10 @@ def run_profile(config, name, overrides, do_build, dist=False):
     events = parse_events(text)
     passed = all(ok for _, ok, _ in results)
 
-    restarted = f" | {restarts} reinício(s)" if restarts else ""
-    print(f"   saída: {exit_name} | {seconds:.0f} s | {frames} quadros | {len(screenshots)} captura(s){restarted}")
+    restarted = f" | {restarts} restart(s)" if restarts else ""
+    print(f"   exit: {exit_name} | {seconds:.0f} s | {frames} frames | {len(screenshots)} screenshot(s){restarted}")
     if perf:
-        print(f"   desempenho: {describe_perf(perf)}")
+        print(f"   performance: {describe_perf(perf)}")
     elif pacing:
         print(f"   {pacing}")
     marks_path = run_dir / "marks.txt"
@@ -698,7 +698,7 @@ def run_profile(config, name, overrides, do_build, dist=False):
                 continue
             extra = f" {detail.split(' (')[0]}" if event in ("level_start", "boot_failed") and detail else ""
             shown.append(f"{event}{extra} {clock:.1f} s")
-        print("   eventos: " + " | ".join(shown))
+        print("   events: " + " | ".join(shown))
     # Replay: how far each SYNC moved the timeline (later = the load took longer than recorded).
     for line in re.findall(r"^\[input\] replay (?:sync|finished|t=).*$", text, re.MULTILINE):
         print(f"   {line[8:]}")
@@ -716,7 +716,7 @@ def run_profile(config, name, overrides, do_build, dist=False):
     if recordings:
         result["recordings"] = [str(p) for p in recordings]
         for path in recordings:
-            print(f"   gravação: {path.relative_to(ROOT)}  ->  python tools/run_game.py {path.stem}")
+            print(f"   recording: {path.relative_to(ROOT)}  ->  python tools/run_game.py {path.stem}")
     (run_dir / "result.json").write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
     return result
 
@@ -724,19 +724,19 @@ def run_profile(config, name, overrides, do_build, dist=False):
 def main():
     # Accented messages; pipes default to the ANSI code page on Windows.
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    parser = argparse.ArgumentParser(description="Roda o CrashRecomp com um perfil de config/run.toml.")
-    parser.add_argument("profile", nargs="?", help="perfil a rodar")
-    parser.add_argument("--all", action="store_true", help="roda todos os perfis com test = true")
-    parser.add_argument("--list", action="store_true", help="lista os perfis")
-    parser.add_argument("--set", action="append", default=[], metavar="CHAVE=VALOR",
-                        help="sobrescreve uma opção do perfil (ex.: timeout=60, audio=false)")
-    parser.add_argument("--no-build", action="store_true", help="não compila antes de rodar")
-    parser.add_argument("--config", default=str(CONFIG), help="arquivo de configuração")
-    parser.add_argument("--exe", help="roda outro executável no lugar de paths.exe (ex.: um linkado à parte "
-                                      "enquanto build\\CrashRecomp.exe está aberto); implica --no-build")
-    parser.add_argument("--dist", action="store_true", help="roda dist\\CrashRecomp.exe como o jogador (só --userdata; "
-                        "o exe acha jogo, mods, idiomas e data sozinho); implica --no-build (atualize com tools\\make_dist.py)")
-    parser.add_argument("--runs", help="pasta das execuções no lugar de paths.runs (ex.: build/testes_auto)")
+    parser = argparse.ArgumentParser(description="Runs CrashRecomp with a profile from config/run.toml.")
+    parser.add_argument("profile", nargs="?", help="profile to run")
+    parser.add_argument("--all", action="store_true", help="run every profile with test = true")
+    parser.add_argument("--list", action="store_true", help="list the profiles")
+    parser.add_argument("--set", action="append", default=[], metavar="KEY=VALUE",
+                        help="override a profile option (e.g. timeout=60, audio=false)")
+    parser.add_argument("--no-build", action="store_true", help="do not build before running")
+    parser.add_argument("--config", default=str(CONFIG), help="configuration file")
+    parser.add_argument("--exe", help="run another executable instead of paths.exe (e.g. one linked aside "
+                                      "while build\\CrashRecomp.exe is running); implies --no-build")
+    parser.add_argument("--dist", action="store_true", help="run dist\\CrashRecomp.exe as the player does (only --userdata; "
+                        "the exe finds game, mods, languages and data by itself); implies --no-build (update with tools\\make_dist.py)")
+    parser.add_argument("--runs", help="run folder instead of paths.runs (e.g. build/auto_tests)")
     args = parser.parse_args()
 
     config = load_config(args.config)
@@ -769,7 +769,7 @@ def main():
         for r in results:
             perf = r.get("perf")
             fps = f"  {perf['avg_fps']:5.1f} fps, p99 {perf['p99_ms']:5.1f} ms, {perf['hitches']:3} > 50 ms" if perf else ""
-            print(f"   {'ok    ' if r['passed'] else 'FALHOU'} {r['profile']:24} {r['exit']:10} {r.get('frames', 0):6} quadros{fps}")
+            print(f"   {'ok    ' if r['passed'] else 'FAILED'} {r['profile']:24} {r['exit']:10} {r.get('frames', 0):6} frames{fps}")
     return 0 if all(r["passed"] for r in results) else 1
 
 

@@ -4,7 +4,7 @@ CrashRecomp's own code is MIT (see `LICENSE`). It uses the components below, eac
 license. None of their binaries are stored in git: `tools/setup.py` downloads them from the
 official sources listed here (pinned versions, checked by SHA-256) for a git clone, and the
 single-file installer (`CrashSetup-<version>.exe`, `tools/make_installer.py`) carries the same files,
-so the install works offline; the play folder keeps their licenses (`dist\licencas\`). What it carries
+so the install works offline; the play folder keeps their licenses (`dist\licenses\`). What it carries
 and why each license allows it:
 
 - FFmpeg (LGPL v3): the unmodified shared DLLs and headers, loaded at run time, with the license and

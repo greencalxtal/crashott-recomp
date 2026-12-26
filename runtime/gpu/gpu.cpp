@@ -31,7 +31,7 @@ namespace
     constexpr uint32_t TRAPPED_PAGE_REGISTERS = 0x1000 / 4;
     // The game presents every 2 vblanks (D3D presentation interval two), so the guest vblank rate
     // sets its frame cap: 60 Hz = the original 30 fps. The game times itself with real time, so a
-    // faster vblank speeds up the frame rate, not the game (settings video.fps_limit, NOTES step 19).
+    // faster vblank speeds up the frame rate, not the game (settings video.fps_limit).
     // CRASH_VBLANK_HZ overrides it.
     std::atomic<uint32_t> g_vblankHz{ 60 };
     // Frame limiter for the 60 and 120 fps limits (PaceFrame, in VdSwap): 0 = none.

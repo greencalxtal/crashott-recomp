@@ -1,4 +1,4 @@
-// Bigger D3D command buffer (runtime/NOTES.md, "Desempenho").
+// Bigger D3D command buffer (docs/internals/performance.md).
 //
 // The title's D3D (statically linked) builds its command buffers in a "secondary" ring split into
 // segments; before reusing a segment it spins until the GPU has written that segment's fence

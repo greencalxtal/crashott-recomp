@@ -114,7 +114,7 @@ namespace input::slots
                     xConnected_[k] = s.connected[k];
                     if (s.connected[k])
                     {
-                        Log("[input] controle XInput %d conectado", k + 1);
+                        Log("[input] XInput controller %d connected", k + 1);
                         devs_.push_back({ k });
                         for (Hid& h : hids_)
                         {
@@ -124,7 +124,7 @@ namespace input::slots
                     }
                     else
                     {
-                        Log("[input] controle XInput %d desconectado", k + 1);
+                        Log("[input] XInput controller %d disconnected", k + 1);
                         xPresses_[k].clear();
                         for (Hid& h : hids_)
                             h.recheck &= ~(1u << k);
@@ -276,7 +276,7 @@ namespace input::slots
                 return list;
             }
 
-            // "P1 = Controle 1 (jogo 0), P2 = DualSense (USB) (jogo 1)" for the log.
+            // "P1 = Controller 1 (game controller 0), P2 = DualSense (USB) (game controller 1)" for the log.
             std::string Describe() const
             {
                 std::string text;
@@ -287,14 +287,14 @@ namespace input::slots
                         if (d.player != p)
                             continue;
                         char line[160];
-                        snprintf(line, sizeof(line), "%sP%d = %s (controle %d do jogo)", text.empty() ? "" : ", ", p + 1, NameOf(d).c_str(), UserOf(p));
+                        snprintf(line, sizeof(line), "%sP%d = %s (game controller %d)", text.empty() ? "" : ", ", p + 1, NameOf(d).c_str(), UserOf(p));
                         text += line;
                     }
                 }
                 if (KeyboardOnly() >= 0)
-                    text += (text.empty() ? "" : ", ") + std::string("P") + std::to_string(KeyboardOnly() + 1) + " = teclado (controle " +
-                            std::to_string(UserOf(KeyboardOnly())) + " do jogo)";
-                return text.empty() ? "nenhum controle (só o teclado, no controle " + std::to_string(playerOne) + " do jogo)" : text;
+                    text += (text.empty() ? "" : ", ") + std::string("P") + std::to_string(KeyboardOnly() + 1) + " = keyboard (game controller " +
+                            std::to_string(UserOf(KeyboardOnly())) + ")";
+                return text.empty() ? "no controller (keyboard only, on game controller " + std::to_string(playerOne) + ")" : text;
             }
 
             // The player the keyboard drives: the one whose row is "keyboard", else player 1 (with its pad).
@@ -364,7 +364,7 @@ namespace input::slots
                 return "playstation" + std::to_string(n);
             }
 
-            // "Controle 1" (XInput), "DualSense (USB)", or "DualSense 2 (USB)" when two pads share a name.
+            // "Controller 1" (XInput), "DualSense (USB)", or "DualSense 2 (USB)" when two pads share a name.
             std::string NameOf(const Dev& d) const
             {
                 const Hid* pad = nullptr;
@@ -375,7 +375,7 @@ namespace input::slots
                         pad = &h;
                 }
                 if (!pad)
-                    return "Controle " + std::to_string(d.slot + 1);
+                    return "Controller " + std::to_string(d.slot + 1);
                 for (const Hid& h : hids_)
                 {
                     if (h.name == pad->name && h.mode != Mode::Unknown)
@@ -401,13 +401,13 @@ namespace input::slots
                 {
                     if (!recheck)
                     {
-                        Log("[input] %s: controle próprio", h.name.c_str());
+                        Log("[input] %s: its own controller", h.name.c_str());
                         devs_.push_back({ -1, h.id });
                     }
                     h.mode = Mode::Separate;
                     return;
                 }
-                Log("[input] %s: é o mesmo controle que o XInput %d (DS4Windows/DSX); viram um só", h.name.c_str(), slot + 1);
+                Log("[input] %s: same controller as XInput %d (DS4Windows/DSX); merged into one", h.name.c_str(), slot + 1);
                 h.mode = Mode::Mirror;
                 Dev* pad = recheck ? ByHid(h.id) : nullptr;
                 if (pad)
@@ -511,7 +511,7 @@ namespace input::slots
             if (described != g_described)
             {
                 g_described = described;
-                Log("[input] jogadores: %s", described.c_str());
+                Log("[input] players: %s", described.c_str());
             }
         }
 
@@ -564,7 +564,7 @@ namespace input::slots
             if (uint16_t down = pad.wButtons & ~s_last[user])
             {
                 s_logged++;
-                Log("[input] controle %u do jogo (%s): botões 0x%04X", user, g_table.NameOn(user).c_str(), down);
+                Log("[input] game controller %u (%s): buttons 0x%04X", user, g_table.NameOn(user).c_str(), down);
             }
         }
         if (user < USERS)
@@ -671,14 +671,14 @@ namespace input::slots
             Table t;
             uint64_t now = 0;
             step(t, now, &idle, &idle, autoChoices);
-            check("Xbox + DualSense: DualSense parado ainda nao joga", player(t, "playstation1") == -9);
+            check("Xbox + DualSense: an idle DualSense doesn't play yet", player(t, "playstation1") == -9);
             step(t, now, &idle, &pressA, autoChoices);
             for (int i = 0; i < 12; i++)
                 step(t, now, &idle, &pressA, autoChoices);
             XINPUT_GAMEPAD read{};
             check("Xbox + DualSense: Xbox = P1, DualSense = P2", player(t, "xbox1") == 0 && player(t, "playstation1") == 1);
-            check("Xbox + DualSense: o A do DualSense chega no controle 1 do jogo", t.Read(1, read) && (read.wButtons & A));
-            check("Xbox + DualSense: o controle 0 do jogo nao ve o A", t.Read(0, read) && !(read.wButtons & A));
+            check("Xbox + DualSense: the DualSense's A reaches game controller 1", t.Read(1, read) && (read.wButtons & A));
+            check("Xbox + DualSense: game controller 0 doesn't see the A", t.Read(0, read) && !(read.wButtons & A));
         }
         {
             // DS4Windows without HidHide: the same DualSense twice.
@@ -695,10 +695,10 @@ namespace input::slots
                 step(t, now, &idle, &idle, autoChoices);
             }
             XINPUT_GAMEPAD read{};
-            check("DS4Windows: DualSense e o pad virtual viram um controle so", t.Devices().size() == 1 && player(t, "xbox1") == 0);
-            check("DS4Windows: nenhum controle no P2", !t.Read(1, read));
+            check("DS4Windows: DualSense and the virtual pad become one controller", t.Devices().size() == 1 && player(t, "xbox1") == 0);
+            check("DS4Windows: no controller on P2", !t.Read(1, read));
             step(t, now, &idle, &pressA, autoChoices);
-            check("DS4Windows: o A do DualSense chega no P1 mesmo antes do virtual", t.Read(0, read) && (read.wButtons & A));
+            check("DS4Windows: the DualSense's A reaches P1 even before the virtual pad", t.Read(0, read) && (read.wButtons & A));
         }
         {
             // A DualSense alone, then DS4Windows starts: still one player 1.
@@ -707,7 +707,7 @@ namespace input::slots
             step(t, now, nullptr, &idle, autoChoices);
             check("DualSense sozinho: P1 na hora", player(t, "playstation1") == 0);
             step(t, now, &idle, &idle, autoChoices);
-            check("DS4Windows abre depois: o virtual fica com o P2 enquanto confere", player(t, "xbox1") == 1);
+            check("DS4Windows opens later: the virtual pad holds P2 while checking", player(t, "xbox1") == 1);
             for (uint16_t button : { A, B })
             {
                 XINPUT_GAMEPAD down = pad(button);
@@ -715,7 +715,7 @@ namespace input::slots
                 step(t, now, &idle, &idle, autoChoices);
             }
             XINPUT_GAMEPAD read{};
-            check("DS4Windows abre depois: viram um so, ainda P1", t.Devices().size() == 1 && t.Devices()[0].player == 0 && !t.Read(1, read));
+            check("DS4Windows opens later: they become one, still P1", t.Devices().size() == 1 && t.Devices()[0].player == 0 && !t.Read(1, read));
         }
         {
             // A DualSense alone, then an Xbox pad: the DualSense stays player 1.
@@ -726,12 +726,12 @@ namespace input::slots
             step(t, now, &idle, &pressB, autoChoices);
             for (int i = 0; i < 12; i++)
                 step(t, now, &idle, &pressB, autoChoices);
-            check("DualSense e depois Xbox: DualSense P1, Xbox P2", player(t, "playstation1") == 0 && player(t, "xbox1") == 1 && t.Devices().size() == 2);
+            check("DualSense then Xbox: DualSense P1, Xbox P2", player(t, "playstation1") == 0 && player(t, "xbox1") == 1 && t.Devices().size() == 2);
             // Player 1's pad leaves: player 2 keeps its controller; a new pad takes player 1.
             step(t, now, &idle, nullptr, autoChoices);
-            check("P1 desconectado: o P2 continua P2", player(t, "xbox1") == 1);
+            check("P1 disconnected: P2 stays P2", player(t, "xbox1") == 1);
             step(t, now, &idle, nullptr, autoChoices, &idle);
-            check("um controle novo assume o P1 vago", player(t, "xbox2") == 0);
+            check("a new controller takes the free P1", player(t, "xbox2") == 0);
         }
         {
             // Settings: player 1 = the second Xbox pad; a single pad is always player 1.
@@ -739,18 +739,18 @@ namespace input::slots
             uint64_t now = 0;
             const Choices second{ "xbox2", "auto" }, p2first{ "auto", "xbox1" };
             step(t, now, &idle, nullptr, p2first);
-            check("so um controle, mesmo escolhido para P2: ele e o P1", player(t, "xbox1") == 0);
+            check("a single controller, even if chosen for P2, is P1", player(t, "xbox1") == 0);
             step(t, now, &idle, nullptr, second, &idle);
-            check("player1 = xbox2: Controle 2 = P1, Controle 1 = P2", player(t, "xbox2") == 0 && player(t, "xbox1") == 1);
-            check("player1 = xbox2: o P1 fica no controle 0 do jogo", t.UserOf(0) == 0 && t.DeviceOn(0)->slot == 1);
+            check("player1 = xbox2: controller 2 = P1, controller 1 = P2", player(t, "xbox2") == 0 && player(t, "xbox1") == 1);
+            check("player1 = xbox2: P1 is on game controller 0", t.UserOf(0) == 0 && t.DeviceOn(0)->slot == 1);
             // The game takes controller 1 as player 1 (START pressed there on the title screen).
             t.SetPlayerOne(1);
-            check("START no titulo pelo controle 1 do jogo, P1 escolhido: o Controle 2 vai para la", t.DeviceOn(1)->slot == 1 && t.DeviceOn(0)->slot == 0);
+            check("START on the title from game controller 1, P1 chosen: controller 2 moves there", t.DeviceOn(1)->slot == 1 && t.DeviceOn(0)->slot == 0);
             Table a;
             now = 0;
             step(a, now, &idle, nullptr, autoChoices, &idle);
             a.SetPlayerOne(1);
-            check("START no titulo pelo controle 1 do jogo, auto: ele vira o P1 sem trocar", player(a, "xbox2") == 0 && a.DeviceOn(1)->slot == 1 && a.DeviceOn(0)->slot == 0);
+            check("START on the title from game controller 1, auto: it becomes P1 without swapping", player(a, "xbox2") == 0 && a.DeviceOn(1)->slot == 1 && a.DeviceOn(0)->slot == 0);
         }
         {
             // The keyboard on a player of its own: the pads go to the others.
@@ -758,18 +758,18 @@ namespace input::slots
             uint64_t now = 0;
             const Choices keyboardP1{ "keyboard", "auto" }, keyboardP2{ "auto", "keyboard" };
             step(t, now, &idle, nullptr, autoChoices);
-            check("auto: Controle 1 = P1 e o teclado junto", player(t, "xbox1") == 0 && t.KeyboardPlayer() == 0 && t.KeyboardOnly() < 0);
+            check("auto: controller 1 = P1, with the keyboard", player(t, "xbox1") == 0 && t.KeyboardPlayer() == 0 && t.KeyboardOnly() < 0);
             step(t, now, &idle, nullptr, keyboardP1);
-            check("player1 = keyboard: o Controle 1 sozinho vira o P2", player(t, "xbox1") == 1 && t.KeyboardPlayer() == 0 && !t.DeviceOn(t.UserOf(0)));
+            check("player1 = keyboard: controller 1 alone becomes P2", player(t, "xbox1") == 1 && t.KeyboardPlayer() == 0 && !t.DeviceOn(t.UserOf(0)));
             step(t, now, &idle, nullptr, keyboardP1, &idle);
-            check("player1 = keyboard: o Controle 2 fica com o P3", player(t, "xbox1") == 1 && player(t, "xbox2") == 2);
+            check("player1 = keyboard: controller 2 gets P3", player(t, "xbox1") == 1 && player(t, "xbox2") == 2);
             Table b;
             now = 0;
             step(b, now, &idle, nullptr, keyboardP2, &idle);
-            check("player2 = keyboard: Controle 1 = P1, Controle 2 = P3, teclado = P2",
+            check("player2 = keyboard: controller 1 = P1, controller 2 = P3, keyboard = P2",
                   player(b, "xbox1") == 0 && player(b, "xbox2") == 2 && b.KeyboardPlayer() == 1 && b.UserOf(1) == 1);
             step(b, now, &idle, nullptr, autoChoices, &idle);
-            check("de volta a auto: o teclado volta para o P1", b.KeyboardPlayer() == 0 && b.KeyboardOnly() < 0);
+            check("back to auto: the keyboard returns to P1", b.KeyboardPlayer() == 0 && b.KeyboardOnly() < 0);
         }
         printf("%s\n", failures ? "FALHOU" : "tudo ok");
         return failures != 0;
@@ -789,6 +789,6 @@ PPC_FUNC(sub_821FC498)
     std::lock_guard lock(input::slots::g_mutex);
     input::slots::g_table.SetPlayerOne(user);
     input::slots::g_playerOne = input::slots::g_table.playerOne;
-    Log("[input] o jogo pegou o controle %u como jogador 1", user);
+    Log("[input] the game took controller %u as player 1", user);
     input::slots::LogChanges();
 }

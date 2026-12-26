@@ -46,7 +46,7 @@ try:
     import numpy as np
     from PIL import Image
 except ImportError as error:  # tools/requirements.txt
-    sys.exit(f"falta o módulo Python {error.name} (numpy/Pillow); instale com:\n  \"{sys.executable}\" -m pip install -r tools/requirements.txt")
+    sys.exit(f"Python module {error.name} is missing (numpy/Pillow); install with:\n  \"{sys.executable}\" -m pip install -r tools/requirements.txt")
 
 ROOT = Path(__file__).resolve().parents[1]
 EXPORTS = ROOT / "private" / "assets" / "textures"
@@ -205,7 +205,7 @@ def cmd_match(args):
                 agree += 1
             else:
                 disagree += 1
-    print(f"chaves previstas a partir das exportações: {agree} conferem com o dump, {disagree} não")
+    print(f"keys predicted from the exports: {agree} match the dump, {disagree} don't")
     out = dump / "matches.json"
     out.write_text(json.dumps(dict(matches=matches, unmatched=dict(unmatched)), indent=1, ensure_ascii=False), encoding="utf-8")
     files = {m["file"] for m in matches.values()}
@@ -439,7 +439,7 @@ def cmd_build(args):
             matches[key] = dict(file=e["file"], width=e["width"], height=e["height"], swizzle=f"0x{GAME_SWIZZLE:03X}", flip=True,
                                 host_format="RGBA8", predicted=True)
             predicted += e["file"] not in dumped_files
-    print(f"{len(matches)} chave(s): {len(dumped_files)} arquivo(s) vistos no dump, {predicted} só previstos")
+    print(f"{len(matches)} key(s): {len(dumped_files)} file(s) seen in the dump, {predicted} only predicted")
     out = Path(args.mods_dir) / args.mod / "hd_textures"
     out.mkdir(parents=True, exist_ok=True)
     fmt = DXGI_BC7_UNORM if args.format == "bc7" else DXGI_R8G8B8A8_UNORM
@@ -458,7 +458,7 @@ def cmd_build(args):
         h, w = visual.shape[:2]
         gw, gh = m["width"], m["height"]
         if w * gh != h * gw or w <= gw:
-            print(f"  {m['file']}: {w}x{h} não é uma ampliação de {gw}x{gh} com a mesma proporção (pulado)")
+            print(f"  {m['file']}: {w}x{h} is not an upscale of {gw}x{gh} with the same aspect (skipped)")
             skipped += 1
             continue
         raw = unapply_swizzle(visual[::-1] if m.get("flip") else visual, int(m["swizzle"], 16))
@@ -471,7 +471,7 @@ def cmd_build(args):
                              key="prevista" if m.get("predicted") else "dump")
         written += 1
     manifest_path.write_text(json.dumps(dict(sorted(manifest.items())), indent=1, ensure_ascii=False), encoding="utf-8")
-    print(f"{written} textura(s) HD ({len(edited)} arquivo(s) editados, {args.format}, {total / 2**20:.0f} MB) -> {out}"
+    print(f"{written} HD texture(s) ({len(edited)} edited file(s), {args.format}, {total / 2**20:.0f} MB) -> {out}"
           + (f"; {skipped} pulada(s)" if skipped else ""))
 
 
@@ -496,29 +496,29 @@ def cmd_check(args):
                 print(f"  {key} {m['source']}: erro médio {err:.2f}")
         if not ok:
             bad += 1
-            print(f"  {key}: arquivo não confere com o manifest ({w}x{h}, {mips} mips, formato {fmt})")
-    print(f"{len(manifest)} textura(s), {bad} com problema")
+            print(f"  {key}: file does not match the manifest ({w}x{h}, {mips} mips, format {fmt})")
+    print(f"{len(manifest)} texture(s), {bad} with problems")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="cmd", required=True)
-    s = sub.add_parser("match", help="dumps -> texturas exportadas")
+    s = sub.add_parser("match", help="dumps -> exported textures")
     s.add_argument("--dump", default=str(DEFAULT_DUMP))
     s.add_argument("--textures", default=str(EXPORTS))
     s.add_argument("--show", type=int, default=20)
-    s = sub.add_parser("build", help="exportações editadas -> mods/NOME/hd_textures")
+    s = sub.add_parser("build", help="edited exports -> mods/NAME/hd_textures")
     s.add_argument("--mod", required=True)
-    s.add_argument("--src", required=True, help="pasta com as imagens editadas (mesmos caminhos de private/assets/textures)")
+    s.add_argument("--src", required=True, help="folder with the edited images (same paths as private/assets/textures)")
     s.add_argument("--mods-dir", default=str(ROOT / "dist" / "mods"))
     s.add_argument("--dump", default=str(DEFAULT_DUMP))
     s.add_argument("--format", choices=("bc7", "rgba8"), default="bc7")
     s.add_argument("--textures", default=str(EXPORTS))
-    s.add_argument("--no-predict", action="store_true", help="só as texturas vistas no dump")
-    s = sub.add_parser("check", help="relê um pacote")
+    s.add_argument("--no-predict", action="store_true", help="only the textures seen in the dump")
+    s = sub.add_parser("check", help="re-read a package")
     s.add_argument("--mod", required=True)
     s.add_argument("--mods-dir", default=str(ROOT / "dist" / "mods"))
-    s.add_argument("--decode", action="store_true", help="decodifica o nível 0 e compara com --src")
+    s.add_argument("--decode", action="store_true", help="decode level 0 and compare with --src")
     s.add_argument("--src")
     args = parser.parse_args()
     {"match": cmd_match, "build": cmd_build, "check": cmd_check}[args.cmd](args)

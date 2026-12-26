@@ -10,7 +10,7 @@
 // the orbit: rendering and culling, and the game's own stick-to-world conversion, so walking is
 // relative to the free camera with no other change. Cinematics write the VectorCamera themselves
 // (the controller is not updated then), so they show as authored; script cameras hand control
-// back too. See camera/free_camera.cpp and runtime/NOTES.md, "Câmera livre".
+// back too. See camera/free_camera.cpp.
 
 #include <cstdint>
 

@@ -58,7 +58,7 @@ try:
     import numpy as np
     from PIL import Image
 except ImportError as error:  # tools/requirements.txt
-    sys.exit(f"falta o módulo Python {error.name} (numpy/Pillow); instale com:\n  \"{sys.executable}\" -m pip install -r tools/requirements.txt")
+    sys.exit(f"Python module {error.name} is missing (numpy/Pillow); install with:\n  \"{sys.executable}\" -m pip install -r tools/requirements.txt")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import assets  # noqa: E402
@@ -480,7 +480,7 @@ def cmd_export(_args):
             c["names"][name] += 1
             c["uses"].append(use)
         if (i + 1) % 300 == 0:
-            print(f"  {i + 1}/{len(entries)} pacotes...")
+            print(f"  {i + 1}/{len(entries)} packages...")
     variants = merge_variants(contents)
     for c in contents.values():
         c["name"] = max(c["names"].items(), key=lambda kv: (kv[1], -len(kv[0])))[0]
@@ -510,12 +510,12 @@ def cmd_export(_args):
     kinds = defaultdict(int)
     for e in table["files"].values():
         kinds[e["type"]] += 1
-    print(f"{images} texturas/sprites em {len(by_package)} pacotes ({levels} imagens contando mips e tiles) -> "
-          f"{len(table['files'])} arquivos ({', '.join(f'{n} {k}' for k, n in sorted(kinds.items()))}; "
-          f"{variants} cópia(s) da mesma imagem em outro formato juntadas); {written} gravado(s); "
+    print(f"{images} textures/sprites in {len(by_package)} packages ({levels} images counting mips and tiles) -> "
+          f"{len(table['files'])} files ({', '.join(f'{n} {k}' for k, n in sorted(kinds.items()))}; "
+          f"{variants} copies of the same image in another format merged); {written} written; "
           f"índice: {INDEX_CSV.relative_to(ROOT)}")
     if extra:
-        print(f"AVISO: {len(extra)} PNG em {TEXTURES.relative_to(ROOT)} fora do índice (de uma exportação "
+        print(f"WARNING: {len(extra)} PNG in {TEXTURES.relative_to(ROOT)} not in the index (from an export "
               f"anterior?), ex.: {extra[0].relative_to(TEXTURES)}")
     return 0
 
@@ -537,9 +537,9 @@ def cmd_find(args):
         names = {u["name"] for u in e["uses"]}
         packages = {assets.readable(*u["package"].split("/", 1)) for u in e["uses"]}
         if pattern in rel.lower() or any(pattern in x.lower() for x in names | packages):
-            print(f"{e['width']:5}x{e['height']:<5} {e['type']:7} {len(e['uses']):3} uso(s)  textures/{rel}")
+            print(f"{e['width']:5}x{e['height']:<5} {e['type']:7} {len(e['uses']):3} use(s)  textures/{rel}")
             n += 1
-    print(f"{n} arquivo(s)")
+    print(f"{n} file(s)")
     return 0
 
 
@@ -862,7 +862,7 @@ def collect_edits(table):
                 edits[use["package"]].update(images)
                 if palette:
                     palettes[use["package"]][use["name"].lower()] = palette
-        print(f"  {rel}: {len(e['uses'])} uso(s) em {len({u['package'] for u in e['uses']})} pacote(s)")
+        print(f"  {rel}: {len(e['uses'])} use(s) in {len({u['package'] for u in e['uses']})} package(s)")
     return edits, palettes, files
 
 
@@ -899,7 +899,7 @@ def cmd_build(args):
     print("procurando imagens editadas em: " + ", ".join(str(x) for x in SOURCES))
     edits, palettes, files = collect_edits(table)
     if not edits:
-        print("nenhuma imagem editada (copie de private/assets/textures, mesmo caminho, e edite)")
+        print("no edited image (copy from private/assets/textures, same path, and edit)")
         return 0
     written = 0
     for key, package_edits in sorted(edits.items()):
@@ -912,9 +912,9 @@ def cmd_build(args):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(new)
         written += 1
-        print(f"  {assets.readable(archive, entry)} ({entry}): {len(package_edits)} imagem(ns), "
+        print(f"  {assets.readable(archive, entry)} ({entry}): {len(package_edits)} image(s), "
               f"{len(data)} -> {len(new)} bytes")
-    print(f"{files} arquivo(s) editado(s) -> {written} pacote(s) em {mod / 'rcf'}")
+    print(f"{files} edited file(s) -> {written} package(s) in {mod / 'rcf'}")
     return 0
 
 
@@ -929,7 +929,7 @@ def cmd_verify(_args):
         path = TEXTURES / rel
         if not path.exists() or sha1(path.read_bytes()) != e["sha1"]:
             bad += 1
-            print(f"ARQUIVO DIFERENTE: {rel}")
+            print(f"DIFFERENT FILE: {rel}")
         for u in e["uses"]:
             uses[u["package"]].extend(u["images"])
     checked = 0
@@ -950,7 +950,7 @@ def cmd_verify(_args):
         if not ok:
             bad += 1
             print(f"DIFERENTE: {key}")
-    print(f"{len(table['files'])} arquivos e {checked} pacotes conferidos, {bad} diferença(s)")
+    print(f"{len(table['files'])} files and {checked} packages checked, {bad} difference(s)")
     return 1 if bad else 0
 
 
@@ -963,7 +963,7 @@ def main(argv):
     s = sub.add_parser("build")
     s.add_argument("--mod", required=True)
     s.add_argument("--mods-dir", default=str(ROOT / "dist" / "mods"))
-    s.add_argument("--src", action="append", help="outra pasta com imagens editadas (mesma estrutura)")
+    s.add_argument("--src", action="append", help="another folder with edited images (same structure)")
     sub.add_parser("verify")
     args = p.parse_args(argv)
     return {"export": cmd_export, "find": cmd_find, "build": cmd_build, "verify": cmd_verify}[args.cmd](args)

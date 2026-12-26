@@ -7,7 +7,7 @@
 //   - in a level, each time one of those enemies is defeated / jacked, the same text with the new
 //     count shows under the game's own minion counter (right side) for a few seconds.
 //
-// Where the counts are (runtime/NOTES.md "Contador nos desafios das skins"):
+// Where the counts are:
 //   - the unlocks are objectives of script\bootup_files.blua (the copy the game runs; the loose
 //     script\objectives\objectives.blua / .lua are older, with other numbers): UnlockXSkin =
 //     WAIT_StatIntValue(EStatClass_Global, EStatInt_..., n, GREATER_THAN_EQUALS) + DO_UnlockSkin;

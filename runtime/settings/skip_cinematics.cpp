@@ -1,5 +1,4 @@
-// Skipping the cutscenes and the intro videos (skip_cinematics.h; docs/GUIA_DO_PROJETO.md "Pular cenas e
-// videos", runtime/NOTES.md "Pular as cenas").
+// Skipping the cutscenes and the intro videos (skip_cinematics.h; docs/internals/frontend-and-boot.md).
 //
 // A cutscene is a CMasterCinematicAction (the action of a fight tree MasterCinematicTrack, e.g. the
 // Frontend.bfig node 756 R1_NIS01 of L1_E1) with a state machine at +412, changed only by

@@ -84,7 +84,7 @@ def component(path):
     if path.startswith(("toolchain/", "tools/XenonRecomp/")):
         return None if "/.github/" in path else "base"  # as they are (XenonRecomp's fmt builds its README.md in)
     if path.endswith(("README.md", "NOTES.md", "GLOSSARIO.md")) and path != "thirdparty/ffmpeg/README.md":
-        return None  # notes for developers (FFmpeg's README names the LGPL source: it goes to licencas\)
+        return None  # notes for developers (FFmpeg's README names the LGPL source: it goes to licenses\)
     return "base" if path.startswith(INSTALL) else None
 
 
@@ -140,7 +140,7 @@ def collect(worktree=False, thirdparty=None):
     else:
         status = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=ROOT, capture_output=True, text=True).stdout
         if status.strip():
-            print("aviso: há mudanças não commitadas; o instalador leva o HEAD (--worktree leva a árvore de trabalho)", flush=True)
+            print("warning: there are uncommitted changes; the installer carries HEAD (--worktree carries the working tree)", flush=True)
         files = git_files()
     entries = [(component(name), name, data) for name, data in files.items()]
     import make_release  # the XenonRecomp source, checked against setup.py's pin and the patch
@@ -153,7 +153,7 @@ def collect(worktree=False, thirdparty=None):
     patch = read(next(e for e in entries if e[1] == "patches/XenonRecomp.patch"))
     commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT / "tools" / "XenonRecomp", capture_output=True, text=True).stdout.strip()
     if commit != setup.XENON_COMMIT:
-        raise SystemExit(f"tools/XenonRecomp está em {commit[:10]}, não em {setup.XENON_COMMIT[:10]}")
+        raise SystemExit(f"tools/XenonRecomp is at {commit[:10]}, not at {setup.XENON_COMMIT[:10]}")
     entries.append(("base", "tools/XenonRecomp/.crashrecomp_source", f"{commit} {hashlib.sha256(patch).hexdigest()}\n".encode("ascii")))
     if toolchain.missing():
         raise SystemExit("toolchain\\ incompleta: python tools\\toolchain.py fetch")
@@ -164,9 +164,9 @@ def collect(worktree=False, thirdparty=None):
     for part, target, source in THIRDPARTY if thirdparty is None else thirdparty:
         if not source.exists():
             if part == "dlss":  # optional: without it the installer just offers no DLSS
-                print(f"aviso: {source} não existe; o instalador vai sem DLSS", flush=True)
+                print(f"warning: {source} does not exist; the installer goes without DLSS", flush=True)
                 continue
-            raise SystemExit(f"falta {source}: rode tools\\setup.py (FFmpeg, DXC, FSR, DLSS) e compile o CrashDlss "
+            raise SystemExit(f"{source} is missing: run tools\\setup.py (FFmpeg, DXC, FSR, DLSS) and build CrashDlss "
                              "(cmake --build build --target CrashDlss)")
         if source.is_file():
             entries.append((part, target, source))
@@ -189,13 +189,13 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("tag")
-    p.add_argument("--stub", default=str(ROOT / "build" / "CrashSetup.exe"), help="o CrashSetup.exe compilado (padrão: build\\CrashSetup.exe)")
-    p.add_argument("--out", help="o exe de saída (padrão: release\\<tag>\\CrashSetup-<tag>.exe)")
-    p.add_argument("--worktree", action="store_true", help="leva a árvore de trabalho (arquivos não ignorados) em vez do HEAD: testes")
+    p.add_argument("--stub", default=str(ROOT / "build" / "CrashSetup.exe"), help="the built CrashSetup.exe (default: build\\CrashSetup.exe)")
+    p.add_argument("--out", help="output exe (default: release\\<tag>\\CrashSetup-<tag>.exe)")
+    p.add_argument("--worktree", action="store_true", help="carry the working tree (files not ignored) instead of HEAD: for tests")
     args = p.parse_args()
     stub = Path(args.stub)
     if not stub.is_file():
-        raise SystemExit(f"{stub} não existe: cmake --build build --target CrashSetup")
+        raise SystemExit(f"{stub} does not exist: cmake --build build --target CrashSetup")
     out = Path(args.out) if args.out else ROOT / "release" / args.tag / f"CrashSetup-{args.tag}.exe"
     out.parent.mkdir(parents=True, exist_ok=True)
     start = time.monotonic()
@@ -209,7 +209,7 @@ def main():
     for i, entry in enumerate(entries):
         component, name = entry[0], entry[1]
         if "\n" in name or "\r" in name:
-            raise SystemExit(f"nome de arquivo inválido: {name!r}")
+            raise SystemExit(f"invalid file name: {name!r}")
         size = len(entry[2]) if isinstance(entry[2], bytes) else Path(entry[2]).stat().st_size
         file_lines.append(f"file {component} {raw_offset} {size} {name}")
         if current and component != current_component:
@@ -273,7 +273,7 @@ def main():
     for line in file_lines:
         _, component, _, size, _ = line.split(" ", 4)
         sizes[component] = sizes.get(component, 0) + int(size)
-    print(f"{out.name}: {out.stat().st_size / 1048576:.1f} MB ({len(entries)} arquivos, "
+    print(f"{out.name}: {out.stat().st_size / 1048576:.1f} MB ({len(entries)} files, "
           + ", ".join(f"{c} {s / 1048576:.0f} MB" for c, s in sizes.items()) + f" descomprimidos; {len(chunks)} blocos) "
           f"em {time.monotonic() - start:.0f} s", flush=True)
     return 0

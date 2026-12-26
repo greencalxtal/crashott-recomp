@@ -91,7 +91,7 @@ def main(argv):
         target = out / Path(*e.name.split("\\"))
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(archive.read(e))
-    print(f"{len(entries)} arquivo(s) extraído(s) para {out}")
+    print(f"{len(entries)} file(s) extracted to {out}")
     return 0
 
 

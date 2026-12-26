@@ -48,14 +48,14 @@ CStreamManager,0x4,4,undefined4 *,m_pPackageEntriesBegin,high,"package entry poi
 CStreamManager,0x8,4,undefined4 *,m_pPackageEntriesEnd,high,"package entry pointer vector, end (dev/dev_skins.cpp)"
 CTRGMessageAction,0x18,16,pure3d::frontend::Menu *,m_apMenus,medium,"4 menus at +24..+36, one per step 1..4 (settings/menu_mouse.cpp)"
 CUberManager,0x18,4,int,m_LevelIndex,high,level index used by StartLevel/SetLevelIndex (settings/direct_boot.cpp)
-CUberManager,0x1C,84,undefined4 *,m_apManagers,high,"managers by index, game::GetManager(i) = this+28+4*i: 1=ActorManager 2=AIManager 4=CameraManager 5=CollisionManager 6=FrontendManager 7=InputManager 12=RenderManager 13=SaveGameManager 14=ScriptManager 15=SoundManager 18=CinematicsManager 20=WorldManager (NOTES.md, free_camera.cpp)"
+CUberManager,0x1C,84,undefined4 *,m_apManagers,high,"managers by index, game::GetManager(i) = this+28+4*i: 1=ActorManager 2=AIManager 4=CameraManager 5=CollisionManager 6=FrontendManager 7=InputManager 12=RenderManager 13=SaveGameManager 14=ScriptManager 15=SoundManager 18=CinematicsManager 20=WorldManager (free_camera.cpp)"
 CUberManager,0x9C,160,undefined4 *,m_apLevels,high,array of level object pointers (count at +316; name at level+32) (direct_boot.cpp)
 CUberManager,0x15C,4,int,m_PlayerOneControllerIndex,high,user index of the pad that is player 1 (kernel/pad_slots.cpp)
 CUberManager,0x160,1,byte,m_ProfileFlags,medium,bit 0x80 = HasXenonProfileChanged (docs/internals/frontend-and-boot.md)
-core::Drive,0x5C,4,undefined4,m_ErrorMode,medium,"error mode, 2 = raise the error and wait for a reply (NOTES.md)"
-core::Drive,0x68,4,undefined4 *,m_pErrorCallback,medium,error callback the game registered (runtime/NOTES.md)
-core::Drive,0x70,4,undefined4,m_ErrorPending,medium,set by RaiseError while an error is pending (runtime/NOTES.md)
-core::Drive,0x74,4,undefined4,m_ErrorRequest,medium,the request that raised the error (runtime/NOTES.md)
+core::Drive,0x5C,4,undefined4,m_ErrorMode,medium,"error mode, 2 = raise the error and wait for a reply"
+core::Drive,0x68,4,undefined4 *,m_pErrorCallback,medium,error callback the game registered
+core::Drive,0x70,4,undefined4,m_ErrorPending,medium,set by RaiseError while an error is pending
+core::Drive,0x74,4,undefined4,m_ErrorRequest,medium,the request that raised the error
 core::XenonDrive,0xD0,4,undefined4,m_Status,high,"internal status from GetLastError, 0 = ok (fs/xenon_drive_hooks.cpp)"
 pure3d::Camera,0x10,4,float,m_EffectiveFov,high,horizontal FOV derived by SetFOV (camera/hor_plus.cpp)
 pure3d::Camera,0x14,4,float,m_Fov,high,"FOV given to SetFOV, returned by GetFOV (camera/hor_plus.cpp)"
@@ -75,10 +75,10 @@ pure3d::VectorCamera,0xE4,12,float,m_Direction,high,"camera view direction, 3 fl
 pure3d::VectorCamera,0xF0,12,float,m_Up,high,"camera up vector, 3 floats (camera/free_camera.cpp)"
 pure3d::frontend::Menu,0x70,4,undefined4 *,m_pItemsBegin,high,"item pointer vector, begin (settings/menu_mouse.cpp)"
 pure3d::frontend::Menu,0x74,4,undefined4 *,m_pItemsEnd,high,"item pointer vector, end (settings/menu_mouse.cpp)"
-pure3d::frontend::Menu,0x80,4,undefined4 *,m_pCursorSprite,medium,cursor sprite moved by SetSelection (runtime/NOTES.md)
-pure3d::frontend::Menu,0x94,4,undefined4,m_SelectionTime,medium,"time since the selection, zeroed by SetSelection (runtime/NOTES.md)"
+pure3d::frontend::Menu,0x80,4,undefined4 *,m_pCursorSprite,medium,cursor sprite moved by SetSelection
+pure3d::frontend::Menu,0x94,4,undefined4,m_SelectionTime,medium,"time since the selection, zeroed by SetSelection"
 pure3d::frontend::Menu,0x98,1,byte,m_SelectedIndex,high,selected item index (int8) (settings/menu_mouse.cpp)
-pure3d::frontend::Menu,0x99,1,byte,m_Flags,medium,bit 0x40 passed to item mark vf64; bit 0x80 wraps and skips unselectable (NOTES.md)
+pure3d::frontend::Menu,0x99,1,byte,m_Flags,medium,bit 0x40 passed to item mark vf64; bit 0x80 wraps and skips unselectable
 pure3d::frontend::MenuItem,0x89,1,byte,m_Flags,high,bit 0x80 = selectable item (settings/menu_mouse.cpp)
 pure3d::frontend::TextMenuItem,0x8C,4,undefined4 *,m_pText,high,the item's text element (settings/menu_mouse.cpp)
 pure3d::pddiBaseContext,0x88,4,undefined4 *,m_pState,medium,render state; SetProjection writes near/far/fov/aspect (graphics.md)

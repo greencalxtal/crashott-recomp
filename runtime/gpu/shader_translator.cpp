@@ -1368,7 +1368,7 @@ namespace gpu
         // xe_resume is the control flow instruction execution goes on at (the instructions a jump
         // can skip run only once it is reached). The state machine's loop and switch over every
         // instruction cost more than the shader's own work on some GPUs (Intel UHD: ~13 of ~30 ms
-        // per frame in the village, see runtime/NOTES.md).
+        // per frame in the village).
         void Translator::EmitStructuredFlow()
         {
             if (std::find(m_skippable.begin(), m_skippable.end(), 1) != m_skippable.end())

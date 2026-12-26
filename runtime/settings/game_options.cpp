@@ -5,7 +5,7 @@
 // (CFrontendManager::CSaveGameHandler::vf02, sub_821D9AA8, reads them from the save: three volumes,
 // then a flags word with bit 0 = invert axis, bit 1 = co-op mode, bit 2 = autosave).
 //
-// Where they are (found with CRASH_MEMDIFF_TIMES / CRASH_WATCH, runtime/NOTES.md):
+// Where they are (found with CRASH_MEMDIFF_TIMES / CRASH_WATCH):
 //   - co-op mode: the byte at 0x8245FA99 (set by sub_82152C60): 1 = LEAPFROG (the game's
 //     default), 0 = PIGGYBACK.
 //   - invert axis: bit 0x02 of the byte at +16652 of the CFrontendManager (manager 6 of the

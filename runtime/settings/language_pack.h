@@ -1,7 +1,7 @@
 #pragma once
 
 // Language packs: translations of the game's texts that show up as extra languages in the
-// settings screen (README, "Tradução PT-BR"; runtime/NOTES.md). A pack is a folder
+// settings screen. A pack is a folder
 //
 //   languages\<id>\language.toml       id, name, base language, archive and text packages
 //   languages\<id>\texts\<bible>.txt   "0xHASH = text" lines, as tools/texts.py exports them

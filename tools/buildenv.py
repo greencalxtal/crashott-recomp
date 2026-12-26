@@ -155,7 +155,7 @@ def build_env(kind=None):
     if kind == "bundled":
         gaps = portable.missing(parts=portable.BUILD_PARTS)
         if gaps:
-            raise SystemExit(f"toolchain/ incompleta (falta {', '.join(gaps)}): use o instalador ou rode "
+            raise SystemExit(f"toolchain/ is incomplete (missing {', '.join(gaps)}): use the installer or run "
                              + ("python tools\\toolchain.py fetch" if WINDOWS else "python3 tools/toolchain.py fetch"))
     env = dict(os.environ)
     env["PATH"] = os.pathsep.join([str(p) for p in path_prepend(kind)] + [env.get("PATH", "")])
@@ -176,13 +176,13 @@ def cmd_prelude(kind=None):
     if kind == "bundled":
         gaps = portable.missing(parts=portable.BUILD_PARTS)
         if gaps:
-            raise SystemExit(f"toolchain\\ incompleta (falta {', '.join(gaps)}): use o zip da release ou rode "
+            raise SystemExit(f"toolchain\\ is incomplete (missing {', '.join(gaps)}): use the release zip or run "
                              "python tools\\toolchain.py fetch")
         return [f'set "PATH={prepend};%PATH%"']
     bat = vcvars()
     if bat is None:
-        raise SystemExit("Visual Studio (C++) não encontrado: instale o Visual Studio 2022 ou as Build Tools com "
-                         "\"Desenvolvimento para desktop com C++\", ou ponha [build] vcvars em config/local.toml")
+        raise SystemExit("Visual Studio (C++) not found: install Visual Studio 2022 or the Build Tools with "
+                         "\"Desktop development with C++\", or set [build] vcvars in config/local.toml")
     return [f'call "{bat}" >nul || exit /b 1', f'set "PATH={prepend};%PATH%"']
 
 

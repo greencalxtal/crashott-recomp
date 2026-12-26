@@ -405,7 +405,7 @@ namespace subtitles
         fs::path file = FindFile(language, english);
         if (file.empty() || !fs::exists(file))
         {
-            Log("[subtitles] no subtitles for %s (%s): tools\\subtitles.py makes them (README \"Legendas\")", language.id,
+            Log("[subtitles] no subtitles for %s (%s): tools\\subtitles.py makes them", language.id,
                 file.empty() ? "voices not in English" : file.string().c_str());
             return;
         }

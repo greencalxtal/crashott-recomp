@@ -1,6 +1,6 @@
 #pragma once
 
-// The developer console (dev_console.cpp; README "Console de desenvolvedor", docs/dev_features.md):
+// The developer console (dev_console.cpp; docs/dev_features.md):
 // commands typed while playing, run inside the game (dev_tools.h, dev_skins.cpp, dev_cheats.cpp).
 //
 // Off by default. On with SETTINGS > DEFINITIVE EDITION > DEVELOPER CONSOLE ([dev] console = true in

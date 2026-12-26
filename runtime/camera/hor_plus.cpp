@@ -1,4 +1,4 @@
-// Hor+ for wide screens (gpu/widescreen.h; runtime/NOTES.md "Ultrawide").
+// Hor+ for wide screens (gpu/widescreen.h; docs/internals/graphics.md).
 //
 // pure3d::Camera::vf05 (sub_823176C8) is SetFOV(fov, aspect). The game calls it every frame for
 // its cameras (and pure3d::Camera::vf22, which hands the camera to pddi, calls it again) with

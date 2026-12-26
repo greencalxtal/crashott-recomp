@@ -7,7 +7,7 @@
 // every 32-bit word that changed since the previous snapshot is written to
 // <CRASH_SCREENSHOT_DIR>\memdiff_<n>.bin as big-endian records {u32 guest address, u32 old, u32 new}.
 // Comparing intervals where only the option changed with intervals where nothing did (a Python
-// script, see runtime/NOTES.md) leaves the candidates.
+// script) leaves the candidates.
 
 #include "diagnostics.h"
 #include "kernel/input.h"

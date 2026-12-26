@@ -1,5 +1,5 @@
-// Online multiplayer prototype: the level streaming (docs/internals/multiplayer.md, runtime/NOTES.md
-// "Multijogador online (protótipo)"). Nothing here runs unless CRASH_MP=1.
+// Online multiplayer prototype: the level streaming (docs/internals/multiplayer.md).
+// Nothing here runs unless CRASH_MP=1.
 //
 // How the game streams a level (CStreamManager, the ":Streamer" object):
 //

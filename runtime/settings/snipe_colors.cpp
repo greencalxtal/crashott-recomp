@@ -1,4 +1,4 @@
-// Blue Snipe shots (runtime/NOTES.md, "Snipe azul atirando rosa").
+// Blue Snipe shots (docs/internals/mods-and-assets.md).
 //
 // The Snipe (Parafox internally) has one texture drawn through 256-colour palettes, and two colour
 // variants of them: the pink one ("Parafox_normal.bmp" / "Parafox_jacked.bmp") and a blue one

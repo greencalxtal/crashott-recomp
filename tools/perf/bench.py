@@ -1,14 +1,14 @@
-"""Benchmark do CrashRecomp: roda o perfil `desempenho_vila` (config/run.toml; NEW GAME, a vila da
-primeira fase, a cena mais pesada) com um conjunto de opções e mede o trecho jogado (no
-relógio INPUT, de 2 s depois de o limite de FPS mudar em t = 152 s até o fim do replay). `--profile desempenho` usa o episódio 2
-(LOAD GAME) e mede os últimos ~46 s.
+"""CrashRecomp benchmark: runs the `desempenho_vila` profile (config/run.toml; NEW GAME, the first
+level's village, the heaviest scene) with a set of options and measures the played stretch (on the
+INPUT clock, from 2 s after the FPS limit changes at t = 152 s to the end of the replay). `--profile desempenho`
+uses episode 2 (LOAD GAME) and measures the last ~46 s.
 
-    python tools/perf/bench.py <nome> [--fps 0|30|60|120] [--settings "video.resolution=1920x1080;..."] [--exe build\\X.exe]
+    python tools/perf/bench.py <name> [--fps 0|30|60|120] [--settings "video.resolution=1920x1080;..."] [--exe build\\X.exe]
                                [--affinity 0xFF] [--sample 300] [--profile desempenho_vila] [--no-build]
 
-Escreve build/desempenho/<nome>.json (FPS, frame time, pacing do renderer, tempo de CPU por thread se
---sample) e, com --sample N, build/desempenho/<nome>.samples.txt (tools/perf/sampler.exe a N us por
-amostra durante a parte jogada; tools/perf/profile.py dá os nomes).
+Writes build/desempenho/<name>.json (FPS, frame time, renderer pacing, CPU time per thread with
+--sample) and, with --sample N, build/desempenho/<name>.samples.txt (tools/perf/sampler.exe every N us
+during the played part; tools/perf/profile.py names the functions).
 """
 import argparse
 import csv
@@ -35,7 +35,7 @@ def set_affinity(pid, mask):
     kernel32 = ctypes.windll.kernel32
     handle = kernel32.OpenProcess(0x0200 | 0x0400, False, pid)  # SET_INFORMATION | QUERY_INFORMATION
     if not handle:
-        print(f"   OpenProcess({pid}) falhou para a afinidade", file=sys.stderr)
+        print(f"   OpenProcess({pid}) failed for the affinity", file=sys.stderr)
         return False
     ok = kernel32.SetProcessAffinityMask(handle, ctypes.c_size_t(mask))
     kernel32.CloseHandle(handle)
@@ -116,18 +116,18 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("name")
     parser.add_argument("--settings", default="video.resolution=1920x1080;graphics.upscaler=off")
-    parser.add_argument("--fps", type=int, default=0, help="limite de FPS no trecho medido (0 = sem limite); até lá, 30")
-    parser.add_argument("--unlock-at", type=float, default=110.5, help="tempo do replay em que o limite muda")
+    parser.add_argument("--fps", type=int, default=0, help="FPS limit in the measured stretch (0 = none); 30 until then")
+    parser.add_argument("--unlock-at", type=float, default=110.5, help="replay time when the limit changes")
     parser.add_argument("--env", default="", help="variáveis extras: A=1;B=2")
     parser.add_argument("--exe")
     parser.add_argument("--affinity", type=lambda s: int(s, 0))
-    parser.add_argument("--sample", type=int, help="intervalo do amostrador em us")
-    parser.add_argument("--sample-start", type=float, default=168.0, help="segundos depois de abrir o jogo")
+    parser.add_argument("--sample", type=int, help="sampler interval in us")
+    parser.add_argument("--sample-start", type=float, default=168.0, help="seconds after the game opens")
     parser.add_argument("--sample-seconds", type=float, default=25.0)
     parser.add_argument("--profile", default="desempenho_vila")
-    parser.add_argument("--window", default=None, help="trecho medido no relógio INPUT, ex.: 152,195 (padrão do desempenho_vila)")
+    parser.add_argument("--window", default=None, help="measured stretch on the INPUT clock, e.g. 152,195 (desempenho_vila's default)")
     parser.add_argument("--no-build", action="store_true")
-    parser.add_argument("--reanalyze", action="store_true", help="só recalcula o <nome>.json a partir da pasta da execução")
+    parser.add_argument("--reanalyze", action="store_true", help="only recompute <name>.json from the run folder")
     args = parser.parse_args()
     if args.reanalyze:
         result = json.load(open(OUT / f"{args.name}.json", encoding="utf-8"))
@@ -172,10 +172,10 @@ def main():
     for line in process.stdout:
         output.append(line)
         print("   " + line.rstrip())
-        m = re.search(r"pasta: (.*)", line)
+        m = re.search(r"folder: (.*)", line)
         if m:
             run_dir = Path(m.group(1).strip())
-        m = re.search(r"jogo: PID (\d+)", line)
+        m = re.search(r"game: PID (\d+)", line)
         if m and pid is None:
             pid = int(m.group(1))
             if args.affinity:
@@ -203,7 +203,7 @@ def main():
     f = result["frames"]
     print(f"   -> {f['fps']} fps, {f['ms_avg']} ms médio, p99 {f['ms_p99']} ms, 1% low {f['fps_1pct_low']} fps, "
           f"{f['over_25ms']} > 25 ms; CP {result['pacing'].get('cp_total_ms')} ms/quadro, GPU wait {result['pacing'].get('gpu_wait_ms')} ms, "
-          f"janela em foco {result['pacing'].get('window_focused', '?')}")
+          f"window focused {result['pacing'].get('window_focused', '?')}")
 
 
 if __name__ == "__main__":

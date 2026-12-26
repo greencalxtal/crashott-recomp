@@ -89,7 +89,7 @@ int main(int argc, char** argv)
     plat::RaiseTimerResolution();
     // Out of Windows 11's power throttling (EcoQoS) for background windows: with the window out of
     // focus it lowered the clocks of the game's threads and ignored the 1 ms timer resolution
-    // above (~100 fps instead of ~125 in the village; README "Desempenho").
+    // above (~100 fps instead of ~125 in the village; docs/internals/performance.md).
     if (!plat::DisablePowerThrottling())
         Log("[main] could not opt out of power throttling (%s)", plat::LastErrorText().c_str());
 

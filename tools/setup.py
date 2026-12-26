@@ -39,7 +39,7 @@ Steps (each one is skipped when its result is already up to date, so running it 
     the dump into dist\\game with --copy-game), and CrashRecomp.exe --precompile-shaders fills
     dist\\userdata\\shadercache;
  9. optional: tools\\assets.py all exports the game's sounds, videos, textures and models to
-    private\\assets for modding (README, "Extracting and modifying assets"). It needs the Python
+    private\\assets for modding (docs/internals/mods-and-assets.md). It needs the Python
     packages of tools\\requirements.txt (numpy, Pillow): the bundled Python has them; another Python
     gets them with pip, and a failure there only fails this step (the game is installed anyway).
     Retry it alone with --assets-only.
@@ -152,8 +152,8 @@ SDL3_DEBS = [
      "d7a4665c450810c29efc30eb8f91ea436448a47769026f42b5f8eef80da47089"),
 ]
 
-STEPS = ["Pré-requisitos", "Jogo", "XenonRecomp", "Bibliotecas", "Recompilação", "Compilação",
-         "Extras", "Pasta do jogo", "Assets"]
+STEPS = ["Prerequisites", "Game", "XenonRecomp", "Libraries", "Recompilation", "Compilation",
+         "Extras", "Game folder", "Assets"]
 
 
 # --- output -----------------------------------------------------------------------------------
@@ -200,7 +200,7 @@ def run(args, cwd=ROOT, env=None, log_prefix="", hide=None):
                 say(log_prefix + line)
             yield line
     if proc.wait() != 0:
-        fail(f"o comando falhou (código {proc.returncode}): {Path(str(args[0])).name}")
+        fail(f"the command failed (code {proc.returncode}): {Path(str(args[0])).name}")
 
 
 def run_all(args, **kw):
@@ -227,8 +227,8 @@ def build_env():
         out = subprocess.run(["cmd", "/d", "/c", str(script)], capture_output=True, text=True, encoding="utf-8",
                              errors="replace")
         if out.returncode != 0:
-            fail("vcvars64.bat falhou: confira a instalação do Visual Studio (C++)" if buildenv.toolchain_kind() == "msvc"
-                 else "não consegui preparar o ambiente de compilação: " + (out.stdout + out.stderr).strip()[-300:])
+            fail("vcvars64.bat failed: check the Visual Studio (C++) installation" if buildenv.toolchain_kind() == "msvc"
+                 else "could not set up the build environment: " + (out.stdout + out.stderr).strip()[-300:])
         _ENV = dict(line.split("=", 1) for line in out.stdout.splitlines() if "=" in line and not line.startswith("="))
     return _ENV
 
@@ -246,7 +246,7 @@ def download_with_windows(url, part):
     curl = shutil.which("curl.exe") if os.name == "nt" else None
     if not curl:
         return False
-    say("o Python não confiou no certificado do servidor; tentando pelo TLS do Windows ...")
+    say("Python did not trust the server's certificate; trying Windows TLS ...")
     out = subprocess.run([curl, "--fail", "--location", "--silent", "--show-error", "--ssl-revoke-best-effort",
                           "--user-agent", "CrashRecomp-setup", "--output", str(part), url],
                          capture_output=True, text=True, encoding="utf-8", errors="replace")
@@ -279,10 +279,10 @@ def download(url, dest, expected=None, label=None):
     except OSError as error:
         part.unlink(missing_ok=True)
         if not (certificate_error(error) and download_with_windows(url, part)):
-            fail(f"não consegui baixar {url}: {error}")
+            fail(f"could not download {url}: {error}")
     if expected and sha256(part) != expected:
         part.unlink(missing_ok=True)
-        fail(f"{dest.name}: o arquivo baixado não confere (SHA-256)")
+        fail(f"{dest.name}: the downloaded file does not match (SHA-256)")
     part.replace(dest)
     return dest
 
@@ -387,14 +387,14 @@ def install_python_packages():
     missing = check_python_packages(report=False)
     if not missing or packages_ready_in_new_process():
         return None
-    say("instalando os pacotes Python da exportação de assets: " + ", ".join(missing))
+    say("installing the Python packages for the asset export: " + ", ".join(missing))
     has_pip = subprocess.run([sys.executable, "-m", "pip", "--version"], capture_output=True).returncode == 0
     if not has_pip:
-        say("este Python não tem o pip; tentando python -m ensurepip")
+        say("this Python has no pip; trying python -m ensurepip")
         subprocess.run([sys.executable, "-m", "ensurepip", "--upgrade"], capture_output=True)
         has_pip = subprocess.run([sys.executable, "-m", "pip", "--version"], capture_output=True).returncode == 0
         if not has_pip:
-            return "este Python não tem o pip"
+            return "this Python has no pip"
     args = [sys.executable, "-m", "pip", "install", "-r", str(REQUIREMENTS), "--disable-pip-version-check", "--no-input"]
     say(f"> {pip_command_text()}")
     proc = subprocess.Popen(args, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
@@ -403,10 +403,10 @@ def install_python_packages():
         if line.strip():
             say("  " + line.rstrip())
     if proc.wait() != 0:
-        return "o pip não conseguiu instalar (sem internet?)"
+        return "pip could not install them (no internet?)"
     if not packages_ready_in_new_process():
-        return "o pip terminou, mas os pacotes continuam faltando"
-    say("pacotes Python ok: " + ", ".join(missing))
+        return "pip finished, but the packages are still missing"
+    say("Python packages ok: " + ", ".join(missing))
     return None
 
 
@@ -415,11 +415,11 @@ def require_python_packages():
     problem = install_python_packages()
     if problem:
         missing = ", ".join(name.split(">=")[0] for name in check_python_packages(report=False))
-        say("Para instalar à mão, rode num prompt e depois tente de novo (setup.py --assets-only):")
+        say("To install by hand, run this in a prompt and then retry (setup.py --assets-only):")
         say("  " + pip_command_text())
         say(f"@@hint {pip_command_text()}")
-        fail(f"faltam pacotes Python para exportar os assets ({missing}): {problem}. "
-             "O jogo já está instalado; instale-os com o comando abaixo e tente de novo.")
+        fail(f"Python packages needed to export the assets are missing ({missing}): {problem}. "
+             "The game is already installed; install them with the command below and try again.")
 
 
 def unpack_iso(iso):
@@ -431,7 +431,7 @@ def unpack_iso(iso):
         with xiso.Image(iso) as image:
             image.extract(folder, progress)
     except (xiso.XisoError, OSError) as error:
-        fail(f"{iso}: {error} (para extrair em outra pasta: python tools/xiso.py extract <iso> <pasta>)")
+        fail(f"{iso}: {error} (to extract to another folder: python tools/xiso.py extract <iso> <folder>)")
     return folder
 
 
@@ -441,10 +441,10 @@ def check_game(game, allow_other_xex=False):
     if not (game / "shaders").is_dir():
         missing.append("shaders\\")
     if missing:
-        fail(f"{game} não parece o Crash of the Titans de Xbox 360: falta {', '.join(missing)}")
+        fail(f"{game} does not look like Crash of the Titans for Xbox 360: missing {', '.join(missing)}")
     digest = sha256(game / "default.xex")
     if digest != XEX_SHA256:
-        message = f"default.xex diferente do esperado (SHA-256 {digest[:16]}...): esta versão não é suportada"
+        message = f"unexpected default.xex (SHA-256 {digest[:16]}...): this version is not supported"
         if not allow_other_xex:
             fail(message)
         say("aviso: " + message)
@@ -452,26 +452,26 @@ def check_game(game, allow_other_xex=False):
     target = PRIVATE / "default.xex"
     if not target.is_file() or sha256(target) != digest:
         shutil.copy2(game / "default.xex", target)
-    say(f"jogo ok: {game}")
+    say(f"game ok: {game}")
 
 
 def setup_xenonrecomp():
     if xenon_source_bundled():
-        say("XenonRecomp ok (código do zip: " + XENON_COMMIT[:10] + " + patches/XenonRecomp.patch)")
+        say("XenonRecomp ok (source from the zip: " + XENON_COMMIT[:10] + " + patches/XenonRecomp.patch)")
         return
     git = buildenv.which("git")
     if git is None:
-        fail(f"{XENON} não tem o código do XenonRecomp e o Git não foi encontrado: use o zip da release "
-             "ou instale o Git")
+        fail(f"{XENON} has no XenonRecomp source and Git was not found: use the release zip "
+             "or install Git")
     if not (XENON / ".git").exists():
         if XENON.exists():
-            fail(f"{XENON} existe mas não é um clone do XenonRecomp: apague a pasta e rode de novo")
+            fail(f"{XENON} exists but is not a XenonRecomp clone: delete the folder and run again")
         run_all([git, "-c", "core.autocrlf=false", "clone", XENON_URL, XENON])
     head = subprocess.run([git, "rev-parse", "HEAD"], cwd=XENON, capture_output=True, text=True).stdout.strip()
     if head != XENON_COMMIT:
         status = subprocess.run([git, "status", "--porcelain", "--untracked-files=no"], cwd=XENON, capture_output=True, text=True).stdout
         if status.strip():
-            fail(f"{XENON} tem outro commit com mudanças locais: apague a pasta e rode de novo")
+            fail(f"{XENON} is on another commit with local changes: delete the folder and run again")
         run_all([git, "-c", "core.autocrlf=false", "fetch", "origin"], cwd=XENON)
         run_all([git, "-c", "advice.detachedHead=false", "checkout", XENON_COMMIT], cwd=XENON)
     run_all([git, "-c", "core.autocrlf=false", "submodule", "update", "--init", "--recursive"], cwd=XENON)
@@ -482,7 +482,7 @@ def setup_xenonrecomp():
                                  capture_output=True).returncode == 0
         if not applies:
             # An older patches/XenonRecomp.patch is applied (a pull changed it): back to the pinned commit first.
-            say("patches/XenonRecomp.patch mudou: o XenonRecomp volta ao commit fixado antes de aplicar o novo")
+            say("patches/XenonRecomp.patch changed: resetting XenonRecomp to the pinned commit before applying the new one")
             run_all([git, "checkout", "--", "."], cwd=XENON)
         run_all([git, "apply", "--ignore-whitespace", XENON_PATCH], cwd=XENON)
     say("XenonRecomp ok (" + XENON_COMMIT[:10] + " + patches/XenonRecomp.patch)")
@@ -517,7 +517,7 @@ def unpack_deb(archive, wanted):
     import io
     data = Path(archive).read_bytes()
     if not data.startswith(b"!<arch>\n"):
-        fail(f"{Path(archive).name} não é um pacote .deb")
+        fail(f"{Path(archive).name} is not a .deb package")
     at = 8
     while at + 60 <= len(data):
         name = data[at:at + 16].decode("ascii").strip().rstrip("/")
@@ -532,7 +532,7 @@ def unpack_deb(archive, wanted):
                 member.unlink()
             return
         at += 60 + size + (size & 1)
-    fail(f"{Path(archive).name}: sem data.tar")
+    fail(f"{Path(archive).name}: no data.tar")
 
 
 def fetch_thirdparty_linux():
@@ -577,9 +577,9 @@ def fetch_thirdparty(dlss=True):
     wanted = [d for d in DOWNLOADS if not d[1].startswith("thirdparty/dlss/") or
               (dlss and (not prebuilt or d[1].endswith("nvngx_dlss.dll")))]
     if not dlss:
-        say("DLSS fora (--no-dlss): sem placa NVIDIA RTX, o jogo usa FSR ou nenhum upscaler")
+        say("DLSS left out (--no-dlss): without an NVIDIA RTX card the game uses FSR or no upscaler")
     elif prebuilt:
-        say("DLSS: CrashDlss.dll pré-compilado do instalador (o SDK não é necessário)")
+        say("DLSS: the installer's prebuilt CrashDlss.dll (the SDK is not needed)")
     total = len(wanted) + 1
     for i, (url, dest, digest) in enumerate(wanted):
         download(url, ROOT / dest, digest)
@@ -621,7 +621,7 @@ def recompile():
     inputs.update(XENON_COMMIT.encode())
     stamp = GENERATED / ".setup_stamp"
     if stamp.is_file() and stamp.read_text().strip() == inputs.hexdigest() and any(GENERATED.glob("ppc_recomp.*.cpp")):
-        say("código recompilado já atualizado (generated/ppc)")
+        say("recompiled code already up to date (generated/ppc)")
         return
     env = build_env()
     build = XENON / "build"
@@ -649,9 +649,9 @@ def recompile():
     for line in run([recomp, *args], env=env, hide=no_vmx.fullmatch):
         if line.startswith("[phase] analysed"):
             progress(0.3)
-    say("nota: este default.xex não tem as funções __savevmx/__restvmx (normal, veja config/Crash.toml)")
+    say("note: this default.xex has no __savevmx/__restvmx functions (normal, see config/Crash.toml)")
     stamp.write_text(inputs.hexdigest())
-    say(f"recompilado: {len(list(GENERATED.glob('*.cpp')))} arquivos em generated/ppc")
+    say(f"recompiled: {len(list(GENERATED.glob('*.cpp')))} files in generated/ppc")
 
 
 def dlss_files():
@@ -728,11 +728,11 @@ def release_sums(assets_dir, tag, wanted):
 def fetch_asset(name, tag, sums, assets_dir):
     """A release asset: from --assets-dir when it has it (checked), else downloaded."""
     if name not in sums:
-        fail(f"{name} não está no {RELEASE_SUMS} da release {tag}")
+        fail(f"{name} is not in release {tag}'s {RELEASE_SUMS}")
     if assets_dir and (Path(assets_dir) / name).is_file():
         path = Path(assets_dir) / name
         if sha256(path) != sums[name]:
-            fail(f"{path} não confere com o {RELEASE_SUMS}")
+            fail(f"{path} does not match {RELEASE_SUMS}")
         return path
     return download(release_url(tag) + name, ROOT / "build" / "downloads" / name, sums[name])
 
@@ -752,7 +752,7 @@ def unpack(archive):
         for info in z.infolist():
             target = (ROOT / info.filename).resolve()
             if ROOT.resolve() not in target.parents:
-                fail(f"{archive.name}: caminho inválido {info.filename}")
+                fail(f"{archive.name}: invalid path {info.filename}")
             if info.is_dir():
                 continue
             if target.is_file() and target.stat().st_size == info.file_size and crc32(target) == info.CRC:
@@ -764,7 +764,7 @@ def unpack(archive):
 
 def install_extras(subtitles, remaster, assets_dir):
     if not (subtitles or remaster):
-        say("sem extras (legendas e HD AI Remaster são opcionais)")
+        say("no extras (subtitles and HD AI Remaster are optional)")
         return
     assets = []  # (name, tag, sums)
     if subtitles:
@@ -801,7 +801,7 @@ def assemble(game, copy_game, play_dir=None):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(f, target)
             progress((i + 1) / len(files))
-        (dist_game / "LEIA.txt").unlink(missing_ok=True)
+        (dist_game / "README.txt").unlink(missing_ok=True)
     elif game != dist_game:
         args += ["--game", game]
     run_all(args)
@@ -820,9 +820,9 @@ def precompile_shaders(game, play_dir=None):
                             errors="replace")
     summary = [line for line in result.stdout.splitlines() + result.stderr.splitlines() if "--precompile-shaders" in line]
     if result.returncode == 0:
-        say(summary[-1] if summary else "shaders pré-compilados")
+        say(summary[-1] if summary else "shaders precompiled")
     else:
-        say(f"aviso: a pré-compilação dos shaders falhou (código {result.returncode}); o jogo compila no primeiro uso")
+        say(f"warning: shader precompilation failed (code {result.returncode}); the game compiles them on first use")
 
 
 def extract_assets(game):
@@ -832,24 +832,24 @@ def extract_assets(game):
 def main():
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--game", help="a pasta do seu jogo (default.xex, default.rcf...) ou o .iso dele; padrão: a já configurada")
-    p.add_argument("--copy-game", action="store_true", help="copia o jogo para dist\\game (senão, dist aponta para a pasta dele)")
-    p.add_argument("--subtitles", action="store_true", help="instala as legendas (transcrição em inglês + PT-BR)")
-    p.add_argument("--remaster", action="store_true", help="instala o HD AI Remaster (texturas e modelos, ~4,5 GB)")
-    p.add_argument("--assets-dir", help="pasta com os zips da release já baixados (senão, baixa do GitHub)")
-    p.add_argument("--extract-assets", action="store_true", help="exporta sons, vídeos, texturas e modelos para private\\assets (modding)")
-    p.add_argument("--jobs", type=int, help="processos de compilação em paralelo (padrão: todos os núcleos)")
-    p.add_argument("--allow-other-xex", action="store_true", help="continua com um default.xex desconhecido (não suportado)")
-    p.add_argument("--assets-only", action="store_true", help="só a exportação de assets (tentar de novo depois de uma falha nela)")
-    p.add_argument("--check", action="store_true", help="só confere os pré-requisitos")
+    p.add_argument("--game", help="your game folder (default.xex, default.rcf...) or its .iso; default: the one already configured")
+    p.add_argument("--copy-game", action="store_true", help="copy the game to dist\\game (otherwise dist points at its folder)")
+    p.add_argument("--subtitles", action="store_true", help="install the subtitles (English transcript + PT-BR)")
+    p.add_argument("--remaster", action="store_true", help="install the HD AI Remaster (textures and models, ~4.5 GB)")
+    p.add_argument("--assets-dir", help="folder with the release zips already downloaded (otherwise downloaded from GitHub)")
+    p.add_argument("--extract-assets", action="store_true", help="export sounds, videos, textures and models to private\\assets (modding)")
+    p.add_argument("--jobs", type=int, help="parallel build processes (default: every core)")
+    p.add_argument("--allow-other-xex", action="store_true", help="continue with an unknown default.xex (unsupported)")
+    p.add_argument("--assets-only", action="store_true", help="only the asset export (retry after it failed)")
+    p.add_argument("--check", action="store_true", help="only check the prerequisites")
     p.add_argument("--toolchain", choices=buildenv.TOOLCHAINS,
-                   help="bundled = a pasta toolchain\\ (padrão); msvc = Visual Studio + clang-cl instalados "
-                        "(avançado; fica salvo em config/local.toml)")
-    p.add_argument("--check-packages", action="store_true", help="só confere os pacotes Python (tools/requirements.txt)")
-    p.add_argument("--no-dlss", action="store_true", help="sem DLSS (PC sem placa NVIDIA RTX): não baixa nem instala os arquivos dele")
-    p.add_argument("--play-dir", help="a pasta do jogo no layout do instalador (exe, game\\, userdata\\; o projeto fica nela em CrashRecomp\\)")
+                   help="bundled = the toolchain\\ folder (default); msvc = an installed Visual Studio + clang-cl "
+                        "(advanced; saved in config/local.toml)")
+    p.add_argument("--check-packages", action="store_true", help="only check the Python packages (tools/requirements.txt)")
+    p.add_argument("--no-dlss", action="store_true", help="no DLSS (PC without an NVIDIA RTX card): its files are not downloaded or installed")
+    p.add_argument("--play-dir", help="the play folder in the installer's layout (exe, game\\, userdata\\; the project stays in its CrashRecomp\\)")
     p.add_argument("--installer-only", action="store_true",
-                   help="sem o jogo: só o XenonRecomp, o thirdparty/ e o build/CrashSetup que o instalador leva (máquina de release, CI)")
+                   help="without the game: only XenonRecomp, thirdparty/ and build/CrashSetup, what the installer carries (release machine, CI)")
     args = p.parse_args()
     if args.check_packages:
         return 1 if check_python_packages() else 0
@@ -865,11 +865,11 @@ def main():
     missing = [name for name, path in found.items() if not path]
     if missing:
         if any(m.startswith("Toolchain") for m in missing):
-            fail("falta a pasta toolchain\\ completa (" + ", ".join(missing) + "): ela vem no zip da release; "
-                 "num clone do repositório, rode: python tools\\toolchain.py fetch" if WINDOWS else
-                 "falta a pasta toolchain/ completa (" + ", ".join(missing) + "): ela vem no instalador; "
-                 "num clone do repositório, rode: python3 tools/toolchain.py fetch")
-        fail("falta instalar: " + ", ".join(missing) + " (README, \"Requisitos\")")
+            fail("the toolchain\\ folder is incomplete (" + ", ".join(missing) + "): it comes in the release zip; "
+                 "in a clone of the repository, run: python tools\\toolchain.py fetch" if WINDOWS else
+                 "the toolchain/ folder is incomplete (" + ", ".join(missing) + "): it comes in the installer; "
+                 "in a clone of the repository, run: python3 tools/toolchain.py fetch")
+        fail("please install: " + ", ".join(missing) + " (README, \"Requirements\")")
     if args.check:
         say("@@done")
         return 0
@@ -880,7 +880,7 @@ def main():
         setup_xenonrecomp()
         step(3)
         fetch_thirdparty(dlss=not args.no_dlss)
-        step(5, "só o instalador")
+        step(5, "installer only")
         compile_project(args.jobs, installer_only=True)
         say(f"@@finished {ROOT / 'build'}")
         say("@@done")
@@ -889,12 +889,12 @@ def main():
         # Now, so a problem shows up before the long build; it only fails the asset step (9).
         problem = install_python_packages()
         if problem:
-            say(f"aviso: {problem}; o jogo vai ser instalado, mas a exportação de assets vai falhar "
-                f"sem eles. Para instalar à mão: {pip_command_text()}")
+            say(f"warning: {problem}; the game will be installed, but the asset export will fail "
+                f"without them. To install by hand: {pip_command_text()}")
 
     game = Path(args.game) if args.game else buildenv.game_folder()
     if game is None:
-        fail("diga onde está o jogo: --game <pasta>")
+        fail("say where the game is: --game <folder>")
     step(1, str(game))
     if game.suffix.lower() == ".iso":
         game = unpack_iso(game)
@@ -909,7 +909,7 @@ def main():
         fetch_thirdparty(dlss=not args.no_dlss)
         step(4, "default.xex -> C++")
         recompile()
-        step(5, "pode levar alguns minutos")
+        step(5, "this can take a few minutes")
         compile_project(args.jobs)
         step(6)
         install_extras(args.subtitles, args.remaster, args.assets_dir)
@@ -922,7 +922,7 @@ def main():
         require_python_packages()
         extract_assets(game)
     else:
-        say("exportação de assets não pedida (--extract-assets)")
+        say("asset export not requested (--extract-assets)")
     say(f"@@finished {play_folder(args.play_dir)}")
     say("@@done")
     return 0

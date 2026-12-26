@@ -1,5 +1,5 @@
 // Built-in data patches behind the settings screen (registered with rcf_overlay before the game
-// opens its archives; see runtime/NOTES.md, "Configuracoes"):
+// opens its archives):
 //
 // 1. fighttrees\Frontend.bfig (default.rcf), the frontend's state machine. Each "Exit" record is
 //    [0xBC27359D][name length][name, NUL, padding to 4][u32 owner?][u32][u32][f32 -1][u32][f32 -1]
@@ -349,7 +349,7 @@ namespace settings
         rcf_overlay::RegisterBuiltinPatch("default", "fighttrees\\frontend.bfig", "CALIBRATION abre as configuracoes", PatchFrontendBfig);
         rcf_overlay::RegisterBuiltinPatch("default", "package\\7efdcd91.p3d", "rotulo SETTINGS", PatchFrontendTexts);
         rcf_overlay::RegisterBuiltinPatch("default", "package\\cdd70a8c.p3d", "rotulo SETTINGS", PatchFrontendTexts);
-        rcf_overlay::RegisterBuiltinPatch("default", "package\\cdd70a8c.p3d", "tela de opcoes do PS2 vazia", PatchOptionsScreen);
+        rcf_overlay::RegisterBuiltinPatch("default", "package\\cdd70a8c.p3d", "empty PS2 options screen", PatchOptionsScreen);
         RegisterPcFrontendPatches();  // EXIT GAME, no storage device button, PC texts
         RegisterTitleLogoPatches();   // the logo with "Definitive Edition" on the title and main menu
         prompts::RegisterIconPatches();  // RT / LT wide enough for L2 / R2 and key caps

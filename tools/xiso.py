@@ -46,7 +46,7 @@ class Image:
                 sector, size = struct.unpack_from("<II", header, 20)
                 self._folder(partition + sector * SECTOR, size, "", 0)
                 return
-        raise XisoError("não é uma imagem de disco de Xbox 360")
+        raise XisoError("not an Xbox 360 disc image")
 
     def close(self):
         self.file.close()
@@ -68,7 +68,7 @@ class Image:
             return
         table = self.read(offset, size) if size <= MAX_FOLDER_BYTES and depth <= MAX_DEPTH else None
         if table is None:
-            raise XisoError("a imagem está danificada ou incompleta")
+            raise XisoError("the image is damaged or incomplete")
         seen, pending = set(), [0]
         while pending:
             at = pending.pop()
@@ -81,14 +81,14 @@ class Image:
             raw = table[at + 14:at + 14 + name_length]
             data = self.partition + sector * SECTOR
             if len(raw) != name_length:
-                raise XisoError("a imagem está danificada ou incompleta")
+                raise XisoError("the image is damaged or incomplete")
             if not raw or raw in (b".", b"..") or any(c < 0x20 or c > 0x7E or c in b'/\\:*?"<>|' for c in raw):
-                raise XisoError("a imagem tem um nome de arquivo inválido")
+                raise XisoError("the image holds an invalid file name")
             name = prefix + raw.decode("ascii")
             if attributes & FOLDER:
                 self._folder(data, length, name + "/", depth + 1)
             elif data + length > self.size:
-                raise XisoError("a imagem está danificada ou incompleta")
+                raise XisoError("the image is damaged or incomplete")
             else:
                 self.files.append((name, data, length))
             pending += [child * 4 for child in (left, right) if child]

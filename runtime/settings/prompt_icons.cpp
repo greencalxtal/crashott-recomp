@@ -32,7 +32,7 @@ namespace settings::prompts
         // KLEPTO__with_outline_20/24/36 (the 64-pixel B is also the HUD's "press B" sprite), by the
         // HD texture key of their indices as R8, with the icon's opaque area. Computed from the
         // exported (palettized) PNGs, whose palette indices are the game's, flipped (bottom row
-        // first); runtime/NOTES.md "Controles de PC".
+        // first).
         struct IconTexture
         {
             uint64_t key;
@@ -580,7 +580,7 @@ namespace settings::prompts
 
     void RegisterIconPatches()
     {
-        rcf_overlay::RegisterEntryRewrite("default", FONT_PACKAGE, "icones RT/LT mais largos", [](std::vector<uint8_t>& data) {
+        rcf_overlay::RegisterEntryRewrite("default", FONT_PACKAGE, "wider RT/LT icons", [](std::vector<uint8_t>& data) {
             size_t before = data.size();
             WidenIconsInPackage(data);
             return data.size() != before;

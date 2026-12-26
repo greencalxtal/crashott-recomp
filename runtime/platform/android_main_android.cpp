@@ -579,8 +579,8 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char* a
 
     if (!std::filesystem::is_regular_file(files / "game" / "default.xex", error))
     {
-        std::string text = "Copie o dump do Crash of the Titans (default.xex, default.rcf...) para\n" + (files / "game").string() +
-                           "\n\nO teste de Vulkan terminou: veja o logcat (tag CrashRecomp).";
+        std::string text = "Copy your Crash of the Titans dump (default.xex, default.rcf...) to\n" + (files / "game").string() +
+                           "\n\nThe Vulkan probe has finished: see logcat (tag CrashRecomp).";
         Log("[android] no game in %s: stopping after the Vulkan probe", (files / "game").c_str());
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "CrashRecomp", text.c_str(), nullptr);
         SDL_Quit();

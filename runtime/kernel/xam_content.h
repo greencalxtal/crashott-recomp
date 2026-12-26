@@ -2,7 +2,7 @@
 
 // The saved games (content type 1) of the local profile, from the runtime's side
 // (xam_content_imports.cpp): the save screens (settings/save_screens.cpp) look at the slots and
-// delete one. The packages are folders in userdata\content (runtime/NOTES.md, "Onde ficam os saves").
+// delete one. The packages are folders in userdata\content.
 
 #include <string>
 

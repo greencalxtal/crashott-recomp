@@ -168,7 +168,7 @@ def download(name):
         shutil.copyfileobj(response, out, 1 << 20)
     if sha256(part) != digest:
         part.unlink()
-        raise SystemExit(f"{dest.name}: o arquivo baixado não confere (SHA-256)")
+        raise SystemExit(f"{dest.name}: the downloaded file does not match (SHA-256)")
     part.replace(dest)
     return dest
 
@@ -337,9 +337,9 @@ def main():
     for part in BUILD_PARTS:
         folder = TOOLCHAIN / part
         size = f"{size_of(folder) / 1048576:.0f} MB" if folder.is_dir() else "-"
-        print(f"{part:11} {size:>8}  {'falta' if part in gaps else 'ok'}")
+        print(f"{part:11} {size:>8}  {'missing' if part in gaps else 'ok'}")
     for part in [p for p in REQUIRED if p not in BUILD_PARTS]:
-        print(f"{part:11} {'':>8}  {'falta' if part in gaps else 'ok'}")
+        print(f"{part:11} {'':>8}  {'missing' if part in gaps else 'ok'}")
     return 1 if gaps else 0
 
 

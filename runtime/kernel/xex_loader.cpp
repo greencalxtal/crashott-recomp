@@ -263,7 +263,7 @@ namespace
         char inside[512], caller[512];
         Fatal("indirect call to unmapped guest address 0x%08X (ctr), lr=0x%08X in %s: inside generated function "
               "%s%s. Run `python tools/find_swallowed.py --suggest`, split the range in "
-              "config/Crash.toml and regenerate (see README, \"Funções engolidas\")",
+              "config/Crash.toml and regenerate (see docs/internals/recompiler-and-runtime.md)",
               target, GuestLR(ctx), DescribeGuestCode(GuestLR(ctx), caller, sizeof(caller)),
               DescribeGuestCode(target, inside, sizeof(inside)),
               FollowsTerminator(target) ? ", right after blr/b/padding: a function swallowed by the recompiler config" : "");

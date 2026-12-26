@@ -1,9 +1,5 @@
 # Frontend, direct boot, cutscenes and saves
 
-Full write-ups: `runtime/NOTES.md` "Frontend de PC", "Boot direto, intros puladas e eventos para testes",
-"Pular as cenas", "Teclado do nome e apagar saves"; GUIA "Boot direto e eventos", "Pular cenas e vídeos",
-"Nome e saves no PC".
-
 ## The frontend tree is native code
 
 - The Frontend fight tree's conditions (which exit a menu screen takes) are compiled into the xex:

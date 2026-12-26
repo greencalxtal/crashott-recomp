@@ -1,7 +1,7 @@
 #pragma once
 
-// The save screens of the main menu as a PC game (save_screens.cpp; README "Nome e saves no PC",
-// runtime/NOTES.md "Teclado do nome e apagar saves"):
+// The save screens of the main menu as a PC game (save_screens.cpp;
+// docs/internals/frontend-and-boot.md):
 //
 // - NEW GAME > SAVE NAME (the game's ENTER YOUR NAME, renamed in pc_frontend.cpp's texts: the name is the
 //   save's): the game's letter wheel is replaced by an on-screen QWERTY keyboard (keyboard.h, shared with the

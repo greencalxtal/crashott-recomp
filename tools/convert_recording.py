@@ -34,24 +34,24 @@ EVENT_LINE = re.compile(r"^\[test\] event (\w+) \(frame \d+, input clock [-\d.]+
 
 def calibrate(name, anchor, runs):
     """Replays the recording once and returns the recorded time (s) of the first `anchor` event."""
-    print(f"calibrando: rodando {name} uma vez para ver quando acontece {anchor} (sozinho, numa cópia dos saves)...")
+    print(f"calibrating: running {name} once to see when {anchor} happens (unattended, on a copy of the saves)...")
     command = [sys.executable, str(ROOT / "tools" / "run_game.py"), name, "--no-build", "--runs", runs]
     output = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
     print(output)
-    folder = re.search(r"pasta: (.+)", output)
+    folder = re.search(r"folder: (.+)", output)
     if not folder:
-        raise SystemExit("não achei a pasta da execução na saída do run_game.py")
+        raise SystemExit("run folder not found in run_game.py's output")
     log = (Path(folder.group(1).strip()) / "run.log").read_text(encoding="utf-8", errors="replace")
     event = next((int(m.group(2)) for m in EVENT_LINE.finditer(log) if m.group(1) == anchor), None)
     if event is None:
-        raise SystemExit(f"o evento {anchor} não aconteceu no replay da gravação (o exe tem o boot direto? compile antes)")
+        raise SystemExit(f"event {anchor} did not happen while replaying the recording (does the exe have direct boot? build first)")
     # The shift in effect at that tick: the last SYNC that ended before it.
     shift = 0.0
     for m in SYNC_LINE.finditer(log):
         if int(m.group(2)) <= event:
             shift = float(m.group(3))
     recorded = event / TICKS - shift
-    print(f"{anchor}: tick {event} do replay, linha do tempo {shift:+.2f} s -> {recorded:.2f} s no tempo da gravação")
+    print(f"{anchor}: replay tick {event}, timeline {shift:+.2f} s -> {recorded:.2f} s in recording time")
     return recorded
 
 
@@ -63,12 +63,12 @@ def entry_text(entry):
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    parser = argparse.ArgumentParser(description="Converte uma gravação (F5) para começar com o boot direto.")
-    parser.add_argument("name", help="nome do perfil gravado (config/recorded/<nome>.toml)")
-    parser.add_argument("--boot", required=True, help='o boot do perfil novo: "load:1", "load:2:L1_E3", "level:L1_E2"...')
-    parser.add_argument("--anchor", default="gameplay_ready", help="o evento onde o replay recomeça (padrão gameplay_ready)")
-    parser.add_argument("--no-calibrate", action="store_true", help="não roda a gravação; usa o último SYNC antes do F5")
-    parser.add_argument("--runs", default="build/testes_auto/conversao", help="pasta da execução de calibração")
+    parser = argparse.ArgumentParser(description="Converts an F5 recording to start with direct boot.")
+    parser.add_argument("name", help="recorded profile name (config/recorded/<name>.toml)")
+    parser.add_argument("--boot", required=True, help='boot of the new profile: "load:1", "load:2:L1_E3", "level:L1_E2"...')
+    parser.add_argument("--anchor", default="gameplay_ready", help="event where the replay restarts (default gameplay_ready)")
+    parser.add_argument("--no-calibrate", action="store_true", help="don't run the recording; use the last SYNC before F5")
+    parser.add_argument("--runs", default="build/auto_tests/conversion", help="calibration run folder")
     args = parser.parse_args()
 
     source = RECORDED / f"{args.name}.toml"
@@ -82,20 +82,20 @@ def main():
     if args.no_calibrate:
         syncs = [e[0] for e in replay if e[1] == "SYNC" and e[0] <= start]
         if not syncs:
-            raise SystemExit("nenhum SYNC antes do F5: use a calibração")
+            raise SystemExit("no SYNC before F5: use calibration")
         anchor_time = syncs[-1]
-        print(f"sem calibração: {args.anchor} no último SYNC antes do F5, {anchor_time:.2f} s")
+        print(f"no calibration: {args.anchor} at the last SYNC before F5, {anchor_time:.2f} s")
     else:
         anchor_time = calibrate(args.name, args.anchor, args.runs)
     if anchor_time > start:
-        print(f"aviso: {args.anchor} veio depois do F5 ({anchor_time:.2f} > {start:.2f} s): o que foi gravado antes dele cai fora")
+        print(f"warning: {args.anchor} came after F5 ({anchor_time:.2f} > {start:.2f} s): what was recorded before it is dropped")
 
     # A load (SYNC) that ended by the anchor would move the timeline away from it again.
     kept = [e for e in replay if e[0] > anchor_time or (e[0] == anchor_time and e[1] != "SYNC")]
     dropped = [e for e in replay if e[0] < anchor_time and e[1] != "SYNC"]
     new_name = f"{args.name}_boot"
-    lines = [f"# Convertido de {source.name} por tools/convert_recording.py: começa com boot = {args.boot!r} e",
-             f"# re-alinha em {args.anchor} (gravação: {anchor_time:.2f} s); o caminho pelos menus ({len(dropped)} entradas antes) saiu.",
+    lines = [f"# Converted from {source.name} by tools/convert_recording.py: starts with boot = {args.boot!r} and",
+             f"# realigns at {args.anchor} (recording: {anchor_time:.2f} s); the path through the menus ({len(dropped)} entries before) was removed.",
              f"[profiles.{new_name}]",
              f'description = "{profile.get("description", "")} | convertido: boot {args.boot}, a partir de {args.anchor}"',
              "test = false",
@@ -103,12 +103,12 @@ def main():
              f"audio = {'true' if profile.get('audio', True) else 'false'}",
              'userdata_mode = "copy"']
     if profile.get("userdata_from"):
-        lines.append(f'userdata_from = "{profile["userdata_from"]}"   # relativo a este arquivo')
+        lines.append(f'userdata_from = "{profile["userdata_from"]}"   # relative to this file')
     if profile.get("env"):
         lines.append("env = { " + ", ".join(f"{k} = '{v}'" for k, v in profile["env"].items()) + " }")
     lines.append(f'boot = "{args.boot}"')
     lines.append("replay = [")
-    lines.append(f'    [{anchor_time:.2f}, "EVENT", "{args.anchor}"],   # o jogador tem o controle (o replay espera e re-alinha aqui)')
+    lines.append(f'    [{anchor_time:.2f}, "EVENT", "{args.anchor}"],   # the player has control (the replay waits and realigns here)')
     row = []
     for e in kept:
         item = entry_text(e)
@@ -129,8 +129,8 @@ def main():
                  "'replay sync .* timed out', 'replay event .* timed out'], log_contains = ['\\[input\\] replay finished'] }")
     target = RECORDED / f"{new_name}.toml"
     target.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"escrito {target.relative_to(ROOT)} ({len(kept)} entradas; {len(dropped)} do caminho pelos menus fora)")
-    print(f"rode com: python tools/run_game.py {new_name}")
+    print(f"wrote {target.relative_to(ROOT)} ({len(kept)} entries; {len(dropped)} menu-path entries removed)")
+    print(f"run with: python tools/run_game.py {new_name}")
     return 0
 
 

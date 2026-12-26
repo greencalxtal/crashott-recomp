@@ -12,7 +12,7 @@
 //     (only the optional subtitles / HD AI Remaster are downloaded). The install folder ends up with
 //     only what the player uses (tools/make_dist.py --installed): CrashLauncher.exe, CrashOTTDE.exe,
 //     the DLLs, game\ (the dump, always copied), userdata\, mods\, setup.log and .crashrecomp_files;
-//     languages\, data\, licencas\ and the build are in CrashRecomp\. Only what building and running
+//     languages\, data\, licenses\ and the build are in CrashRecomp\. Only what building and running
 //     needs is in the exe (no docs, tests or development tools); the asset export's tools and
 //     numpy / Pillow (component "modding") are extracted only with ASSETS FOR MODDING.
 //     The DLSS files (CrashDlss.dll, nvngx_dlss.dll) are installed only on a PC where NGX says DLSS

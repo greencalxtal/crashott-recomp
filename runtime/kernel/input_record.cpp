@@ -673,21 +673,21 @@ namespace
             }
 
             std::string text;
-            text += "# CrashRecomp: controle 0 gravado com F5 em " + startedAt + ".\n";
-            text += "# Roda do boot com:  python tools/run_game.py " + name + "\n";
+            text += "# CrashRecomp: controller 0 recorded with F5 on " + startedAt + ".\n";
+            text += "# Run from boot with:  python tools/run_game.py " + name + "\n";
             text += "#\n";
-            text += "# Tempo: segundos do jogo (leituras do controle / 30) desde a primeira leitura, nao do relogio.\n";
-            text += "# [t, \"BOTAO\", s] aperta por s segundos (sem s: 0.2); [t, \"LS\"/\"RS\", x, y] analogico (-1..1,\n";
-            text += "# fica ate a proxima entrada); [t, \"LT\"/\"RT\", v] gatilho (0..1); [t, \"SYNC\", \"offset#n\"] fim de\n";
-            text += "# um carregamento (o replay espera e realinha o tempo); [t, \"WAIT\", \"texto\"] espera uma linha do\n";
-            text += "# log; [t, \"EVENT\", \"nome\"] espera um evento do jogo (gameplay_ready...); [t, \"SHOT\"] captura;\n";
-            text += "# [t, \"END\"] fecha o jogo. Veja README, \"Gravando um perfil jogando\".\n";
+            text += "# Time: game seconds (controller reads / 30) since the first read, not wall clock.\n";
+            text += "# [t, \"BUTTON\", s] holds for s seconds (no s: 0.2); [t, \"LS\"/\"RS\", x, y] stick (-1..1,\n";
+            text += "# held until the next entry); [t, \"LT\"/\"RT\", v] trigger (0..1); [t, \"SYNC\", \"offset#n\"] end of\n";
+            text += "# a load (the replay waits and realigns the time); [t, \"WAIT\", \"text\"] waits for a line of the\n";
+            text += "# log; [t, \"EVENT\", \"name\"] waits for a game event (gameplay_ready...); [t, \"SHOT\"] screenshot;\n";
+            text += "# [t, \"END\"] closes the game.\n";
             text += "[profiles." + name + "]\n";
             char line[512];
             const char* source = getenv("CRASH_PROFILE");
-            snprintf(line, sizeof(line), "description = \"Gravado com F5 em %s%s%s: %s s a partir de %s s do jogo%s\"\n", startedAt.c_str(),
-                     source ? " no perfil " : "", source ? source : "", Seconds(end - start).c_str(), Seconds(start).c_str(),
-                     final ? "" : " (gravacao interrompida)");
+            snprintf(line, sizeof(line), "description = \"Recorded with F5 on %s%s%s: %s s from %s s of game time%s\"\n", startedAt.c_str(),
+                     source ? " in profile " : "", source ? source : "", Seconds(end - start).c_str(), Seconds(start).c_str(),
+                     final ? "" : " (recording interrupted)");
             text += line;
             text += "test = false\n";
             // Wall clock: about the game time, plus room for slower loads.
@@ -696,7 +696,7 @@ namespace
             text += EnvFlag("CRASH_NOAUDIO") ? "audio = false\n" : "audio = true\n";
             text += "userdata_mode = \"copy\"\n";
             if (!snapshot.empty())
-                text += "userdata_from = \"" + name + "/userdata\"   # relativo a este arquivo: content\\ e settings.toml do boot\n";
+                text += "userdata_from = \"" + name + "/userdata\"   # relative to this file: content\\ and settings.toml at boot\n";
             if (const char* overrides = getenv("CRASH_SETTINGS"); overrides && *overrides)
                 text += std::string("env = { CRASH_SETTINGS = '") + overrides + "' }\n";
             // The boot the recording started with (the replay skips the same menus).
@@ -723,7 +723,7 @@ namespace
                 if (!startWritten && e.tick >= start)
                 {
                     flush();
-                    text += "    # --- F5: inicio da gravacao (" + Seconds(start) + " s) ---\n";
+                    text += "    # --- F5: recording starts (" + Seconds(start) + " s) ---\n";
                     startWritten = true;
                 }
                 std::string t = Seconds(e.tick);
@@ -742,7 +742,7 @@ namespace
                     break;
                 case Kind::Sync:
                     flush();
-                    snprintf(line, sizeof(line), "    [%s, \"SYNC\", \"0x%llX#%u\"],   # fim de carregamento\n", t.c_str(), (unsigned long long)e.offset, e.count);
+                    snprintf(line, sizeof(line), "    [%s, \"SYNC\", \"0x%llX#%u\"],   # end of a load\n", t.c_str(), (unsigned long long)e.offset, e.count);
                     text += line;
                     break;
                 case Kind::Shot:
@@ -755,7 +755,7 @@ namespace
                     break;
                 case Kind::Event:
                     flush();
-                    text += "    [" + t + ", \"EVENT\", \"" + e.text + "\"],   # evento do jogo\n";
+                    text += "    [" + t + ", \"EVENT\", \"" + e.text + "\"],   # game event\n";
                     break;
                 case Kind::Wait:
                     break;

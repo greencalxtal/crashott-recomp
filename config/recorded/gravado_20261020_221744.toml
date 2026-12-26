@@ -1,28 +1,28 @@
-# CrashRecomp: controle 0 gravado com F5 em 2026-10-20 22:17:44.
-# Roda do boot com:  python tools/run_game.py gravado_20261020_221744
+# CrashRecomp: controller 0 recorded with F5 on 2026-10-20 22:17:44.
+# Run from boot with:  python tools/run_game.py gravado_20261020_221744
 #
-# Tempo: segundos do jogo (leituras do controle / 30) desde a primeira leitura, nao do relogio.
-# [t, "BOTAO", s] aperta por s segundos (sem s: 0.2); [t, "LS"/"RS", x, y] analogico (-1..1,
-# fica ate a proxima entrada); [t, "LT"/"RT", v] gatilho (0..1); [t, "SYNC", "offset#n"] fim de
-# um carregamento (o replay espera e realinha o tempo); [t, "WAIT", "texto"] espera uma linha do
-# log; [t, "SHOT"] captura; [t, "END"] fecha o jogo. Veja README, "Gravando um perfil jogando".
+# Time: game seconds (controller reads / 30) since the first read, not wall clock.
+# [t, "BUTTON", s] holds for s seconds (no s: 0.2); [t, "LS"/"RS", x, y] stick (-1..1,
+# held until the next entry); [t, "LT"/"RT", v] trigger (0..1); [t, "SYNC", "offset#n"] end of
+# a load (the replay waits and realigns the time); [t, "WAIT", "text"] waits for a line of the
+# log; [t, "SHOT"] screenshot; [t, "END"] closes the game.
 [profiles.gravado_20261020_221744]
-description = "Gravado com F5 em 2026-10-20 22:17:44 no perfil primeiro_slot_load: 45.60 s a partir de 51.87 s do jogo"
+description = "Recorded with F5 on 2026-10-20 22:17:44 in profile primeiro_slot_load: 45.60 s from 51.87 s of game time"
 test = false
 timeout = 217
 audio = false
 userdata_mode = "copy"
-userdata_from = "gravado_20261020_221744/userdata"   # relativo a este arquivo: content\ e settings.toml do boot
+userdata_from = "gravado_20261020_221744/userdata"   # relative to this file: content\ and settings.toml at boot
 replay = [
-    [10.90, "SYNC", "0x4C800#1"],   # fim de carregamento
+    [10.90, "SYNC", "0x4C800#1"],   # end of a load
     [15.27, "START", 0.40], [16.93, "START", 0.23], [17.90, "START"], [18.87, "START"],
-    [19.63, "SYNC", "0x10042000#1"],   # fim de carregamento
+    [19.63, "SYNC", "0x10042000#1"],   # end of a load
     [19.97, "START"], [20.97, "START"], [21.97, "START"], [22.97, "START"], [24.97, "DOWN"],
     [25.97, "A"], [32.47, "A"], [36.47, "A"], [38.47, "Y", 0.23],
-    [46.73, "SYNC", "0x12E0E800#1"],   # fim de carregamento
+    [46.73, "SYNC", "0x12E0E800#1"],   # end of a load
     [49.90, "A", 0.13],
-    # --- F5: inicio da gravacao (51.87 s) ---
-    [51.87, "SHOT"],   # F5: inicio da gravacao
+    # --- F5: recording starts (51.87 s) ---
+    [51.87, "SHOT"],   # F5: recording starts
     [52.37, "LS", 0.00, 0.33], [52.40, "LS", 0.00, 0.84], [52.43, "LS", 0.00, 1.00],
     [53.03, "LS", -0.06, 1.00], [53.17, "LS", -0.11, 1.00], [53.67, "LS", -0.09, 1.00],
     [53.70, "LS", -0.05, 1.00], [53.73, "LS", 0.00, 1.00], [53.77, "LS", 0.15, 1.00],
@@ -107,7 +107,7 @@ replay = [
     [93.43, "LS", 0.15, 1.00], [93.50, "LS", 0.21, 1.00], [93.53, "LS", 0.24, 0.98],
     [93.60, "LS", 0.26, 0.95], [93.63, "LS", 0.26, 0.85], [93.67, "LS", 0.23, 0.57],
     [93.70, "LS", 0.16, 0.29], [93.73, "LS", 0.12, 0.10], [93.77, "LS", 0.00, 0.00],
-    [97.47, "SHOT"],   # fim da gravacao
+    [97.47, "SHOT"],   # recording ends
     [98.47, "END"],
 ]
 expect = { exit = ["ok"], log_absent = ['\[fatal\]', '\[crash\]', 'replay sync .* timed out'], log_contains = ['\[input\] replay finished'] }

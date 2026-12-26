@@ -1,7 +1,7 @@
 #pragma once
 
-// Skipping the cutscenes (skip_cinematics.cpp; docs/GUIA_DO_PROJETO.md "Pular cenas e videos",
-// runtime/NOTES.md "Pular as cenas"):
+// Skipping the cutscenes (skip_cinematics.cpp;
+// docs/internals/frontend-and-boot.md):
 //
 // - The player: with game.skip_cutscenes on (SETTINGS > GAME > SKIP CUTSCENES, the default), a
 //   small prompt fades in at the bottom right when a cutscene (NIS) or one of the intro videos

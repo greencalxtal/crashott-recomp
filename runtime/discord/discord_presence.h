@@ -1,6 +1,6 @@
 #pragma once
 
-// Discord Rich Presence (docs/GUIA_DO_PROJETO.md "Discord"): the player's Discord profile shows the
+// Discord Rich Presence: the player's Discord profile shows the
 // game, where the player is (main menu, the HUB, the episode by its name), the mode (solo, local co-op, an
 // online MULTIPLAYER session with its player count) and the time played since the game started; friends can
 // join an online session from Discord (discord_presence.cpp). No SDK: the local IPC of

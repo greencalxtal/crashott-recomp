@@ -1,8 +1,8 @@
 # Achievements (Xbox 360)
 
 Code: `runtime/achievements/` (`achievements.cpp` data, store, input, sounds; `achievements_draw.cpp` hint, screen,
-popup, `--achievements-preview`). Full write-up (PT): `runtime/NOTES.md` "Conquistas do Xbox 360"; GUIA
-"Conquistas do Xbox 360". Profiles: `conquistas`, `conquistas_menu`, `conquistas_hub`.
+popup, `--achievements-preview`).
+Profiles: `conquistas`, `conquistas_menu`, `conquistas_hub`.
 
 ## Where the game awards them
 

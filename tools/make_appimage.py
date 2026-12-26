@@ -77,7 +77,7 @@ exec "$HERE/usr/bin/CrashSetup" "$@"
 DESKTOP = """[Desktop Entry]
 Type=Application
 Name=Crash of the Titans Definitive Edition (instalador)
-Comment=Instala o CrashRecomp a partir da sua cópia do jogo
+Comment=Installs CrashRecomp from your copy of the game
 Exec=AppRun
 Icon=crashrecomp
 Terminal=false
@@ -97,7 +97,7 @@ def download(url, digest):
     with urllib.request.urlopen(request, timeout=120) as response:
         data = response.read()
     if hashlib.sha256(data).hexdigest() != digest:
-        raise SystemExit(f"{dest.name}: o arquivo baixado não confere (SHA-256)")
+        raise SystemExit(f"{dest.name}: the downloaded file does not match (SHA-256)")
     dest.write_bytes(data)
     dest.chmod(0o755)
     return dest
@@ -139,14 +139,14 @@ def size_of(folder):
 def main():
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     if sys.platform == "win32":
-        raise SystemExit("o AppImage é montado no Linux (o toolchain/ e o thirdparty/ de Linux)")
+        raise SystemExit("the AppImage is built on Linux (with the Linux toolchain/ and thirdparty/)")
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("tag")
-    p.add_argument("--out", help="o AppImage de saída (padrão: release/<tag>/CrashSetup-<tag>-x86_64.AppImage)")
-    p.add_argument("--worktree", action="store_true", help="leva a árvore de trabalho (arquivos não ignorados) em vez do HEAD: testes")
+    p.add_argument("--out", help="output AppImage (default: release/<tag>/CrashSetup-<tag>-x86_64.AppImage)")
+    p.add_argument("--worktree", action="store_true", help="carry the working tree (files not ignored) instead of HEAD: for tests")
     p.add_argument("--steam-sdl3", action="store_true",
-                   help="leva o SDL3 do Steam Runtime (thirdparty/sdl3 do setup.py) em vez do portátil (tools/linux_sdl3.py): "
-                        "para teste local sem clang/lld; o AppImage de release usa o portátil")
+                   help="carry the Steam Runtime's SDL3 (setup.py's thirdparty/sdl3) instead of the portable one (tools/linux_sdl3.py): "
+                        "for a local test without clang/lld; the release AppImage uses the portable one")
     args = p.parse_args()
     out = Path(args.out) if args.out else ROOT / "release" / args.tag / f"CrashSetup-{args.tag}-x86_64.AppImage"
     start = time.monotonic()
@@ -166,11 +166,11 @@ def main():
     # The graphical installer (our code, built by setup.py's CMake run) and the portable SDL3 it runs with.
     setup_exe, sdl = ROOT / "build" / "CrashSetup", ROOT / "thirdparty" / "sdl3" / "lib" / "libSDL3.so.0"
     if not setup_exe.is_file():
-        raise SystemExit("build/CrashSetup não existe: rode python3 tools/setup.py --installer-only")
+        raise SystemExit("build/CrashSetup does not exist: run python3 tools/setup.py --installer-only")
     if not (ROOT / "thirdparty" / "sdl3" / ".portable").is_file():
         if not args.steam_sdl3:
-            raise SystemExit("thirdparty/sdl3 não é o SDL3 portátil: rode python3 tools/linux_sdl3.py (ou --steam-sdl3 para teste)")
-        print("aviso: SDL3 do Steam Runtime (não o portátil): o AppImage depende das bibliotecas de janela do seu desktop", flush=True)
+            raise SystemExit("thirdparty/sdl3 is not the portable SDL3: run python3 tools/linux_sdl3.py (or --steam-sdl3 for a test)")
+        print("warning: Steam Runtime SDL3 (not the portable one): the AppImage depends on your desktop's window libraries", flush=True)
     (appdir / "usr" / "bin").mkdir(parents=True)
     (appdir / "usr" / "lib").mkdir(parents=True)
     shutil.copy2(setup_exe, appdir / "usr" / "bin" / "CrashSetup")
@@ -180,7 +180,7 @@ def main():
     (appdir / "crashrecomp.desktop").write_text(DESKTOP, encoding="utf-8")
     (appdir / "crashrecomp.png").write_bytes(icon_png())
     os.symlink("crashrecomp.png", appdir / ".DirIcon")
-    print(f"AppDir: {count} arquivos, {size_of(appdir) / 1048576:.0f} MB", flush=True)
+    print(f"AppDir: {count} files, {size_of(appdir) / 1048576:.0f} MB", flush=True)
 
     tool = download(*APPIMAGETOOL)
     runtime = download(*RUNTIME)

@@ -114,7 +114,7 @@ namespace input::menu_mouse
         // of episode, messages).
         for (const char* package : { "cdd70a8c", "b9c6f232", "b4c85fe7", "1725c617", "7efdcd91", "9eed48ad", "79290aaa", "c1e387c7",
                                      "aabeaa37", "ad83ca09", "7a83cb8b", "97597d1b" })
-            rcf_overlay::RegisterBuiltinPatch("default", std::string("package\\") + package + ".p3d", "caixas dos menus para o mouse (so leitura)",
+            rcf_overlay::RegisterBuiltinPatch("default", std::string("package\\") + package + ".p3d", "menu boxes for the mouse (read only)",
                                               ReadBoxes);
     }
 

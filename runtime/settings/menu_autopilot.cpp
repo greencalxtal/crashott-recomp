@@ -45,7 +45,7 @@ namespace
         bool retry;    // "+": again every RETRY_MS until the node changes
     };
 
-    // Measured on the NEW GAME path (README "Desempenho"): 44 logos, 46/59 title, 70 main menu,
+    // Measured on the NEW GAME path: 44 logos, 46/59 title, 70 main menu,
     // 96 name, 105 difficulty, 154 save slots, 165 "overwrite?", 320 "save successful".
     constexpr const char* NEW_GAME =
         "44:START*:500,46:START*:300,59:START*:300,70:A+:1500,96:A:2000,96:Y:1500,105:A+:1500,154:A+:1500,165:DOWN:1500,165:A:1000,320:A+:1000";

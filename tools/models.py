@@ -84,7 +84,7 @@ try:
     import numpy as np
     from PIL import Image
 except ImportError as error:  # tools/requirements.txt
-    sys.exit(f"falta o módulo Python {error.name} (numpy/Pillow); instale com:\n  \"{sys.executable}\" -m pip install -r tools/requirements.txt")
+    sys.exit(f"Python module {error.name} is missing (numpy/Pillow); install with:\n  \"{sys.executable}\" -m pip install -r tools/requirements.txt")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import assets  # noqa: E402
@@ -690,7 +690,7 @@ def cmd_export(_args):
                     anim_count += 1
                     anims.setdefault(mesh_hash(c), (key, a))
         if (i + 1) % 300 == 0:
-            print(f"  {i + 1}/{len(every)} pacotes...")
+            print(f"  {i + 1}/{len(every)} packages...")
     owned = defaultdict(set)
     for h, us in uses.items():
         owned[min({k for k, _n in us}, key=package_rank)].add(h)
@@ -729,9 +729,9 @@ def cmd_export(_args):
         for k in {k for h in owned[key] for k, _n in uses[h]}:
             assets.record_converted(index, *k.split("/", 1), [f"models/{rel}"])
         if (n + 1) % 100 == 0:
-            print(f"  {n + 1}/{len(owned)} arquivos...")
+            print(f"  {n + 1}/{len(owned)} files...")
 
-    print(f"{anim_count} animações ({len(anims)} diferentes): procurando os esqueletos...")
+    print(f"{anim_count} animations ({len(anims)} distinct): looking for the skeletons...")
     lib = skeleton_library(every)
     groups, lost = defaultdict(list), 0
     for h, (key, a) in sorted(anims.items(), key=lambda kv: (kv[1][1].name.lower(), kv[1][0])):
@@ -775,9 +775,9 @@ def cmd_export(_args):
         w.writerows(sorted(rows_all, key=lambda r: (r["file"].lower(), r["mesh"].lower())))
     assets.save_index(index)
     meshes = sum(1 for r in rows_all if r["kind"] != "anim")
-    print(f"{sum(len(u) for u in uses.values())} malhas ({len(uses)} diferentes) -> {len(table['files'])} .glb com "
-          f"{meshes} malhas; {len(groups)} .glb de animações ({sum(len(g) for g in groups.values())} animações"
-          + (f", {lost} sem esqueleto conhecido" if lost else "") + f"); índice: {LISTING.relative_to(ROOT)}")
+    print(f"{sum(len(u) for u in uses.values())} meshes ({len(uses)} distinct) -> {len(table['files'])} .glb with "
+          f"{meshes} meshes; {len(groups)} animation .glb ({sum(len(g) for g in groups.values())} animations"
+          + (f", {lost} with no known skeleton" if lost else "") + f"); index: {LISTING.relative_to(ROOT)}")
     return 0
 
 
@@ -794,9 +794,9 @@ def cmd_find(args):
                 if any(pattern in (r[k] or "").lower() for k in ("malha", "arquivo", "pacotes", "texturas")):
                     extra = f"  {r['animacoes']} anim." if r.get("animacoes") else ""
                     print(f"{r['tipo']:4} {r['malha']:40} {r['vertices']:>6} v {r['triangulos']:>6} t  "
-                          f"{r['usos']:>3} uso(s)  models/{r['arquivo']}{extra}")
+                          f"{r['usos']:>3} use(s)  models/{r['arquivo']}{extra}")
                     n += 1
-    print(f"{n} malha(s)")
+    print(f"{n} mesh(es)")
     return 0
 
 
@@ -1069,14 +1069,14 @@ def replace_geometry(root, target, doc, buffers, gm, report):
     prims = defaultdict(list)
     for k, prim in enumerate(gm.get("primitives", [])):
         if "POSITION" not in prim["attributes"] or prim.get("mode", 4) != 4:
-            report.append(f"{name}: primitiva {k} sem POSITION ou não é lista de triângulos: ignorada")
+            report.append(f"{name}: primitive {k} has no POSITION or is not a triangle list: ignored")
             continue
         mat = doc["materials"][prim["material"]].get("name", "") if "material" in prim else ""
         shader = re.sub(r"\.\d{3}$", "", mat).lower()
         if shader not in by_shader:
             if len(gm["primitives"]) != len(mesh.groups):
-                report.append(f"{name}: material {mat!r} não é um shader da malha ({', '.join(g.shader for g in mesh.groups)}): "
-                              "malha não substituída")
+                report.append(f"{name}: material {mat!r} is not a shader of the mesh ({', '.join(g.shader for g in mesh.groups)}): "
+                              "mesh not replaced")
                 return False
             shader = mesh.groups[k].shader.lower()
         prims[shader].append(prim)
@@ -1142,7 +1142,7 @@ def replace_geometry(root, target, doc, buffers, gm, report):
         pos = np.concatenate(P)
         tris = np.concatenate(T)
         if tris.size and (tris.min() < 0 or tris.max() >= len(pos)):
-            report.append(f"{name}: índices fora dos vértices: malha não substituída")
+            report.append(f"{name}: indices outside the vertices: mesh not replaced")
             return False
 
         def gather(parts, label, fallback):
@@ -1191,8 +1191,8 @@ def replace_geometry(root, target, doc, buffers, gm, report):
                  if t.id == BLEND_TARGET and struct.unpack_from("<I", t.header, 8)[0] in by_shader[shader]]
         pieces = split_triangles(tris, joints, weights)
         if blend and (len(pieces) > 1 or len(by_shader[shader]) > 1):
-            report.append(f"{name}: o shader {template.shader} tem blend shapes e precisaria de mais de um grupo: "
-                          "malha não substituída")
+            report.append(f"{name}: o shader {template.shader} has blend shapes and would need more than one group: "
+                          "mesh not replaced")
             return False
         groups = []
         for piece in pieces:
@@ -1208,7 +1208,7 @@ def replace_geometry(root, target, doc, buffers, gm, report):
             carried.add("blend shapes")
             for o in t.children:
                 if o.id not in BLEND_WIDTH:
-                    report.append(f"{name}: blend shape de tipo {o.header[4:8]!r} ({o.id:#x}): malha não substituída")
+                    report.append(f"{name}: blend shape of type {o.header[4:8]!r} ({o.id:#x}): mesh not replaced")
                     return False
                 count = struct.unpack_from("<I", o.header, 8)[0]
                 rows = np.frombuffer(o.header, np.dtype([("i", "<u4"), ("d", "<f4", BLEND_WIDTH[o.id])]), count, 12)
@@ -1287,7 +1287,7 @@ def apply_gltf(data, gltf_path, only=None):
                     if target:
                         break
         if target is None:
-            report.append(f"malha {gm.get('name')!r} não existe no pacote (ignorada)")
+            report.append(f"mesh {gm.get('name')!r} does not exist in the package (ignored)")
             continue
         groups = [c for c in target.children if c.id == PRIMGROUP]
         if not same_topology(doc, buffers, gm, groups):
@@ -1308,7 +1308,7 @@ def apply_gltf(data, gltf_path, only=None):
         for prim in gm.get("primitives", []):
             attrs = prim["attributes"]
             if "TEXCOORD_1" not in attrs or "POSITION" not in attrs:
-                report.append(f"{target.name()}: primitiva sem TEXCOORD_1 (o 2º mapa UV com os índices): ignorada")
+                report.append(f"{target.name()}: primitive without TEXCOORD_1 (the 2nd UV map with the indices): ignored")
                 continue
             ref = np.rint(read_accessor(doc, buffers, attrs["TEXCOORD_1"])).astype(np.int64)
             pos = read_accessor(doc, buffers, attrs["POSITION"]) * np.array([1, 1, -1])
@@ -1383,7 +1383,7 @@ def cmd_build(args):
     mod = Path(args.mods_dir) / args.mod
     src = mod / "models"
     if not src.is_dir():
-        print(f"{src} não existe: coloque os .glb editados lá (mesmo caminho de private/assets/models)")
+        print(f"{src} does not exist: put the edited .glb files there (same path as private/assets/models)")
         return 1
     files = {rel.lower(): (rel, f) for rel, f in load_table()["files"].items()}
     current = {}  # package key -> patched bytes
@@ -1391,7 +1391,7 @@ def cmd_build(args):
     for f in sorted(list(src.rglob("*.glb")) + list(src.rglob("*.gltf"))):
         rel = f.relative_to(src).with_suffix(".glb").as_posix()
         if rel.lower() not in files:
-            print(f"AVISO: {rel}: não é um arquivo exportado (veja models.py find)")
+            print(f"WARNING: {rel}: not an exported file (see models.py find)")
             continue
         rel, entry = files[rel.lower()]
         # Every package that has one of this file's meshes (same bytes), and which meshes.
@@ -1419,14 +1419,14 @@ def cmd_build(args):
             if new is not None:
                 current[key] = new
                 changed += 1
-        print(f"{rel}: {changed} pacote(s) mudam" if changed else f"{rel}: nada mudou")
+        print(f"{rel}: {changed} package(s) change" if changed else f"{rel}: nothing changed")
         edited += bool(changed)
     for key, data in sorted(current.items()):
         archive, entry = key.split("/", 1)
         target = mod / "rcf" / archive / Path(*entry.split("\\"))
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
-    print(f"{edited} modelo(s) editado(s) -> {len(current)} pacote(s) em {mod / 'rcf'}")
+    print(f"{edited} edited model(s) -> {len(current)} package(s) in {mod / 'rcf'}")
     return 0
 
 
@@ -1459,7 +1459,7 @@ def cmd_preview(args):
             cols.append(col[idx][:, :, :3] if col is not None else None)
             texs.append(tex)
     if not tris:
-        print("sem malhas")
+        print("no meshes")
         return 1
     allp = np.concatenate([t.reshape(-1, 3) for t in tris])
     centre = (allp.min(0) + allp.max(0)) / 2

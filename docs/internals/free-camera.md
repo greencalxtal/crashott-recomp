@@ -1,6 +1,5 @@
 # Free camera (experimental)
 
-Full write-up: `runtime/NOTES.md` "Câmera livre em terceira pessoa"; GUIA "Câmera livre (experimental)".
 Code: `runtime/camera/free_camera.{h,cpp}`; setting `[camera] free_camera` (off by default), CÂMERA tab.
 Profiles `camera_livre`, `camera_livre_abertura`.
 

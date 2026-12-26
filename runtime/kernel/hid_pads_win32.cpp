@@ -47,7 +47,7 @@ namespace input::hid
         constexpr Model MODELS[] = {
             { 0x05C4, Kind::DualShock4, "DualShock 4" },
             { 0x09CC, Kind::DualShock4, "DualShock 4" },
-            { 0x0BA0, Kind::DualShock4, "DualShock 4 (adaptador sem fio)" },
+            { 0x0BA0, Kind::DualShock4, "DualShock 4 (wireless adapter)" },
             { 0x0CE6, Kind::DualSense, "DualSense" },
             { 0x0DF2, Kind::DualSense, "DualSense Edge" },
         };
@@ -638,9 +638,9 @@ namespace input::hid
         plat::SleepMs(600);
         {
             std::lock_guard lock(g_padsMutex);
-            printf("%zu controle(s) PlayStation:\n", g_pads.size());
+            printf("%zu PlayStation controller(s):\n", g_pads.size());
             for (const auto& pad : g_pads)
-                printf("  %s (relatorio de entrada %u bytes, saida %u)\n", pad->name.c_str(), pad->inputLength, pad->outputLength);
+                printf("  %s (input report %u bytes, output %u)\n", pad->name.c_str(), pad->inputLength, pad->outputLength);
         }
         std::vector<std::pair<uint32_t, XINPUT_GAMEPAD>> last;
         ULONGLONG end = plat::TickCountMs() + ULONGLONG(seconds) * 1000;

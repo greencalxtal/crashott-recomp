@@ -1,5 +1,4 @@
-// "Definitive Edition" under the logo of the title screen (title_logo.h; runtime/NOTES.md, "Logo
-// Definitive Edition").
+// "Definitive Edition" under the logo of the title screen (title_logo.h).
 // Rewrites of default.rcf entries, found by content and left alone when the content is not what
 // they expect (another version of the game, or a mod that changed that part):
 //
@@ -460,7 +459,7 @@ namespace settings
             return;
         registered = true;
         for (const char* package : BIBLE_PACKAGES)
-            rcf_overlay::RegisterEntryRewrite("default", package, "textos do frontend (so leitura)", ReadFrontendTexts);
+            rcf_overlay::RegisterEntryRewrite("default", package, "frontend texts (read only)", ReadFrontendTexts);
     }
 
     std::string FrontendText(const std::string& key)

@@ -33,9 +33,9 @@ def run(*args):
 
 def require_supported():
     if sys.platform == "darwin":
-        raise SystemExit("macOS ainda não é suportado: não há toolchain, port do runtime nem pacote para ele.")
+        raise SystemExit("macOS is not supported yet: there is no toolchain, runtime port or package for it.")
     if not (WINDOWS or LINUX):
-        raise SystemExit(f"plataforma não suportada: {sys.platform}")
+        raise SystemExit(f"unsupported platform: {sys.platform}")
 
 
 def ensure_toolchain():
@@ -53,9 +53,9 @@ def check():
     print(("ok      " if installer.is_file() else "falta   ") + f"{installer.relative_to(ROOT)} (o instalador): package constrói")
     if LINUX:
         portable = (ROOT / "thirdparty" / "sdl3" / ".portable").is_file()
-        print(("ok      " if portable else "opcional ") + "SDL3 portátil (AppImage de release): tools/linux_sdl3.py, precisa de clang e lld")
+        print(("ok      " if portable else "optional ") + "portable SDL3 (release AppImage): tools/linux_sdl3.py, needs clang and lld")
         for tool in ("clang", "ld.lld"):
-            print(("ok      " if shutil.which(tool) else "opcional ") + f"{tool} (só para o SDL3 portátil e a DLSS)")
+            print(("ok      " if shutil.which(tool) else "optional ") + f"{tool} (only for the portable SDL3 and DLSS)")
     return ok
 
 
@@ -77,12 +77,12 @@ def package(tag):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="command", required=True)
-    sub.add_parser("check", help="o que existe e o que falta")
-    game = sub.add_parser("game", help="compila o jogo em dist/ com a sua cópia")
-    game.add_argument("folder", help="a pasta do jogo (default.xex, .rcf, shaders/) ou o .iso")
-    pack = sub.add_parser("package", help="gera o instalador (sem o jogo)")
+    sub.add_parser("check", help="what exists and what is missing")
+    game = sub.add_parser("game", help="build the game into dist/ with your copy")
+    game.add_argument("folder", help="game folder (default.xex, .rcf, shaders/) or the .iso")
+    pack = sub.add_parser("package", help="build the installer (without the game)")
     pack.add_argument("tag", nargs="?", default="local")
-    sub.add_parser("test", help="teste de boot em dist/ (depois de game)")
+    sub.add_parser("test", help="boot test on dist/ (after game)")
     args = p.parse_args()
 
     if args.command == "check":

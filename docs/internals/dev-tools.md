@@ -1,8 +1,7 @@
 # Dev tools: in-game Lua, cheats, console, skins, Lua decompiler
 
-Full write-ups: [docs/dev_features.md](../dev_features.md) (catalogue with risks and follow-ups),
-`runtime/NOTES.md` "Console de desenvolvedor e troca de skin"; GUIA "Recursos DEV", "Console de
-desenvolvedor". Code: `runtime/dev/`. Profiles `dev_*`, `console_*`.
+Full write-ups: [docs/dev_features.md](../dev_features.md) (catalogue with risks and follow-ups).
+Code: `runtime/dev/`. Profiles `dev_*`, `console_*`.
 
 ## Lua in the game
 

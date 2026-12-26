@@ -274,8 +274,8 @@ namespace settings::menu
             return options::Percent(item, g_values, minimum, maximum, step);
         }
 
-        // [controls] player1 / player2: "AUTO", or the controller's name ("CONTROLE 2", "DUALSENSE (USB)",
-        // "+ JOGADOR 2" when it is on the other player now, "(DESCONECTADO)" when it is not connected).
+        // [controls] player1 / player2: "AUTO", or the controller's name ("CONTROLLER 2", "DUALSENSE (USB)",
+        // "+ PLAYER 2" when it is on the other player now, "(NOT CONNECTED)" when it is not connected).
         std::string PlayerDeviceText(const std::string& key)
         {
             if (key == "auto")
@@ -287,8 +287,8 @@ namespace settings::menu
                 if (device.key != key)
                     continue;
                 std::string name = device.name;
-                if (key.compare(0, 4, "xbox") == 0 && name.compare(0, 9, "Controle ") == 0)
-                    name = T({ "CONTROLLER ", "CONTROLE " }) + name.substr(9);
+                if (key.compare(0, 4, "xbox") == 0 && name.compare(0, 11, "Controller ") == 0)
+                    name = T({ "CONTROLLER ", "CONTROLE " }) + name.substr(11);
                 for (char& c : name)
                     c = char(toupper(uint8_t(c)));
                 return name;
@@ -1171,7 +1171,7 @@ namespace settings::menu
     void Init()
     {
         menu_art::StartLoading();
-        rcf_overlay::RegisterBuiltinPatch("default", "fighttrees\\frontend.bfig", "no da tela OPCOES da pausa (so leitura)", FindOptionsNode);
+        rcf_overlay::RegisterBuiltinPatch("default", "fighttrees\\frontend.bfig", "pause OPTIONS screen node (read only)", FindOptionsNode);
     }
 
     void SetAvailable(bool available)

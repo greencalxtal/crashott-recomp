@@ -1,32 +1,32 @@
-# CrashRecomp: configuracoes do runtime (tela SETTINGS no menu principal).
-# Editavel a mao com o jogo fechado; valores invalidos voltam ao padrao.
+# CrashRecomp: runtime settings (the SETTINGS screen in the main menu).
+# Editable by hand with the game closed; invalid values go back to the default.
 
 [audio]
-master = 100     # 0-100, vale na hora
-music = 100      # 0-100, musica (vale ao reiniciar o jogo)
-effects = 100    # 0-100, efeitos e ambiente (ao reiniciar)
-voice = 100      # 0-100, dialogos (ao reiniciar)
+master = 100     # 0-100, applies at once
+music = 100      # 0-100, music (applies when the game restarts)
+effects = 100    # 0-100, effects and ambience (on restart)
+voice = 100      # 0-100, dialogue (on restart)
 
 [video]
 window = "windowed"   # windowed | borderless | fullscreen
 vsync = false
-fps_limit = 30   # 30 (original) | 60 | 120 | 0 = sem limite
-resolution = "1280x720"   # resolucao interna: 1280x720 (original) | 1600x900 | 1920x1080 | 2560x1440 | 3840x2160 (ao reiniciar)
-overlay = "off"   # off | fps | frametime | full (F1 alterna)
-antialiasing = "off"   # off | fxaa | smaa (pos-processamento da imagem final)
+fps_limit = 30   # 30 (original) | 60 | 120 | 0 = unlimited
+resolution = "1280x720"   # internal resolution: 1280x720 (original) | 1600x900 | 1920x1080 | 2560x1440 | 3840x2160 (applies when you leave the SETTINGS screen)
+overlay = "off"   # off | fps | frametime | full (F1 cycles)
+antialiasing = "off"   # off | fxaa | smaa (post-processing of the final image)
 
 [graphics]
-upscaler = "off"   # off | dlss (DLSS/DLAA, so NVIDIA RTX) | fsr (FSR 3.1, qualquer GPU) (ao reiniciar)
-upscaler_quality = "native"   # native (DLAA / FSR Native AA) | quality | balanced | performance | ultra_performance (ao reiniciar)
-sharpness = 0   # 0-100, nitidez do FSR (RCAS); o DLSS 4 nao tem
-motion_blur = 100   # 0-100 %, 0 = sem motion blur
-depth_of_field = 100   # 0-100 %, 0 = sem profundidade de campo
-anisotropic_filtering = 16   # 1 (desligado) | 2 | 4 | 8 | 16
-shadow_softness = 100   # 0-200 %, raio do filtro das sombras (sombras por stencil: nao ha resolucao de sombra)
+upscaler = "off"   # off | dlss (DLSS/DLAA, NVIDIA RTX only) | fsr (FSR 3.1, any GPU) (on restart)
+upscaler_quality = "native"   # native (DLAA / FSR Native AA) | quality | balanced | performance | ultra_performance (on restart)
+sharpness = 0   # 0-100, FSR sharpness (RCAS); DLSS 4 has none
+motion_blur = 100   # 0-100 %, 0 = no motion blur
+depth_of_field = 100   # 0-100 %, 0 = no depth of field
+anisotropic_filtering = 16   # 1 (off) | 2 | 4 | 8 | 16
+shadow_softness = 100   # 0-200 %, shadow filter radius (stencil shadows: there is no shadow resolution)
 
 [game]
-language = "english"   # english | french | german | spanish | italian | dutch | pt-br (ao reiniciar; os da pasta languages\ usam as vozes do idioma base)
-mojo_colors = "ps2"   # ps2 (mojo grande azul bem claro, extra grande roxo lilas) | xbox360 (todos azuis, como no original) (ao reiniciar)
-subtitles = false   # legendas nas cenas e falas (tools\subtitles.py; README "Legendas")
-subtitle_size = 100   # 50-200 %, tamanho da letra das legendas
-subtitle_background = 50   # 0-100 %, opacidade da caixa atras das legendas (0 = so contorno)
+language = "english"   # english | french | german | spanish | italian | dutch | pt-br (on restart; those in languages\ use the base language's voices)
+mojo_colors = "ps2"   # ps2 (big mojo pale blue, extra big lilac purple) | xbox360 (all blue, as the original) (on restart)
+subtitles = false   # subtitles for cutscenes and dialogue (tools\subtitles.py)
+subtitle_size = 100   # 50-200 %, subtitle font size
+subtitle_background = 50   # 0-100 %, opacity of the box behind subtitles (0 = outline only)

@@ -1,7 +1,6 @@
 # Mods and assets
 
-Full write-ups: `runtime/NOTES.md` "Mods grandes", "HD AI Remaster"; GUIA "Extraindo e modificando assets",
-"Mods de entradas de .rcf", "HD AI Remaster". HD texture packs: [graphics.md](graphics.md).
+HD texture packs: [graphics.md](graphics.md).
 
 ## `.rcf` overlay and the old 2 GB limit (`fs/rcf_overlay.cpp`, `fs/xenon_drive_hooks.cpp`)
 
@@ -38,11 +37,11 @@ Full write-ups: `runtime/NOTES.md` "Mods grandes", "HD AI Remaster"; GUIA "Extra
 
 - In the `vo_nis` 5.1 files only the centre channel differs between the 6 languages; the minimum-magnitude
   STFT bin across languages gives a clean centre without dialogue.
-- Loose-file sound replacement: `audio/audio_override.*` (NOTES "Mods de áudio").
+- Loose-file sound replacement: `audio/audio_override.*`.
 
 ## Blue Snipe shots (`settings/snipe_colors.cpp`)
 
-Full write-up: `runtime/NOTES.md` "Snipe azul atirando rosa"; GUIA "Tiro do Snipe azul". Profile `snipe_azul`.
+Profile `snipe_azul`.
 
 - A game bug, not a port bug: the Snipe (Parafox) picks a palette variant at random when its drawable is set
   up (`sub_8221F4A0`, called from `CCharacterRenderBehaviour::vf12` sub_82149FF8): pink (`Parafox_normal` /

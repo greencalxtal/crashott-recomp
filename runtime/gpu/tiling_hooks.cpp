@@ -8,7 +8,7 @@
 // helpers resolve once per tile rect (xnContext+1116, 3 D3DRECTs) and D3D's kick (0x8226CE40) does not
 // hand the segments to the GPU: it appends them to a list (device+13224) that EndTiling replays once
 // per tile, so the command processor only sees the scene at the end of the frame and parses it three
-// times, while the game thread waits for it (runtime/NOTES.md, "GPU nativa").
+// times, while the game thread waits for it (docs/internals/native-gpu-plan.md).
 //
 // Here the scene is drawn once: the scene targets are created full size, with
 // explicit EDRAM bases (three 1280x720 2x surfaces don't fit D3D's 2048-tile allocator); BeginTiling

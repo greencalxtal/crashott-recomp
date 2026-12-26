@@ -1,9 +1,10 @@
 # Internals: quick reference (EN)
 
 Short, English cheat sheets of what was learned the hard way while building CrashRecomp: guest addresses,
-hooks, traps and the reasons behind design choices. They are summaries; the full write-ups (in Portuguese)
-are in [runtime/NOTES.md](../../runtime/NOTES.md), [docs/GUIA_DO_PROJETO.md](../GUIA_DO_PROJETO.md) and
-[docs/dev_features.md](../dev_features.md). Each file names the NOTES section to read next.
+hooks, traps and the reasons behind design choices. They are summaries; the code comments have the details, and
+the developer tools are described in [docs/dev_features.md](../dev_features.md). The Portuguese engineering log
+and guide of the original project (`runtime/NOTES.md`, `docs/GUIA_DO_PROJETO.md`) are in the git history:
+`git show 5353d81:runtime/NOTES.md`.
 
 Addresses are guest (PowerPC) addresses in the retail `default.xex` (title `565507E4`). `sub_XXXXXXXX` is the
 name XenonRecomp gives the recompiled function at that address; overriding one is a strong `PPC_FUNC` in the

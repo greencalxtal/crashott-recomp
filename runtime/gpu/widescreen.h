@@ -1,7 +1,7 @@
 #pragma once
 
-// Wide (and 16:10) screens (settings [video] aspect / resolution; runtime/NOTES.md
-// "Ultrawide"; docs/internals/graphics.md). The game draws for 16:9 at 1280x720 and keeps doing
+// Wide (and 16:10) screens (settings [video] aspect / resolution;
+// docs/internals/graphics.md). The game draws for 16:9 at 1280x720 and keeps doing
 // so: nothing in guest memory changes size. Instead:
 //
 // - The renderer's host render targets and resolves are Stretch() times wider than 16:9 would

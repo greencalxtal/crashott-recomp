@@ -1,4 +1,4 @@
-// Logs when the game itself recognises a stick rotation (runtime/NOTES.md "Controles de PC").
+// Logs when the game itself recognises a stick rotation (docs/internals/input-and-coop.md).
 //
 // sub_821EC4A8(device, dt) feeds each controller's stick samples of the frame to its two rotation
 // detectors (device+492 left stick, device+496 right stick; sub_821EC3E0). A detector lights one of

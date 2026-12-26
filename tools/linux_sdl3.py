@@ -66,7 +66,7 @@ def download(url, digest, dest):
         shutil.copyfileobj(response, out, 1 << 20)
     if sha256(part) != digest:
         part.unlink()
-        raise SystemExit(f"{dest.name}: o arquivo baixado não confere (SHA-256)")
+        raise SystemExit(f"{dest.name}: the downloaded file does not match (SHA-256)")
     part.replace(dest)
     return dest
 
@@ -110,7 +110,7 @@ def unpack_sysroot(archive, dest):
 def main():
     for tool in ("clang", "cmake", "ninja", "ld.lld"):
         if not shutil.which(tool):
-            raise SystemExit(f"falta {tool} nesta máquina (a de release)")
+            raise SystemExit(f"{tool} is missing on this (release) machine")
     sysroot = WORK / "sysroot"
     unpack_sysroot(download(*SYSROOT, DOWNLOADS / "steamrt" / "com.valvesoftware.SteamRuntime.Sdk-amd64,i386-sniper-sysroot.tar.gz"),
                    sysroot)
@@ -141,7 +141,7 @@ def main():
                        f'"{sysroot}/usr/bin/wayland-scanner" "$@"\n', encoding="ascii")
     scanner.chmod(0o755)
     if subprocess.run([str(scanner), "--version"], capture_output=True).returncode != 0:
-        raise SystemExit("o wayland-scanner do sysroot não roda nesta máquina")
+        raise SystemExit("the sysroot's wayland-scanner does not run on this machine")
     env = dict(os.environ, PKG_CONFIG_SYSROOT_DIR=str(sysroot),
                PKG_CONFIG_LIBDIR=os.pathsep.join(str(sysroot / p) for p in ("usr/lib/x86_64-linux-gnu/pkgconfig", "usr/share/pkgconfig")),
                PKG_CONFIG_PATH="")
@@ -164,7 +164,7 @@ def main():
     needed = {word.strip("[]") for word in needed if word.startswith("[lib") or word.startswith("[ld-")}
     extra = sorted(needed - ALLOWED_NEEDED - {"libSDL3.so.0"})
     if extra:
-        raise SystemExit(f"{library.name} ficou linkada a {', '.join(extra)}: algum backend não foi por dlopen")
+        raise SystemExit(f"{library.name} ended up linked to {', '.join(extra)}: some backend was not loaded by dlopen")
     if OUT.exists():
         shutil.rmtree(OUT)
     (OUT / "lib").mkdir(parents=True)

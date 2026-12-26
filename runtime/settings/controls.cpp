@@ -326,10 +326,10 @@ namespace settings
     {
         std::ostringstream out;
         out << "[controls]\n"
-               "# Teclado e mouse na gameplay. Cada acao: ate duas teclas separadas por virgula (\"none\" = nenhuma).\n"
-               "# Nomes: A-Z, 0-9, F1-F24, SPACE, ENTER, ESC, TAB, BACKSPACE, LSHIFT, RSHIFT, LCTRL, RCTRL, LALT, RALT,\n"
-               "# UP, DOWN, LEFT, RIGHT, MOUSE1 (esquerdo), MOUSE2 (direito), MOUSE3 (meio), MOUSE4, MOUSE5, WHEELUP, WHEELDOWN...\n"
-               "# Nos menus as teclas sao fixas: setas/WASD navegam, Enter/Espaco = A, Esc = B (voltar), Backspace = X, Tab = Y, P = START, Q/E = LB/RB.\n";
+               "# Keyboard and mouse in gameplay. Each action: up to two keys separated by a comma (\"none\" = no key).\n"
+               "# Names: A-Z, 0-9, F1-F24, SPACE, ENTER, ESC, TAB, BACKSPACE, LSHIFT, RSHIFT, LCTRL, RCTRL, LALT, RALT,\n"
+               "# UP, DOWN, LEFT, RIGHT, MOUSE1 (left), MOUSE2 (right), MOUSE3 (middle), MOUSE4, MOUSE5, WHEELUP, WHEELDOWN...\n"
+               "# Menu keys are fixed: arrows/WASD move, Enter/Space = A, Esc = B (back), Backspace = X, Tab = Y, P = START, Q/E = LB/RB.\n";
         for (size_t i = 0; i < ACTION_COUNT; i++)
         {
             std::string keys;
@@ -340,15 +340,15 @@ namespace settings
             }
             out << ACTIONS[i].id << " = \"" << (keys.empty() ? "none" : keys) << "\"\n";
         }
-        out << "mouse_camera = " << (c.mouseCamera ? "true" : "false") << "   # o mouse gira a camera na gameplay\n"
+        out << "mouse_camera = " << (c.mouseCamera ? "true" : "false") << "   # the mouse turns the camera in gameplay\n"
             << "mouse_sensitivity = " << c.mouseSensitivity << "   # 10-400 %, mouse -> camera\n"
-            << "invert_y = " << (c.invertY ? "true" : "false") << "   # inverte o eixo vertical da camera (mouse e teclas)\n"
-            << "vibration = " << (c.vibration ? "true" : "false") << "   # vibracao dos controles (XInput, DualSense e os do SDL), vale na hora\n"
-            << "lightbar = " << (c.lightbar ? "true" : "false") << "   # barra de luz do DualSense / DualShock 4 com a cor do jogador ou do tita, vale na hora\n"
-            << "prompts = \"" << PromptStyleName(c.prompts) << "\"   # icones dos botoes: auto (o ultimo usado) | xbox | playstation | keyboard\n"
-            << "player1 = \"" << c.players[0] << "\"   # co-op local, controle do jogador 1: auto | keyboard | xbox1..xbox4 (XInput) | playstation1..playstation4\n"
-            << "player2 = \"" << c.players[1] << "\"   # controle do jogador 2 (com um controle so, ele e o jogador 1, junto com o teclado; keyboard: o teclado e so dele)\n"
-            << "pad_layout = \"" << PadLayoutName(c.padLayout) << "\"   # mapeamento do controle na gameplay: xbox360 (o do jogo) | ps2 (o da versao de PS2)\n";
+            << "invert_y = " << (c.invertY ? "true" : "false") << "   # inverts the camera's vertical axis (mouse and keys)\n"
+            << "vibration = " << (c.vibration ? "true" : "false") << "   # controller vibration (XInput, DualSense and SDL pads), applies at once\n"
+            << "lightbar = " << (c.lightbar ? "true" : "false") << "   # DualSense / DualShock 4 light bar in the player's or titan's colour, applies at once\n"
+            << "prompts = \"" << PromptStyleName(c.prompts) << "\"   # button icons: auto (the last device used) | xbox | playstation | keyboard\n"
+            << "player1 = \"" << c.players[0] << "\"   # local co-op, player 1's controller: auto | keyboard | xbox1..xbox4 (XInput) | playstation1..playstation4\n"
+            << "player2 = \"" << c.players[1] << "\"   # player 2's controller (a single controller is player 1, with the keyboard; keyboard: the keyboard is theirs alone)\n"
+            << "pad_layout = \"" << PadLayoutName(c.padLayout) << "\"   # gameplay controller layout: xbox360 (the game's) | ps2 (the PS2 version's)\n";
         return out.str();
     }
 }

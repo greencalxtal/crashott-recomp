@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-// Write watch on guest physical memory for the texture cache (runtime/NOTES.md, "Desempenho").
+// Write watch on guest physical memory for the texture cache (docs/internals/performance.md).
 //
 // The renderer hashes every texture a frame uses, once per frame, to see if the game changed it
 // (~25 MB per frame in the village, the biggest cost left on the command processor thread). A

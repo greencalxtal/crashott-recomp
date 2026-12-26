@@ -1,15 +1,15 @@
-# Convertido de gravado_20261020_221744.toml por tools/convert_recording.py: começa com boot = 'load:1' e
-# re-alinha em gameplay_ready (gravação: 46.73 s); o caminho pelos menus (13 entradas antes) saiu.
+# Converted from gravado_20261020_221744.toml by tools/convert_recording.py: starts with boot = 'load:1' and
+# realigns at gameplay_ready (recording: 46.73 s); the path through the menus (13 entries before) was removed.
 [profiles.gravado_20261020_221744_boot]
-description = "Gravado com F5 em 2026-10-20 22:17:44 no perfil primeiro_slot_load: 45.60 s a partir de 51.87 s do jogo | convertido: boot load:1, a partir de gameplay_ready"
+description = "Recorded with F5 on 2026-10-20 22:17:44 in profile primeiro_slot_load: 45.60 s from 51.87 s of game time | converted: boot load:1, from gameplay_ready"
 test = false
 timeout = 141
 audio = false
 userdata_mode = "copy"
-userdata_from = "gravado_20261020_221744/userdata"   # relativo a este arquivo
+userdata_from = "gravado_20261020_221744/userdata"   # relative to this file
 boot = "load:1"
 replay = [
-    [46.73, "EVENT", "gameplay_ready"],   # o jogador tem o controle (o replay espera e re-alinha aqui)
+    [46.73, "EVENT", "gameplay_ready"],   # the player has control (the replay waits and realigns here)
     [49.90, "A", 0.13],
     [51.87, "SHOT"],
     [52.37, "LS", 0.00, 0.33], [52.40, "LS", 0.00, 0.84], [52.43, "LS", 0.00, 1.00], [53.03, "LS", -0.06, 1.00],

@@ -20,7 +20,7 @@ def bars(entries, width=760, row=34):
     height = 40 + row * len(rows) + 30
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" font-family="Segoe UI, sans-serif" font-size="13">',
            '<rect width="100%" height="100%" fill="#ffffff"/>',
-           '<text x="12" y="22" font-size="15" font-weight="600" fill="#222">FPS na caminhada da vila (1080p, últimos 15 s do replay; 5700X + RTX 5080)</text>']
+           '<text x="12" y="22" font-size="15" font-weight="600" fill="#222">FPS during the village walk (1080p, last 15 s of the replay; 5700X + RTX 5080)</text>']
     x0, x1 = 230, width - 70
     for i, (label, w) in enumerate(rows):
         y = 40 + i * row

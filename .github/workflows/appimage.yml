@@ -21,7 +21,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Versão gravada no AppImage (CrashSetup-<tag>-x86_64.AppImage); num ref de tag, o próprio tag"
+        description: "Version written into the AppImage (CrashSetup-<tag>-x86_64.AppImage); on a tag ref, the tag itself"
         required: false
       release:
         description: "Anexar também à release <tag> (só rodando no ref do próprio tag)"
@@ -99,9 +99,9 @@ jobs:
           bad = [p for p in files if check_game_files.extension(p.name) in check_game_files.GAME_EXTENSIONS
                  or p.relative_to(payload).parts[0] in ("generated", "private", "dist")]
           for p in bad:
-              print(f"::error::{p}: arquivo do jogo no AppImage")
+              print(f"::error::{p}: game file in the AppImage")
           if not bad:
-              print(f"payload: {len(files)} arquivos, nenhum do jogo")
+              print(f"payload: {len(files)} files, none from the game")
           sys.exit(1 if bad else 0)
           EOF
 
@@ -116,7 +116,7 @@ jobs:
             v=$(max_of "$f")
             v=${v:-nenhuma}
             if [ "$v" != nenhuma ] && [ "$(printf '%s\n%s\n' "$v" "$GLIBC_MAX" | sort -V | tail -1)" != "$GLIBC_MAX" ]; then
-              echo "::error::$f precisa da glibc $v (> $GLIBC_MAX)"
+              echo "::error::$f needs glibc $v (> $GLIBC_MAX)"
               status=1
             fi
             echo "nosso    glibc $v  ${f#"$appdir"/}"
@@ -129,7 +129,7 @@ jobs:
               echo "baixado  glibc ${v:-nenhuma}  ${f#"$appdir"/}" >> downloaded.txt
             fi
           done < <(find "$appdir/payload" -type f \( -name '*.so*' -o -perm -u+x \) -print0)
-          echo "$(wc -l < downloaded.txt) ELFs baixados; os 15 de glibc mais nova:"
+          echo "$(wc -l < downloaded.txt) ELFs downloaded; the 15 needing the newest glibc:"
           sort -k3,3Vr downloaded.txt | head -15
           exit $status
 
@@ -143,7 +143,7 @@ jobs:
           libs=$(ldd build/appimage/AppDir/usr/bin/CrashSetup)
           echo "$libs"
           if grep -q 'not found' <<<"$libs"; then
-            echo "::error::CrashSetup tem bibliotecas não resolvidas"
+            echo "::error::CrashSetup has unresolved libraries"
             exit 1
           fi
 
@@ -169,7 +169,7 @@ jobs:
       - name: Only on the tag's own ref
         run: |
           if [ "$GITHUB_REF" != "refs/tags/$TAG" ]; then
-            echo "::error::anexar à release $TAG só a partir do ref do tag (está em $GITHUB_REF)"; exit 1
+            echo "::error::attach to release $TAG only from the tag ref (this is $GITHUB_REF)"; exit 1
           fi
 
       - uses: actions/download-artifact@v4
@@ -186,20 +186,20 @@ jobs:
           while :; do
             if assets=$(gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null); then
               grep -qx 'SHA256SUMS.txt' <<<"$assets" && break
-              state="sem SHA256SUMS.txt"
+              state="without SHA256SUMS.txt"
             else
-              state="não existe"
+              state="missing"
             fi
             if [ $SECONDS -ge $deadline ]; then break; fi
-            echo "release $TAG $state; esperando..."
+            echo "release $TAG $state; waiting..."
             sleep 30
           done
 
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             echo "$line" > SHA256SUMS.txt
             gh release create "$TAG" "$file" SHA256SUMS.txt --draft --verify-tag --title "CrashRecomp $TAG" \
-              --notes "Rascunho criado pelo workflow Linux AppImage: a release $TAG não existia. Anexe os outros assets e regenere o SHA256SUMS.txt (as linhas do AppImage ficam) antes de publicar."
-            echo "::warning::a release $TAG não apareceu em 30 min: criei um rascunho com o AppImage"
+              --notes "Draft created by the Linux AppImage workflow: release $TAG did not exist. Attach the other assets and regenerate SHA256SUMS.txt (keep the AppImage lines) antes de publicar."
+            echo "::warning::release $TAG did not appear in 30 min: created a draft with the AppImage"
             exit 0
           fi
 
@@ -208,7 +208,7 @@ jobs:
             # Every line but an older one of this AppImage (a rerun).
             tr -d '\r' < old/SHA256SUMS.txt | awk -v f="$file" 'NF { n = $2; sub(/^\*/, "", n); if (n != f) print }' > kept.txt
           else
-            echo "::warning::a release $TAG não tem SHA256SUMS.txt: crio um só com o AppImage"
+            echo "::warning::release $TAG has no SHA256SUMS.txt: creating one with only the AppImage"
             : > kept.txt
           fi
           { cat kept.txt; echo "$line"; } | LC_ALL=C sort -k2 > SHA256SUMS.txt
@@ -221,7 +221,7 @@ jobs:
           mkdir check
           gh release download "$TAG" -p SHA256SUMS.txt -p "$file" -D check
           tr -d '\r' < check/SHA256SUMS.txt > check/sums
-          while IFS= read -r old; do grep -qxF "$old" check/sums || { echo "::error::linha perdida: $old"; exit 1; }; done < kept.txt
+          while IFS= read -r old; do grep -qxF "$old" check/sums || { echo "::error::lost line: $old"; exit 1; }; done < kept.txt
           grep -qxF "$line" check/sums
           (cd check && sha256sum -c --ignore-missing sums)
-          echo "release $TAG: $file anexado, SHA256SUMS.txt com $(wc -l < check/sums) linhas"
+          echo "release $TAG: $file attached, SHA256SUMS.txt with $(wc -l < check/sums) lines"

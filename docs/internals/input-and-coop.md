@@ -1,7 +1,6 @@
 # Input, button icons and local co-op
 
-Full write-ups: `runtime/NOTES.md` "Controles de PC" (with "Co-op local" and "Mouse nos menus"); GUIA
-"Controles de PC". Profiles: `teclado`, `icones`, `mouse_menus`, `controles_tela`, `coop_p2`;
+Profiles: `teclado`, `icones`, `mouse_menus`, `controles_tela`, `coop_p2`;
 `coop_jogadores` and `coop_manual` need two real pads (`test = false`).
 
 ## Modules

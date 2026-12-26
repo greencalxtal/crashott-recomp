@@ -1,7 +1,6 @@
 # Graphics
 
-Full write-ups: `runtime/NOTES.md` steps 10 and 16, "Passo 20" (PC graphics options), "Mods grandes" (HD
-textures), "Iluminação (remaster)", "Janela". Test profiles: `iluminacao`, `iluminacao_tela`,
+Test profiles: `iluminacao`, `iluminacao_tela`,
 `configuracoes_resolucao`, plus `CRASH_SETTINGS` overrides on `primeiro_slot_load` / `fase_direta`.
 
 ## Renderer facts (`runtime/gpu/`)
@@ -60,8 +59,7 @@ textures), "Iluminação (remaster)", "Janela". Test profiles: `iluminacao`, `il
   presented black every other frame), hence regular sets for passes; the SDK 1.4.363 validation layer
   crashes in `vkCmdPushDescriptorSetKHR` when the push set is not set 0; llvm-mingw needs the DXC
   interface GUIDs declared (`__CRT_UUID_DECL`).
-- **Pipeline compilation** (`[graphics] shader_compilation`, `rhi::ShaderCompilation`; `runtime/NOTES.md`
-  "Compilação de shaders assíncrona"). A draw's `DrawPipelineKey` maps to a `Program` (`ProgramKey`: the
+- **Pipeline compilation** (`[graphics] shader_compilation`, `rhi::ShaderCompilation`). A draw's `DrawPipelineKey` maps to a `Program` (`ProgramKey`: the
   shaders by `vulkan::SpirvHash` + the state that isn't dynamic: formats, blend, write mask, topology class,
   depth clip). Cull mode, depth/stencil tests and ops, stencil masks, depth bias (D24-on-D32 through
   `vkCmdSetDepthBias2EXT`), topology and primitive restart are Vulkan 1.3 dynamic state (`DrawDynamic`,
@@ -122,8 +120,7 @@ textures), "Iluminação (remaster)", "Janela". Test profiles: `iluminacao`, `il
   reach the log; `run_game.py --set gpu_debug=true`),
   `CRASH_VULKAN_DEVICE=<name part>`, `CRASH_VULKAN_TRACE=N`, `CRASH_VULKAN_TRACE_PASSES=<submit>`,
   `CRASH_VULKAN_DEDICATED=1`, `CRASH_GPU_TRACE_SWAPS=N`, `CRASH_GPU_TRACE_RESOLVE=<hex>`,
-  `CRASH_GPU_DUMP_RESOLVE=<hex>`, `CRASH_GPU_DUMP_PRESENT=1`. Status, parity table and the native-Linux
-  plan: `runtime/NOTES.md`, "Vulkan".
+  `CRASH_GPU_DUMP_RESOLVE=<hex>`, `CRASH_GPU_DUMP_PRESENT=1`.
 
 ## PC graphics options (`[graphics]`, `gpu/graphics_options.cpp`)
 
@@ -175,7 +172,7 @@ textures), "Iluminação (remaster)", "Janela". Test profiles: `iluminacao`, `il
 
 ## Wide screens (`gpu/widescreen.*`, `camera/hor_plus.cpp`, HUD_GS in `xenos_renderer.cpp`)
 
-Full write-up: `runtime/NOTES.md` "Ultrawide". Settings `[video] aspect` (auto / 16:9 / 16:10 / 21:9 /
+Settings `[video] aspect` (auto / 16:9 / 16:10 / 21:9 /
 32:9), `resolution` (WxH; the width follows the aspect's list). The HUD always stays in the 16:9 area.
 4:3 (issue #11) is different: the game's own 4:3 mode, see the last bullet.
 

@@ -1,4 +1,4 @@
-// The developer console (dev_console.h; README "Console de desenvolvedor", docs/dev_features.md).
+// The developer console (dev_console.h; docs/dev_features.md).
 //
 // Three threads touch it: the window thread types into it (OnKeyDown / OnChar / OnWheel), the
 // game thread runs the commands (RunPending, from the script update hook in dev_tools.cpp, where

@@ -524,7 +524,7 @@ namespace settings::options
         case Item::Subtitles:
             if (!context.haveSubtitles)
                 return { t({ "No subtitles for this language on this PC", "Sem legendas para este idioma neste PC" }),
-                         t({ "(data\\subtitles, README \"Subtitles\").", "(data\\subtitles, README \"Legendas\")." }) };
+                         t({ "(data\\subtitles, tools\\subtitles.py).", "(data\\subtitles, tools\\subtitles.py)." }) };
             return { t({ "Subtitles in cutscenes and dialogue (transcribed", "Legendas nas cenas e falas (transcritas" }),
                      t({ "from the voices), in the language of the texts.", "das vozes), no idioma dos textos." }) };
         case Item::SubtitleSize: return { t({ "Size of the subtitle letters.", "Tamanho das letras da legenda." }), t({ "100% = default.", "100% = padrão." }) };
