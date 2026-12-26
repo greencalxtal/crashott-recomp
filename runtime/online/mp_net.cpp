@@ -81,6 +81,7 @@ extern "C" PPC_FUNC(__imp__sub_82099058);  // CAIManager::vf10
 extern "C" PPC_FUNC(__imp__sub_8220AC38);  // CObjectiveManager::vf10
 extern "C" PPC_FUNC(__imp__sub_822210E0);  // CCharacterObject::~CCharacterObject
 PPC_EXTERN_FUNC(sub_82110448);             // CDamageableBehaviour::AdjustHitpoints(this, f1 = delta, r5 = damager)
+PPC_EXTERN_FUNC(sub_8211FD78);  // CJackingBehaviour: stamina += f1
 PPC_EXTERN_FUNC(sub_82093BE0);             // the damage result message (type 8; +16 kind, +28 actor, +32 param)
 PPC_EXTERN_FUNC(sub_82093C48);             // its destructor
 PPC_EXTERN_FUNC(sub_82090268);             // CActor: sends a message to its behaviours (actor, message)
@@ -92,7 +93,7 @@ PPC_EXTERN_FUNC(sub_8222C2D8);             // character drawable (+348): sets it
 
 namespace
 {
-    constexpr uint32_t MAGIC = 0x434D5031;  // "CMP1"
+    constexpr uint32_t MAGIC = 0x434D5032;  // "CMP2"
     constexpr uint32_t INPUT_MAGIC = 0x434D4932;  // "CMI2"
     // A client player's hit on an actor the host mirrors: magic, slot, sequence, the actor's name (2 words), the
     // delta (float), the strength its stage needed there (float, DAMAGEABLE_STRENGTH). Sent twice (UDP); the host
@@ -108,7 +109,7 @@ namespace
     constexpr size_t PAD_PACKET = 12 + 12 + 8 + 12 + 4;
     constexpr uint32_t GAME_DATABASE = 0x824A76A4;  // CGameDatabase: players at +16 / +20
     constexpr uint32_t CRASH_TABLE = 0x8249D778;    // Crash* [2], by player index
-    constexpr size_t RECORD = 64;
+    constexpr size_t RECORD = 68;
     constexpr size_t HEADER = 16;           // magic, sequence, record count, host frame
     constexpr size_t MAX_PACKET = 1200;     // under the usual internet MTU
     constexpr uint32_t CACTOR_VTABLE = 0x820007A4;
@@ -118,6 +119,9 @@ namespace
     constexpr uint32_t BEHAVIOUR_ACTOR = 28, DAMAGEABLE_HITPOINTS = 64, DAMAGEABLE_STRENGTH = 136;
     constexpr uint32_t DAMAGEABLE_VTABLE = 0x8201145C;  // CDamageableBehaviour
     constexpr uint32_t PHYSICS_VTABLE = 0x8201563C;     // CPhysicsBehaviour
+    // CJackingBehaviour, the titans' stun meter (dev/dev_cheats.cpp): current and maximum behind pointers,
+    // state 0 = up, 2 = stunned (can be jacked).
+    constexpr uint32_t JACKING_VTABLE = 0x820123B4, JACKING_STAMINA = 40, JACKING_MAX = 44, JACKING_STATE = 1116;
     // Client: a character further than this from the host's record goes there through its physics, at most
     // every CHARACTER_SNAP_MS (CRASH_MP_CHARACTER_SNAP, units).
     constexpr float CHARACTER_SNAP = 0.75f;
@@ -148,6 +152,7 @@ namespace
         uint64_t name = 0;
         float m[12]{};     // rows 0-3, xyz
         float hitpoints = -1;
+        float stun = -1;   // a titan's stamina as a fraction: 0 = stunned, -1 = none (or ridden)
         uint32_t flags = 0;
         uint64_t at = 0;   // client: when it came (an actor the host no longer has is forgotten, RECORD_KEEP_MS)
     };
@@ -251,6 +256,7 @@ namespace
         // Each actor's damageable behaviour, learnt from AdjustHitpoints (it sets every character's
         // hitpoints when it comes up); client: the host's hitpoints being applied, damage dropped
         std::unordered_map<uint32_t, uint32_t> damageables;
+        std::unordered_map<uint32_t, uint32_t> jackings;         // each actor's stun meter, 0 = none (FindJacking)
         std::unordered_map<uint32_t, uint32_t> physics;          // client: each character's physics behaviour (FindPhysics)
         std::unordered_map<uint64_t, uint64_t> characterSnapAt;  // client: a character's last move through its physics
         float characterSnap = CHARACTER_SNAP;
@@ -539,6 +545,45 @@ namespace
                 return d;
             }
         return 0;
+    }
+
+    // A titan's stun meter, among its behaviour controller's pointers like the damageable.
+    uint32_t FindJacking(Net& n, uint32_t actor)
+    {
+        uint32_t controller = GuestPointer(actor) ? LoadBE32(actor + 0x1C) : 0;
+        if (!GuestPointer(controller))
+            return 0;
+        auto valid = [&](uint32_t j) {
+            return GuestPointer(j) && LoadBE32(j) == JACKING_VTABLE && LoadBE32(j + BEHAVIOUR_ACTOR) == actor &&
+                   GuestPointer(LoadBE32(j + JACKING_STAMINA)) && GuestPointer(LoadBE32(j + JACKING_MAX));
+        };
+        if (auto it = n.jackings.find(actor); it != n.jackings.end() && (!it->second || valid(it->second)))
+            return it->second;
+        uint32_t found = 0;
+        for (uint32_t o = 0; o < 0x400 && !found; o += 4)
+            if (uint32_t j = LoadBE32(controller + o); valid(j))
+                found = j;
+        n.jackings[actor] = found;
+        return found;
+    }
+
+    // The host's stun meter on this machine's titan, through the game's own change of it (sub_8211FD78), so
+    // it falls stunned as from hits. Only downwards: each machine's titan recovers by itself.
+    void ApplyStun(PPCContext& ctx, uint8_t* base, Net& n, uint32_t actor, float stun)
+    {
+        uint32_t jacking = stun < 0 ? 0 : FindJacking(n, actor);
+        if (!jacking || LoadBE32(jacking + JACKING_STATE) != 0)
+            return;
+        float local = LoadF(LoadBE32(jacking + JACKING_STAMINA));
+        float wanted = stun * LoadF(LoadBE32(jacking + JACKING_MAX));
+        if (local - wanted <= 0.01f)
+            return;
+        PPCContext call = ctx;
+        call.r3.u64 = jacking;
+        call.f1.f64 = double(wanted) - local;
+        sub_8211FD78(call, base);
+        if (mp::Trace())
+            Log("[mp] client: %08X stun meter %.1f -> %.1f (host)", actor, local, wanted);
     }
 
     constexpr uint64_t BROKEN_HOLD_MS = 1500, ZERO_WAIT_MS = 400;
@@ -833,6 +878,16 @@ namespace
         r.hitpoints = damageable ? LoadF(LoadBE32(damageable + DAMAGEABLE_HITPOINTS)) : -1.0f;
         if (auto broken = N().brokenUntil.find(r.name); broken != N().brokenUntil.end() && mp::NowMs() < broken->second)
             r.hitpoints = 0.0f;
+        r.stun = -1.0f;
+        if (uint32_t jacking = FindJacking(N(), actor))
+        {
+            uint32_t state = LoadBE32(jacking + JACKING_STATE);
+            float max = LoadF(LoadBE32(jacking + JACKING_MAX));
+            if (state == 2)
+                r.stun = 0.0f;
+            else if (state == 0 && max > 0)
+                r.stun = std::max(LoadF(LoadBE32(jacking + JACKING_STAMINA)) / max, 0.001f);
+        }
         r.flags = 0;
         for (uint32_t player : mp::PlayerActors())
             if (player == actor)
@@ -854,7 +909,7 @@ namespace
         for (int i = 0; i < 12; ++i)
             if (std::abs(a.m[i] - b.m[i]) > 1e-3f)
                 return true;
-        return a.hitpoints != b.hitpoints || a.flags != b.flags;
+        return a.hitpoints != b.hitpoints || a.stun != b.stun || a.flags != b.flags;
     }
 
     void Put32(std::vector<uint8_t>& out, uint32_t v)
@@ -1184,6 +1239,8 @@ namespace
             memcpy(&bits, &r.hitpoints, 4);
             Put32(packet, bits);
             Put32(packet, r.flags);
+            memcpy(&bits, &r.stun, 4);
+            Put32(packet, bits);
             n.records++;
             if (++count == (MAX_PACKET - HEADER) / RECORD)
             {
@@ -1266,6 +1323,8 @@ namespace
                 uint32_t bits = Get32(p + 56);
                 memcpy(&r.hitpoints, &bits, 4);
                 r.flags = Get32(p + 60);
+                bits = Get32(p + 64);
+                memcpy(&r.stun, &bits, 4);
                 r.at = mp::NowMs();
                 n.latest[r.name] = r;
                 n.received++;
@@ -1381,6 +1440,7 @@ namespace
                     for (int c = 0; c < 3; ++c)
                         StoreF(xform + row * 16 + c * 4, r.m[row * 3 + c]);
                 n.applied++;
+                ApplyStun(ctx, base, n, it->second, r.stun);
             }
             ApplyHitpoints(ctx, base, n, it->second, r, name);
         }

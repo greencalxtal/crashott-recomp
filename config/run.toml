@@ -1421,6 +1421,34 @@ env = { CRASH_MP = "1", CRASH_MP_ROLE = "client", CRASH_MP_SLOT = "2", CRASH_MP_
 input = [["@gameplay_ready"], [4, "SHOT"], [10, "SHOT"], [14, "SHOT"], [21, "SHOT"], [23.5, "SHOT"], [26, "SHOT"], [27.5, "SHOT"], [30, "SHOT"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[mp\] net: client', '\[mp\] client: '] }
 
+[profiles.mp_titan_host]
+description = "Multiplayer titans, host (run together with mp_titan_client): both machines spawn a Spike (tools/dev_lua/mp_titan.lua); the host stuns it, jacks it, walks and leaves it"
+test = false
+timeout = 55
+audio = false
+userdata_mode = "copy"
+boot = "level:L1_E1"
+skip_cinematics = true
+dev_invincible = true
+dev_lua_file = "tools/dev_lua/mp_titan.lua"
+env = { CRASH_MP = "1", CRASH_MP_ROLE = "host", CRASH_MP_TRACE = "1", CRASH_LIGHTBAR_TRACE = "1", CRASH_DEV_ONE_HIT_TITANS = "1", CRASH_DEV_NO_AI = "1", CRASH_RESTART_WINDOW = "0,0,960,540" }
+input = [["@gameplay_ready"], [6, "SHOT"], [7, "X"], [7.5, "X"], [8, "X"], [9, "B"], [9.4, "B"], [10, "B"], [13, "SHOT"], [15, "LS", -1, 0, 1.5], [18, "SHOT"], [24, "SHOT"], [26, "B"], [28, "SHOT"], [34, "SHOT"]]
+expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }
+
+[profiles.mp_titan_client]
+description = "Multiplayer titans, client of mp_titan_host: watches the host's titan, which only the host's cheat stuns: the stun meter must come over the network for the client to see the jack"
+test = false
+timeout = 55
+audio = false
+userdata_mode = "copy"
+boot = "level:L1_E1"
+skip_cinematics = true
+dev_invincible = true
+dev_lua_file = "tools/dev_lua/mp_titan.lua"
+env = { CRASH_MP = "1", CRASH_MP_ROLE = "client", CRASH_MP_TRACE = "1", CRASH_LIGHTBAR_TRACE = "1", CRASH_DEV_NO_AI = "1", CRASH_RESTART_WINDOW = "960,0,960,540" }
+input = [["@gameplay_ready"], [6, "SHOT"], [13, "SHOT"], [18, "SHOT"], [24, "SHOT"], [28, "SHOT"], [34, "SHOT"]]
+expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[lightbar\] controller 1 \(player 2\): titan Spike'] }
+
 [profiles.mp_m3_host]
 description = "Multiplayer M3 (prototype): L1_E1 host with both players taken to the first fight (CRASH_MP_TELEPORT, 2 Chirattas); run together with mp_m3_client"
 test = false

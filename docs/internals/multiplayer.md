@@ -667,6 +667,17 @@ PURPLE, BLUE, CYAN, GREEN, YELLOW, BROWN, WHITE (the jacked palette, P2's pale f
 - Test: `mp_quit_host` + `mp_quit_c` + `mp_quit_c2` (three windows, the code client quits by its menu, the host
   leaves, then closes the session); `mp_tres_sair` (local, 3 players, EXIT LEVEL to the HUB).
 
+## Titans
+
+- **Riding a titan** replays by itself: the other machine's copy of the player gets the same pad, so it jacks, walks,
+  attacks and leaves the titan if the titan there is stunned too.
+- **Stun meter** (lobby version 12): `CJackingBehaviour` (vtable 0x820123B4, on the titan's actor; current `*(+40)`,
+  maximum `*(+44)`, state +1116, 0 up, 2 stunned) ran on each machine alone, so a titan stunned on one screen could
+  not be jacked on the other. The host's records carry it as a fraction (0 = stunned) and a client applies it
+  downwards through `sub_8211FD78`. Profiles `mp_titan_host` + `mp_titan_client` (run together; only the host has the
+  one-hit cheat).
+- Open: a client's own jack as the host sees it, and two players riding two titans.
+
 ## Recommended architecture
 
 - **One real player per machine, the others native Crashes on its inputs** (up to 4, the game's limit; 8
