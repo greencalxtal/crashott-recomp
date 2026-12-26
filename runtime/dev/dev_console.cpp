@@ -70,7 +70,7 @@ namespace dev::console
         std::deque<std::string> g_queue;  // commands for the game thread
         bool g_swallowChar = false;        // the WM_CHAR of the toggle key
         std::vector<std::string> g_levels;  // the game's level list (game thread fills it)
-        std::string g_lastTraceback;        // the last "erro: ..." of _TRACEBACK (not repeated)
+        std::string g_lastTraceback;        // the last "error: ..." of _TRACEBACK (not repeated)
         // Tab completion cycling.
         std::vector<std::string> g_matches;
         size_t g_matchIndex = 0;
@@ -1088,8 +1088,8 @@ namespace dev::console
     void Print(const std::string& text, Tone tone)
     {
         std::lock_guard lock(g_mutex);
-        // "erro: " starts the Lua errors of _TRACEBACK (dev_tools.cpp; the log keeps it as is).
-        if (tone == Tone::Error && text.rfind("erro: ", 0) == 0)
+        // "error: " starts the Lua errors of _TRACEBACK (dev_tools.cpp; the log keeps it as is).
+        if (tone == Tone::Error && text.rfind("error: ", 0) == 0)
         {
             g_lastTraceback = text.substr(6);
             AddLine(Tr(T_ERROR) + g_lastTraceback, tone);

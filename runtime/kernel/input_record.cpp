@@ -646,7 +646,7 @@ namespace
                     all.push_back({ down[i], Kind::Button, i, std::max<int64_t>(end - down[i], 1) });
             }
             Entry shot{ start, Kind::Shot };
-            shot.text = "F5: inicio da gravacao";
+            shot.text = "F5: recording starts";
             all.push_back(shot);
             for (int64_t mark : marks)
             {
@@ -655,7 +655,7 @@ namespace
                 all.push_back(shot);
             }
             shot.tick = end;
-            shot.text = "fim da gravacao";
+            shot.text = "recording ends";
             all.push_back(shot);
             all.push_back({ end + END_AFTER_TICKS, Kind::End });
             // By tick, a SYNC or EVENT first: what follows it on the same tick is relative to it.

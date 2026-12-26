@@ -576,7 +576,7 @@ def check(settings, exit_name, text, frames, screenshots, perf, restarts=0, seco
             if perf:
                 results.append((label.format(expect[key]), test(perf, expect[key]), detail.format(**perf)))
             else:
-                results.append((label.format(expect[key]), False, "sem frametimes.csv"))
+                results.append((label.format(expect[key]), False, "no frametimes.csv"))
     # Only screenshots for frames the run actually reached are expected; a replay's SHOT entries
     # only if it finished.
     wanted = len([n for n in settings.get("screenshots", []) if n <= frames])

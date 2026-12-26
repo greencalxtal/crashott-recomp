@@ -24,7 +24,7 @@
 //                           global _TRACEBACK (set by the debug library, absent in the retail
 //                           game); without it every runtime error becomes LUA_ERRERR ("error in
 //                           error handling") or crashes. The first block defines one that logs
-//                           the message ("[lua] erro: ...") and returns it, so errors are
+//                           the message ("[lua] error: ...") and returns it, so errors are
 //                           catchable with pcall and show up in the log.
 //
 // What the scripts can call is the game's own API (managers, actors, stats, SettingsDatabase...):
@@ -177,7 +177,7 @@ namespace
             {
                 Log("[lua]%s %s", error ? " (stderr)" : "", state.stdoutLine.c_str());
                 const std::string& line = state.stdoutLine;
-                dev::console::Print(line, error || line.rfind("erro: ", 0) == 0 ? dev::console::Tone::Error : dev::console::Tone::Lua);
+                dev::console::Print(line, error || line.rfind("error: ", 0) == 0 ? dev::console::Tone::Error : dev::console::Tone::Lua);
                 state.stdoutLine.clear();
             }
             else if (state.stdoutLine.size() < 4096)
@@ -229,7 +229,7 @@ namespace dev
             sub_822992D0(call, base);
             state.printState = L;
             static const char* traceback =
-                "if type(_TRACEBACK) ~= 'function' then _TRACEBACK = function(m) devprint('erro: ' .. tostring(m)) return m end end";
+                "if type(_TRACEBACK) ~= 'function' then _TRACEBACK = function(m) devprint('error: ' .. tostring(m)) return m end end";
             RunLua(ctx, base, traceback, "dev_traceback");
             static const char* library =
 #include "dev_library.lua.inc"

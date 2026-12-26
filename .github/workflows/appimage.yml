@@ -1,19 +1,19 @@
-# The Linux installer, CrashSetup-<tag>-x86_64.AppImage (tools/make_appimage.py), built on GitHub's runner,
-# which has no game file and never gets one: setup.py --installer-only builds CrashSetup alone (no dump,
-# no generated/ppc), and the AppImage carries our source, the toolchain and third-party files only.
+# The release's installers, built on GitHub's runners, which have no game file and never get one:
+# setup.py --installer-only builds CrashSetup alone (no dump, no generated/ppc), and each installer carries our
+# source, the toolchain and third-party files only.
 #
-# - a v* tag: builds it and attaches it to that tag's release, adding its line to SHA256SUMS.txt (the
-#   other lines kept). A release that doesn't exist yet is waited for (gh release create pushes the
-#   tag before it uploads the other assets); after 30 min a draft release is made with it instead.
-# - by hand (Actions > Linux AppImage > Run workflow, or gh workflow run appimage.yml --ref <branch>):
-#   builds it from that branch as a workflow artifact; with "release" checked, on a tag's ref, it is
-#   attached to that release as above (if the tag's run didn't do it).
+# - CrashSetup-<tag>-x86_64.AppImage (tools/make_appimage.py) and CrashSetup-<tag>.exe (tools/make_installer.py).
+# - a v* tag: builds both and attaches them with SHA256SUMS.txt to that tag's release. A release that doesn't
+#   exist yet is made as a draft, to be checked and published by hand.
+# - by hand (Actions > Release > Run workflow, or gh workflow run appimage.yml --ref <branch> -f tag=<tag>):
+#   builds them from that branch as workflow artifacts; with "release" checked, on a tag's ref, they are
+#   attached as above.
 #
 # glibc: the runner's own (Ubuntu 24.04, 2.39) doesn't matter. CrashSetup is built by the bundled zig for
 # glibc 2.35 (tools/toolchain.py ZIG_TARGET), libSDL3.so.0 and libCrashDlss.so against the Steam Runtime 3
-# "sniper" sysroot (glibc 2.31, tools/linux_sdl3.py), the rest is downloaded prebuilt (pinned by SHA-256):
-# the same bytes as on the release machine. The "glibc" step checks it.
-name: Linux AppImage
+# "sniper" sysroot (glibc 2.31, tools/linux_sdl3.py), the rest is downloaded prebuilt (pinned by SHA-256).
+# The "glibc" step checks it.
+name: Release
 
 on:
   push:
@@ -24,7 +24,7 @@ on:
         description: "Version written into the AppImage (CrashSetup-<tag>-x86_64.AppImage); on a tag ref, the tag itself"
         required: false
       release:
-        description: "Anexar também à release <tag> (só rodando no ref do próprio tag)"
+        description: "Also attach to the release <tag> (only when run on the tag's own ref)"
         type: boolean
         default: false
 
@@ -50,9 +50,9 @@ jobs:
       - name: Tag
         run: |
           if ! [[ "$TAG" =~ ^[A-Za-z0-9._-]+$ ]]; then
-            echo "::error::tag inválido: $TAG"; exit 1
+            echo "::error::invalid tag: $TAG"; exit 1
           fi
-          echo "AppImage: CrashSetup-$TAG-x86_64.AppImage"
+          echo "CrashSetup-$TAG-x86_64.AppImage"
 
       - uses: actions/checkout@v4
 
@@ -87,7 +87,7 @@ jobs:
         run: |
           python3 tools/check_game_files.py --all
           for folder in generated private dist; do
-            if [ -e "$folder" ]; then echo "::error::$folder/ existe no runner"; exit 1; fi
+            if [ -e "$folder" ]; then echo "::error::$folder/ exists on the runner"; exit 1; fi
           done
           python3 - <<'EOF'
           import sys
@@ -114,19 +114,19 @@ jobs:
           # Ours: at or below GLIBC_MAX.
           for f in "$appdir/usr/bin/CrashSetup" "$appdir/usr/lib/libSDL3.so.0" "$appdir/payload/thirdparty/dlss/bin/libCrashDlss.so"; do
             v=$(max_of "$f")
-            v=${v:-nenhuma}
-            if [ "$v" != nenhuma ] && [ "$(printf '%s\n%s\n' "$v" "$GLIBC_MAX" | sort -V | tail -1)" != "$GLIBC_MAX" ]; then
+            v=${v:-none}
+            if [ "$v" != none ] && [ "$(printf '%s\n%s\n' "$v" "$GLIBC_MAX" | sort -V | tail -1)" != "$GLIBC_MAX" ]; then
               echo "::error::$f needs glibc $v (> $GLIBC_MAX)"
               status=1
             fi
-            echo "nosso    glibc $v  ${f#"$appdir"/}"
+            echo "ours       glibc $v  ${f#"$appdir"/}"
           done
           # The prebuilt downloads (the same bytes as on the release machine), the newest first, for the record.
           : > downloaded.txt
           while IFS= read -r -d '' f; do
             if is_elf "$f"; then
               v=$(max_of "$f")
-              echo "baixado  glibc ${v:-nenhuma}  ${f#"$appdir"/}" >> downloaded.txt
+              echo "downloaded glibc ${v:-none}  ${f#"$appdir"/}" >> downloaded.txt
             fi
           done < <(find "$appdir/payload" -type f \( -name '*.so*' -o -perm -u+x \) -print0)
           echo "$(wc -l < downloaded.txt) ELFs downloaded; the 15 needing the newest glibc:"
@@ -155,8 +155,54 @@ jobs:
           compression-level: 0
           retention-days: 30
 
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Toolchain cache (pinned archives, checked by SHA-256)
+        uses: actions/cache@v4
+        with:
+          path: toolchain
+          key: toolchain-${{ runner.os }}-${{ hashFiles('tools/toolchain.py') }}
+
+      - name: Toolchain
+        run: python tools/toolchain.py check || python tools/toolchain.py fetch
+
+      - name: XenonRecomp, thirdparty/, build/CrashSetup (no game)
+        run: python tools/setup.py --installer-only
+
+      - name: Launcher and DLSS module
+        run: |
+          export PATH="$PWD/toolchain/llvm-mingw/bin:$PWD/toolchain/cmake/bin:$PWD/toolchain/ninja:$PATH"
+          cmake --build build --target CrashLauncher CrashDlss
+
+      - name: Installer
+        run: |
+          python tools/make_installer.py "$TAG"
+          test -f "release/$TAG/CrashSetup-$TAG.exe"
+
+      - name: No game files
+        run: python tools/check_game_files.py --all
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CrashSetup-${{ env.TAG }}.exe
+          path: release/${{ env.TAG }}/CrashSetup-${{ env.TAG }}.exe
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
   release:
-    needs: build
+    needs: [build, windows]
     if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) || inputs.release
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -176,52 +222,34 @@ jobs:
         with:
           name: CrashSetup-${{ env.TAG }}-x86_64.AppImage
 
-      - name: Attach to the release, add to SHA256SUMS.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: CrashSetup-${{ env.TAG }}.exe
+
+      - name: Attach to the release with SHA256SUMS.txt
         run: |
           set -euo pipefail
-          file="CrashSetup-$TAG-x86_64.AppImage"
-          line="$(sha256sum "$file" | cut -d' ' -f1)  $file"
-          # The release (and its SHA256SUMS.txt, uploaded after the other assets) may come after the tag.
-          deadline=$((SECONDS + 1800))
-          while :; do
-            if assets=$(gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null); then
-              grep -qx 'SHA256SUMS.txt' <<<"$assets" && break
-              state="without SHA256SUMS.txt"
-            else
-              state="missing"
-            fi
-            if [ $SECONDS -ge $deadline ]; then break; fi
-            echo "release $TAG $state; waiting..."
-            sleep 30
-          done
+          files=("CrashSetup-$TAG-x86_64.AppImage" "CrashSetup-$TAG.exe")
+          sha256sum "${files[@]}" > new.txt
 
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            echo "$line" > SHA256SUMS.txt
-            gh release create "$TAG" "$file" SHA256SUMS.txt --draft --verify-tag --title "CrashRecomp $TAG" \
-              --notes "Draft created by the Linux AppImage workflow: release $TAG did not exist. Attach the other assets and regenerate SHA256SUMS.txt (keep the AppImage lines) antes de publicar."
-            echo "::warning::release $TAG did not appear in 30 min: created a draft with the AppImage"
-            exit 0
-          fi
-
-          mkdir old
-          if gh release download "$TAG" -p SHA256SUMS.txt -D old 2>/dev/null; then
-            # Every line but an older one of this AppImage (a rerun).
-            tr -d '\r' < old/SHA256SUMS.txt | awk -v f="$file" 'NF { n = $2; sub(/^\*/, "", n); if (n != f) print }' > kept.txt
+            LC_ALL=C sort -k2 new.txt > SHA256SUMS.txt
+            gh release create "$TAG" "${files[@]}" SHA256SUMS.txt --draft --verify-tag \
+              --title "CrashRecomp $TAG" --notes "Draft: write the notes before publishing."
           else
-            echo "::warning::release $TAG has no SHA256SUMS.txt: creating one with only the AppImage"
+            mkdir old
             : > kept.txt
+            if gh release download "$TAG" -p SHA256SUMS.txt -D old 2>/dev/null; then
+              # Every line but the older ones of these two files (a rerun).
+              tr -d '\r' < old/SHA256SUMS.txt | awk -v a="${files[0]}" -v b="${files[1]}" \
+                'NF { n = $2; sub(/^\*/, "", n); if (n != a && n != b) print }' > kept.txt
+            fi
+            cat kept.txt new.txt | LC_ALL=C sort -k2 > SHA256SUMS.txt
+            gh release upload "$TAG" "${files[@]}" SHA256SUMS.txt --clobber
           fi
-          { cat kept.txt; echo "$line"; } | LC_ALL=C sort -k2 > SHA256SUMS.txt
-          echo "--- SHA256SUMS.txt"; cat SHA256SUMS.txt
+          cat SHA256SUMS.txt
 
-          gh release upload "$TAG" "$file" --clobber
-          gh release upload "$TAG" SHA256SUMS.txt --clobber
-
-          # Check what the release has now: every old line kept, the AppImage's added, its bytes the same.
+          # What the release has now is what was built.
           mkdir check
-          gh release download "$TAG" -p SHA256SUMS.txt -p "$file" -D check
-          tr -d '\r' < check/SHA256SUMS.txt > check/sums
-          while IFS= read -r old; do grep -qxF "$old" check/sums || { echo "::error::lost line: $old"; exit 1; }; done < kept.txt
-          grep -qxF "$line" check/sums
-          (cd check && sha256sum -c --ignore-missing sums)
-          echo "release $TAG: $file attached, SHA256SUMS.txt with $(wc -l < check/sums) lines"
+          gh release download "$TAG" -p SHA256SUMS.txt -p "${files[0]}" -p "${files[1]}" -D check
+          (cd check && sha256sum -c --ignore-missing SHA256SUMS.txt)

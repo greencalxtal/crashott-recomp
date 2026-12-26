@@ -1352,7 +1352,7 @@ def apply_gltf(data, gltf_path, only=None):
             set_bounds(grp.chunk.children, st["pos"])
             missing = int((~st["seen"]).sum())
             report.append(f"{target.name()} grupo {gi}: {len(st['pos'])} vértices, deslocamento máx. {moved:.4f}"
-                          + (f", {missing} sem correspondente (mantidos)" if missing else ""))
+                          + (f", {missing} without a match (kept)" if missing else ""))
             changed_meshes.add(target.name().lower())
     for name in changed_meshes:
         mesh = meshes[name]

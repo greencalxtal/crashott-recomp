@@ -193,7 +193,7 @@ def write_desktop_entry(install, project):
         return '"' + str(path).replace("\\", "\\\\").replace('"', '\\"').replace("`", "\\`").replace("$", "\\$") + '"'
     entry = folder / DESKTOP_ID
     entry.write_text("[Desktop Entry]\nType=Application\n"
-                     f"Name={TITLE}\nComment=Crash of the Titans (Xbox 360) recompilado para Linux (CrashRecomp)\n"
+                     f"Name={TITLE}\nComment=Crash of the Titans (Xbox 360) recompiled for Linux (CrashRecomp)\n"
                      f"Exec={quote(exe)}\nPath={install}\nIcon={icon}\nTerminal=false\nCategories=Game;\n",
                      encoding="utf-8")
     entry.chmod(0o755)

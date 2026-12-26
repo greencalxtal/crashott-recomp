@@ -85,6 +85,23 @@ elseif (NOT WIN32)
     endif()
 endif()
 
+# NVIDIA DLSS's module (below), outside the game block: the Windows installer carries it prebuilt, so an
+# --installer-only build (the release workflow) has to make it too.
+set(CRASH_DLSS_DIR ${CMAKE_SOURCE_DIR}/thirdparty/dlss)
+if (WIN32 AND EXISTS ${CRASH_DLSS_DIR}/include/nvsdk_ngx.h AND EXISTS ${CRASH_DLSS_DIR}/lib/nvsdk_ngx_s.lib)
+    add_library(CrashDlss SHARED
+        ${CMAKE_SOURCE_DIR}/runtime/gpu/dlss_module/crash_dlss.cpp
+        ${CMAKE_SOURCE_DIR}/runtime/gpu/dlss_module/ngx_msvc_compat.cpp)
+    set_target_properties(CrashDlss PROPERTIES PREFIX "" RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+    target_include_directories(CrashDlss PRIVATE ${CRASH_DLSS_DIR}/include ${CMAKE_SOURCE_DIR}/thirdparty/vulkan/include)
+    target_compile_definitions(CrashDlss PRIVATE CRASH_HAVE_DLSS=1 NOMINMAX WIN32_LEAN_AND_MEAN)
+    target_link_libraries(CrashDlss PRIVATE ${CRASH_DLSS_DIR}/lib/nvsdk_ngx_s.lib)
+    if (MINGW)
+        target_link_options(CrashDlss PRIVATE -Wl,--Xlink=/nodefaultlib:LIBCMT -Wl,--Xlink=/nodefaultlib:OLDNAMES
+            -Wl,--Xlink=/nodefaultlib:libcpmt)
+    endif()
+endif()
+
 # The game: CrashRecomp and everything it links, down to the launcher's section.
 if (NOT CRASH_INSTALLER_ONLY)
 
@@ -322,18 +339,7 @@ if (NOT WIN32)
     else()
         message(STATUS "thirdparty/dlss/bin has no libCrashDlss.so + libnvidia-ngx-dlss.so.* (tools/linux_dlss.py): DLSS disabled")
     endif()
-elseif (EXISTS ${CRASH_DLSS_DIR}/include/nvsdk_ngx.h AND EXISTS ${CRASH_DLSS_DIR}/lib/nvsdk_ngx_s.lib)
-    add_library(CrashDlss SHARED
-        ${CMAKE_SOURCE_DIR}/runtime/gpu/dlss_module/crash_dlss.cpp
-        ${CMAKE_SOURCE_DIR}/runtime/gpu/dlss_module/ngx_msvc_compat.cpp)
-    set_target_properties(CrashDlss PROPERTIES PREFIX "" RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
-    target_include_directories(CrashDlss PRIVATE ${CRASH_DLSS_DIR}/include ${CMAKE_SOURCE_DIR}/thirdparty/vulkan/include)
-    target_compile_definitions(CrashDlss PRIVATE CRASH_HAVE_DLSS=1 NOMINMAX WIN32_LEAN_AND_MEAN)
-    target_link_libraries(CrashDlss PRIVATE ${CRASH_DLSS_DIR}/lib/nvsdk_ngx_s.lib)
-    if (MINGW)
-        target_link_options(CrashDlss PRIVATE -Wl,--Xlink=/nodefaultlib:LIBCMT -Wl,--Xlink=/nodefaultlib:OLDNAMES
-            -Wl,--Xlink=/nodefaultlib:libcpmt)
-    endif()
+elseif (TARGET CrashDlss)
     add_dependencies(CrashRecomp CrashDlss)
 elseif (EXISTS ${CRASH_DLSS_DIR}/bin/CrashDlss.dll)
     add_custom_command(TARGET CrashRecomp POST_BUILD

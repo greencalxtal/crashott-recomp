@@ -264,7 +264,7 @@ def download(url, dest, expected=None, label=None):
         return dest
     dest.parent.mkdir(parents=True, exist_ok=True)
     part = dest.with_name(dest.name + ".part")
-    say(f"baixando {label or dest.name} ...")
+    say(f"downloading {label or dest.name} ...")
     request = urllib.request.Request(url, headers={"User-Agent": "CrashRecomp-setup"})
     try:
         with urllib.request.urlopen(request, timeout=60) as response, open(part, "wb") as out:
@@ -426,7 +426,7 @@ def unpack_iso(iso):
     """The folder with the files of an .iso of the game, extracted next to it (tools/xiso.py)."""
     import xiso
     folder = xiso.default_folder(iso)
-    say(f"extraindo {iso} em {folder}")
+    say(f"extracting {iso} into {folder}")
     try:
         with xiso.Image(iso) as image:
             image.extract(folder, progress)
@@ -565,7 +565,7 @@ def fetch_thirdparty_linux():
                                  "usr/include/SDL3/": sdl / "include" / "SDL3",
                                  "usr/share/doc/libsdl3-0/copyright": sdl / "copyright"})
     progress(1.0)
-    say("FFmpeg, DXC, FreeType e SDL3 ok")
+    say("FFmpeg, DXC, FreeType and SDL3 ok")
 
 
 def fetch_thirdparty(dlss=True):
@@ -610,7 +610,7 @@ def fetch_thirdparty(dlss=True):
                 with z.open(source) as src, open(dxc / name, "wb") as out:
                     shutil.copyfileobj(src, out)
     progress(1.0)
-    say("FFmpeg, DXC, FSR" + (" e DLSS" if dlss else "") + " ok")
+    say("FFmpeg, DXC, FSR" + (" and DLSS" if dlss else "") + " ok")
 
 
 def recompile():

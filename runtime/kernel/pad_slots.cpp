@@ -705,7 +705,7 @@ namespace input::slots
             Table t;
             uint64_t now = 0;
             step(t, now, nullptr, &idle, autoChoices);
-            check("DualSense sozinho: P1 na hora", player(t, "playstation1") == 0);
+            check("DualSense alone: P1 at once", player(t, "playstation1") == 0);
             step(t, now, &idle, &idle, autoChoices);
             check("DS4Windows opens later: the virtual pad holds P2 while checking", player(t, "xbox1") == 1);
             for (uint16_t button : { A, B })

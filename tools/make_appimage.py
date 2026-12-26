@@ -92,7 +92,7 @@ def download(url, digest):
     if dest.is_file() and hashlib.sha256(dest.read_bytes()).hexdigest() == digest:
         return dest
     DOWNLOADS.mkdir(parents=True, exist_ok=True)
-    print(f"baixando {url}", flush=True)
+    print(f"downloading {url}", flush=True)
     request = urllib.request.Request(url, headers={"User-Agent": "CrashRecomp-appimage"})
     with urllib.request.urlopen(request, timeout=120) as response:
         data = response.read()

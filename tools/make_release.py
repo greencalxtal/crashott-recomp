@@ -104,7 +104,7 @@ def main():
         if not setup.is_file():
             raise SystemExit("build\\CrashSetup.exe does not exist: cmake --build build --target CrashSetup")
         if toolchain.missing():
-            raise SystemExit("toolchain\\ incompleta: python tools\\toolchain.py fetch")
+            raise SystemExit("incomplete toolchain\\: python tools\\toolchain.py fetch")
         xenon = xenon_source(prefix)
         with zipfile.ZipFile(source, "a", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
             z.write(setup, f"{prefix}/CrashSetup.exe")
@@ -124,7 +124,7 @@ def main():
     if "subtitles" in only:
         missing = [str(f) for f in SUBTITLES if not f.is_file()]
         if missing:
-            raise SystemExit("faltam: " + ", ".join(missing))
+            raise SystemExit("missing: " + ", ".join(missing))
         zip_files(out / f"{prefix}-legendas.zip", SUBTITLES, lambda f: f.relative_to(ROOT).as_posix())
 
     if "remaster" in only:

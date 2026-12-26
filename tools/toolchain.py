@@ -162,7 +162,7 @@ def download(name):
         return dest
     DOWNLOADS.mkdir(parents=True, exist_ok=True)
     part = dest.with_name(dest.name + ".part")
-    print(f"baixando {url}", flush=True)
+    print(f"downloading {url}", flush=True)
     request = urllib.request.Request(url, headers={"User-Agent": "CrashRecomp-toolchain"})
     with urllib.request.urlopen(request, timeout=120) as response, open(part, "wb") as out:
         shutil.copyfileobj(response, out, 1 << 20)
@@ -187,7 +187,7 @@ def extract(archive, dest, strip_top=False):
                 continue
             target = (dest / name).resolve()
             if dest.resolve() not in target.parents:
-                raise SystemExit(f"{archive.name}: caminho inválido {info.filename}")
+                raise SystemExit(f"{archive.name}: invalid path {info.filename}")
             target.parent.mkdir(parents=True, exist_ok=True)
             with z.open(info) as src, open(target, "wb") as out:
                 shutil.copyfileobj(src, out)
@@ -208,7 +208,7 @@ def extract_tar(archive, dest, strip_top=False):
                 continue
             target = (dest / member.name).resolve()
             if dest.resolve() not in target.parents:
-                raise SystemExit(f"{archive.name}: caminho inválido {member.name}")
+                raise SystemExit(f"{archive.name}: invalid path {member.name}")
             members.append(member)
         t.extractall(dest, members=members, filter="tar" if hasattr(tarfile, "tar_filter") else None)
 

@@ -76,7 +76,7 @@ def main():
         profile = tomllib.load(f)["profiles"][args.name]
     text = source.read_text(encoding="utf-8")
     replay = profile["replay"]
-    f5 = re.search(r"# --- F5: inicio da gravacao \(([\d.]+) s\)", text)
+    f5 = re.search(r"# --- F5: (?:recording starts|inicio da gravacao) \(([\d.]+) s\)", text)
     start = float(f5.group(1)) if f5 else min(e[0] for e in replay if e[1] == "SHOT")
 
     if args.no_calibrate:

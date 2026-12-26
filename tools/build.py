@@ -47,10 +47,10 @@ def check():
     ok = True
     missing = toolchain.missing()
     ok = ok and not missing
-    print(("ok      " if not missing else "falta   ") + "toolchain/: " +
-          ("completa" if not missing else ", ".join(missing) + "  ->  python tools/build.py check (fetch: tools/toolchain.py fetch)"))
+    print(("ok      " if not missing else "missing ") + "toolchain/: " +
+          ("complete" if not missing else ", ".join(missing) + "  ->  python tools/build.py check (fetch: tools/toolchain.py fetch)"))
     installer = ROOT / "build" / ("CrashSetup.exe" if WINDOWS else "CrashSetup")
-    print(("ok      " if installer.is_file() else "falta   ") + f"{installer.relative_to(ROOT)} (o instalador): package constrói")
+    print(("ok      " if installer.is_file() else "missing ") + f"{installer.relative_to(ROOT)} (the installer): `package` builds it")
     if LINUX:
         portable = (ROOT / "thirdparty" / "sdl3" / ".portable").is_file()
         print(("ok      " if portable else "optional ") + "portable SDL3 (release AppImage): tools/linux_sdl3.py, needs clang and lld")

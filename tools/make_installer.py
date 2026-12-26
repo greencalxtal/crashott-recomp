@@ -156,7 +156,7 @@ def collect(worktree=False, thirdparty=None):
         raise SystemExit(f"tools/XenonRecomp is at {commit[:10]}, not at {setup.XENON_COMMIT[:10]}")
     entries.append(("base", "tools/XenonRecomp/.crashrecomp_source", f"{commit} {hashlib.sha256(patch).hexdigest()}\n".encode("ascii")))
     if toolchain.missing():
-        raise SystemExit("toolchain\\ incompleta: python tools\\toolchain.py fetch")
+        raise SystemExit("incomplete toolchain\\: python tools\\toolchain.py fetch")
     for f in sorted(toolchain.TOOLCHAIN.rglob("*")):
         rel = f.relative_to(toolchain.TOOLCHAIN)
         if f.is_file() and not SKIP_PARTS.intersection(rel.parts):

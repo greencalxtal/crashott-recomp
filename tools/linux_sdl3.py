@@ -59,7 +59,7 @@ def download(url, digest, dest):
     if dest.is_file() and sha256(dest) == digest:
         return dest
     dest.parent.mkdir(parents=True, exist_ok=True)
-    print(f"baixando {url}", flush=True)
+    print(f"downloading {url}", flush=True)
     part = dest.with_name(dest.name + ".part")
     request = urllib.request.Request(url, headers={"User-Agent": "CrashRecomp-sdl3"})
     with urllib.request.urlopen(request, timeout=300) as response, open(part, "wb") as out:
@@ -78,7 +78,7 @@ def unpack_sysroot(archive, dest):
     if dest.exists():
         shutil.rmtree(dest)
     dest.mkdir(parents=True)
-    print(f"extraindo o sysroot em {dest}", flush=True)
+    print(f"extracting the sysroot into {dest}", flush=True)
     with tarfile.open(archive) as t:
         for member in t:
             name = member.name[2:] if member.name.startswith("./") else member.name
