@@ -109,6 +109,7 @@ nothing is sent). Paste it in the [issue](https://github.com/greencalxtal/crasho
 
 ## Documentation
 
+- [ROADMAP.md](ROADMAP.md): what is planned
 - [CONTRIBUTING.md](CONTRIBUTING.md): building, tests, pull requests
 - [docs/internals/](docs/internals/README.md): how each part works
 - [docs/dev_features.md](docs/dev_features.md): developer console and cheats
