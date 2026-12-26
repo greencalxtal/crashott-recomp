@@ -203,6 +203,7 @@ namespace
         {
             sockaddr_in from;
             std::vector<uint8_t> data;
+            uint64_t due = 0;  // not read before (the simulated latency)
         };
         std::mutex queueMutex;
         std::deque<Packet> queue;
@@ -313,6 +314,12 @@ namespace
     // Lobby packets on the I/O thread, STUN answers to mp_nat, the rest queued for the game thread (at
     // most 4096: a game thread that stopped reading, in the menus, keeps only the newest). An address
     // sending more than 600 packets in a second (a game sends ~100) is not heard for the rest of it.
+    int EnvInt(const char* name)
+    {
+        const char* value = getenv(name);
+        return value ? std::max(atoi(value), 0) : 0;
+    }
+
     void IoLoop(Net* n)
     {
         std::vector<uint8_t> buffer(2048);
@@ -349,7 +356,14 @@ namespace
                     std::lock_guard<std::mutex> lock(n->queueMutex);
                     if (n->queue.size() >= 4096)
                         n->queue.pop_front();
-                    n->queue.push_back({ from, std::vector<uint8_t>(buffer.begin(), buffer.begin() + got) });
+                    // Tests on one PC: CRASH_MP_LAG=<ms> holds every game packet received that long (one way),
+                    // CRASH_MP_JITTER=<ms> up to that much longer, CRASH_MP_LOSS=<percent> drops some.
+                    static const int lag = EnvInt("CRASH_MP_LAG"), jitter = EnvInt("CRASH_MP_JITTER"),
+                                     loss = EnvInt("CRASH_MP_LOSS");
+                    if (loss && rand() % 100 < loss)
+                        continue;
+                    uint64_t due = mp::NowMs() + lag + (jitter ? rand() % (jitter + 1) : 0);
+                    n->queue.push_back({ from, std::vector<uint8_t>(buffer.begin(), buffer.begin() + got), due });
                 }
             }
             mp::lobby::IoTick();
@@ -392,7 +406,7 @@ namespace
     bool PopPacket(Net& n, uint8_t* buffer, size_t capacity, int& got, sockaddr_in& from)
     {
         std::lock_guard<std::mutex> lock(n.queueMutex);
-        if (n.queue.empty())
+        if (n.queue.empty() || n.queue.front().due > mp::NowMs())
             return false;
         Net::Packet& packet = n.queue.front();
         got = int(std::min(capacity, packet.data.size()));

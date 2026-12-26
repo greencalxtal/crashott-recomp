@@ -13,6 +13,7 @@ opened from the main menu's MULTIPLAYER** ("Lobby" below); with it off no hook c
 | `CRASH_MP_TRACE=1\|<ms>` | rooms + players once a second, every player move > 10 units in one frame |
 | `CRASH_MP_ROLE=host\|client` | the M1 UDP mirror; `CRASH_MP_PEER` (127.0.0.1), `CRASH_MP_PORT` (47810; client = +1), `CRASH_MP_HZ` (30) |
 | `CRASH_MP_SUPPRESS=ai,objectives` | client: skip CAIManager / CObjectiveManager updates once its level is up |
+| `CRASH_MP_LAG=<ms>`, `CRASH_MP_JITTER=<ms>`, `CRASH_MP_LOSS=<%>` | tests: hold each game packet received that long (one way), up to the jitter longer, and drop some |
 | `CRASH_MP_PLAYERS=<n>` | 2-8 players (the game's own limit is 4, 5-8 are experimental: "8 players" below); with more than 2, players 3-8 are spawned on every machine |
 | `CRASH_MP_SLOT=<n>` | client: its player, 1-7 (default 1; UDP port + slot); the host is 0 |
 | `CRASH_MP_SNAP=<units>` | client: a player further than this from the host's record is put back through its physics (default 1.0) |
@@ -679,6 +680,9 @@ PURPLE, BLUE, CYAN, GREEN, YELLOW, BROWN, WHITE (the jacked palette, P2's pale f
 - Two titans (`mp_titan2_host` + `mp_titan2_client`): a client's jack shows on the host, both ride at once, and
   the client leaving its titan leaves the host's alone. Open: the same with latency, enemies' AI and real damage
   (a report of a partner's dismount killing one's own titan, not reproduced).
+- **Jacks diverge** (`mp_titan2` with 200 ms, 80 ms jitter, 5% loss and the enemies' AI on): each machine decides
+  by itself, from the replayed pads, whether a player got on a titan. The client showed both players riding, the
+  host neither. A jack has to be sent as state by the machine of the player who makes it.
 
 ## Recommended architecture
 
