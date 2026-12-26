@@ -394,6 +394,8 @@ if (WIN32)
         ${CMAKE_SOURCE_DIR}/launcher/launcher.cpp
         ${CMAKE_SOURCE_DIR}/launcher/launcher.rc
         ${CMAKE_SOURCE_DIR}/launcher/launcher_stubs.cpp
+        ${CMAKE_SOURCE_DIR}/launcher/diagnostics.cpp
+        ${CMAKE_SOURCE_DIR}/launcher/xiso.cpp
         ${CRASH_IMGUI_DIR}/imgui.cpp
         ${CRASH_IMGUI_DIR}/imgui_draw.cpp
         ${CRASH_IMGUI_DIR}/imgui_tables.cpp
@@ -437,6 +439,8 @@ else()
     set(CRASH_LAUNCHER_LINUX_SOURCES
         ${CMAKE_SOURCE_DIR}/launcher/launcher.cpp
         ${CMAKE_SOURCE_DIR}/launcher/launcher_stubs.cpp
+        ${CMAKE_SOURCE_DIR}/launcher/diagnostics.cpp
+        ${CMAKE_SOURCE_DIR}/launcher/xiso.cpp
         ${CRASH_IMGUI_DIR}/imgui.cpp
         ${CRASH_IMGUI_DIR}/imgui_draw.cpp
         ${CRASH_IMGUI_DIR}/imgui_tables.cpp

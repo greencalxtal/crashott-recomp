@@ -1051,17 +1051,20 @@ namespace plat
             (void)system(command.c_str());
     }
 
-    std::filesystem::path PickFolder(const char* title, void*)
+    namespace
+    {
+    // The folder picker, or with `pattern` the one of an existing file.
+    std::filesystem::path Pick(const char* title, const char* pattern)
     {
 #if defined(__ANDROID__)
-        (void)title;
+        (void)title, (void)pattern;
         return {}; // the game goes to the app's files folder (android_port.md, storage)
 #endif
         std::string command;
         if (HasTool("zenity"))
-            command = "zenity --file-selection --directory --title=" + ShellQuote(title) + " 2>/dev/null";
+            command = std::string("zenity --file-selection ") + (pattern ? "--file-filter=" + ShellQuote(pattern) : "--directory") + " --title=" + ShellQuote(title) + " 2>/dev/null";
         else if (HasTool("kdialog"))
-            command = "kdialog --getexistingdirectory ~ --title " + ShellQuote(title) + " 2>/dev/null";
+            command = (pattern ? "kdialog --getopenfilename ~ " + ShellQuote(pattern) : std::string("kdialog --getexistingdirectory ~")) + " --title " + ShellQuote(title) + " 2>/dev/null";
         else
             return {};
         FILE* pipe = popen(command.c_str(), "r");
@@ -1075,6 +1078,17 @@ namespace plat
         while (!output.empty() && (output.back() == '\n' || output.back() == '\r'))
             output.pop_back();
         return output.empty() ? std::filesystem::path() : std::filesystem::path(output);
+    }
+    }
+
+    std::filesystem::path PickFolder(const char* title, void*)
+    {
+        return Pick(title, nullptr);
+    }
+
+    std::filesystem::path PickFile(const char* title, const char* pattern, void*)
+    {
+        return Pick(title, pattern);
     }
 
     int CompareNoCase(const char* a, const char* b)

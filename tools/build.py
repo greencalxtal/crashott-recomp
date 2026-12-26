@@ -79,7 +79,7 @@ def main():
     sub = p.add_subparsers(dest="command", required=True)
     sub.add_parser("check", help="o que existe e o que falta")
     game = sub.add_parser("game", help="compila o jogo em dist/ com a sua cópia")
-    game.add_argument("folder", help="a pasta do jogo (default.xex, .rcf, shaders/)")
+    game.add_argument("folder", help="a pasta do jogo (default.xex, .rcf, shaders/) ou o .iso")
     pack = sub.add_parser("package", help="gera o instalador (sem o jogo)")
     pack.add_argument("tag", nargs="?", default="local")
     sub.add_parser("test", help="teste de boot em dist/ (depois de game)")

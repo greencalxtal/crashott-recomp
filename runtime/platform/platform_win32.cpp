@@ -568,7 +568,10 @@ namespace plat
         MessageBoxW(static_cast<HWND>(owner), Widen(text).c_str(), Widen(title).c_str(), MB_OK | icon);
     }
 
-    std::filesystem::path PickFolder(const char* title, void* owner)
+    namespace
+    {
+    // The folder picker, or with `pattern` the one of an existing file.
+    std::filesystem::path Pick(const char* title, const char* pattern, void* owner)
     {
         std::filesystem::path chosen;
         HRESULT init = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
@@ -577,7 +580,11 @@ namespace plat
         {
             DWORD options = 0;
             dialog->GetOptions(&options);
-            dialog->SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
+            dialog->SetOptions(options | (pattern ? FOS_FILEMUSTEXIST : FOS_PICKFOLDERS) | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
+            std::wstring filter = pattern ? Widen(pattern) : std::wstring();
+            COMDLG_FILTERSPEC types{ filter.c_str(), filter.c_str() };
+            if (pattern)
+                dialog->SetFileTypes(1, &types);
             dialog->SetTitle(Widen(title).c_str());
             if (dialog->Show(static_cast<HWND>(owner)) == S_OK)
             {
@@ -596,6 +603,17 @@ namespace plat
         if (SUCCEEDED(init))
             CoUninitialize();
         return chosen;
+    }
+    }
+
+    std::filesystem::path PickFolder(const char* title, void* owner)
+    {
+        return Pick(title, nullptr, owner);
+    }
+
+    std::filesystem::path PickFile(const char* title, const char* pattern, void* owner)
+    {
+        return Pick(title, pattern, owner);
     }
 
     int CompareNoCase(const char* a, const char* b)

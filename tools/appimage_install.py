@@ -202,7 +202,7 @@ def write_desktop_entry(install, project):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--game", help="a pasta do seu jogo (senão, pergunta)")
+    p.add_argument("--game", help="a pasta do seu jogo ou o .iso dele (senão, pergunta)")
     p.add_argument("--dir", help=f"onde instalar (padrão: {DEFAULT_DIR})")
     p.add_argument("--subtitles", action="store_true", help="instala as legendas sem perguntar")
     p.add_argument("--yes", action="store_true", help="sem perguntas: as respostas padrão")
@@ -211,6 +211,8 @@ def main():
     ui = Ui(force_text=args.text)
 
     game = Path(args.game).expanduser() if args.game else None
+    if game is not None and game.suffix.lower() == ".iso":
+        game = setup.unpack_iso(game)
     while game is None or (problem := check_game(game)):
         if game is not None:
             ui.error(problem)
@@ -219,6 +221,8 @@ def main():
         game = ui.choose_dir("Escolha a pasta do seu Crash of the Titans (default.xex, default.rcf...)", Path.home())
         if game is None:
             return 1
+        if game.suffix.lower() == ".iso" and game.is_file():  # typed in the terminal
+            game = setup.unpack_iso(game)
 
     install = Path(args.dir).expanduser() if args.dir else DEFAULT_DIR
     if not args.dir and not args.yes and not ui.question(f"Instalar em:\n{install}\n\n(Não = escolher outra pasta)"):

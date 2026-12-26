@@ -12,6 +12,8 @@
 //                                                          passed on to CrashRecomp.exe
 //   CrashLauncher.exe --screenshot <file.png> [--tab N] [--view simple|advanced]
 //                                                          draws one frame to a PNG and exits (tests)
+//   CrashLauncher.exe --diagnostics                        writes userdata\diagnostics.txt (the SETUP tab's
+//                                                          DIAGNOSTICS) and exits, with no window
 //
 // DLSS is offered only where it runs: an NVIDIA GPU (gpu_probe.inc, by Vulkan) with CrashDlss.dll
 // and nvngx_dlss.dll next to the exe, confirmed by NGX's own check in a child process
@@ -36,6 +38,7 @@
 #include "../runtime/fs/vfs.h"
 #include "../runtime/gpu/png_writer.h"
 #include "../runtime/paths.h"
+#include "../runtime/platform/platform.h"
 #include "../runtime/gpu/dlss_module/crash_dlss.h"
 #include "../runtime/settings/controls.h"
 #include "../runtime/settings/gpu_vendor.h"
@@ -44,6 +47,10 @@
 #include "../runtime/settings/options.h"
 #include "../runtime/settings/settings.h"
 #include "../runtime/diagnostics.h"
+#include "diagnostics.h"
+#ifdef CRASH_INSTALLER
+#include "xiso.h"
+#endif
 
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -60,7 +67,6 @@
 #include <backends/imgui_impl_sdlrenderer3.h>
 
 #include "../runtime/platform/keys_sdl.h"
-#include "../runtime/platform/platform.h"
 #include "../runtime/platform/text.h"
 #include "../runtime/platform/text_canvas.h"
 
@@ -73,6 +79,7 @@
 #include <fcntl.h>
 #include <signal.h>
 #include <sys/statvfs.h>
+#include <sys/utsname.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
@@ -80,8 +87,13 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#if defined(__x86_64__) || defined(_M_X64)
+#include <cpuid.h>
+#endif
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
+#include <iterator>
 #include <mutex>
 #include <set>
 #include <string>
@@ -159,9 +171,9 @@ namespace
     };
 
     // The launcher's own rows, not options of the game (outside options.h's items): ADVANCED, the
-    // simple view's way to all the tabs, and SKIP LAUNCHER (Android: [launcher] skip, the app's
-    // icon opens the game; LauncherActivity.java).
-    constexpr Item ROW_ADVANCED = Item(0x7F00), ROW_SKIP_LAUNCHER = Item(0x7F01);
+    // simple view's way to all the tabs, SKIP LAUNCHER (Android: [launcher] skip, the app's
+    // icon opens the game; LauncherActivity.java) and DIAGNOSTICS (diagnostics.inc).
+    constexpr Item ROW_ADVANCED = Item(0x7F00), ROW_SKIP_LAUNCHER = Item(0x7F01), ROW_DIAGNOSTICS = Item(0x7F02);
 
     // ADVANCED: the game's tabs (without its STORAGE row, a note about the main menu's Y, nor AUDIO TEST; with a
     // heading over the key bindings) and SETUP.
@@ -183,9 +195,9 @@ namespace
             tabs.push_back(std::move(copy));
         }
 #ifdef __ANDROID__
-        tabs.push_back({ { "SETUP", "INSTALAÇÃO" }, { Item::GameFolder, Item::ModsFolder, Item::SavesFolder, Item::ExtraData, ROW_SKIP_LAUNCHER } });
+        tabs.push_back({ { "SETUP", "INSTALAÇÃO" }, { Item::GameFolder, Item::ModsFolder, Item::SavesFolder, Item::ExtraData, ROW_SKIP_LAUNCHER, ROW_DIAGNOSTICS } });
 #else
-        tabs.push_back({ { "SETUP", "INSTALAÇÃO" }, { Item::GameFolder, Item::ModsFolder, Item::SavesFolder, Item::ExtraData } });
+        tabs.push_back({ { "SETUP", "INSTALAÇÃO" }, { Item::GameFolder, Item::ModsFolder, Item::SavesFolder, Item::ExtraData, ROW_DIAGNOSTICS } });
 #endif
         return tabs;
     }
@@ -525,6 +537,8 @@ namespace
             return T({ "ADVANCED", "AVANÇADO" });
         if (item == ROW_SKIP_LAUNCHER)
             return T({ "SKIP LAUNCHER", "PULAR LAUNCHER" });
+        if (item == ROW_DIAGNOSTICS)
+            return T({ "DIAGNOSTICS", "DIAGNÓSTICO" });
         return opt::Label(item, Pt());
     }
 
@@ -547,6 +561,8 @@ namespace
             return {};
         if (item == ROW_SKIP_LAUNCHER)
             return OnOff(g_values.launcherSkip);
+        if (item == ROW_DIAGNOSTICS)
+            return T({ "COPY", "COPIAR" });
         switch (item)
         {
         case Item::Language: return Upper(opt::Value(item, g_values, OptionContext()));
@@ -586,6 +602,9 @@ namespace
         if (item == ROW_SKIP_LAUNCHER)
             return { T({ "ON: the app's icon opens the game straight away.", "LIGADO: o ícone do app abre direto o jogo." }),
                      T({ "Back here: hold the icon > Launcher, or LAUNCHER as the game opens.", "Para voltar: segure o ícone > Launcher, ou LAUNCHER na abertura." }) };
+        if (item == ROW_DIAGNOSTICS)
+            return { T({ "Copies your PC's details, options and the last logs for a bug report.", "Copia os dados do PC, as opções e os últimos logs para relatar um erro." }),
+                     T({ "Nothing is sent: you paste it where you want.", "Nada é enviado: você cola onde quiser." }) };
         switch (item)
         {
         case Item::GameFolder:
@@ -701,11 +720,15 @@ namespace
             Relaunch();
     }
 
+#ifndef CRASH_INSTALLER
+#include "diagnostics.inc"
+#endif
+
     void Change(Item item, int direction)
     {
         if (item == ROW_SKIP_LAUNCHER)
             g_values.launcherSkip = !g_values.launcherSkip;
-        else if (item != ROW_ADVANCED)
+        else if (item != ROW_ADVANCED && item != ROW_DIAGNOSTICS)
             opt::Change(item, g_values, direction, OptionContext());
     }
 
@@ -732,6 +755,10 @@ namespace
         default:
             if (item == ROW_ADVANCED)
                 SetAdvanced(true);
+#ifndef CRASH_INSTALLER
+            else if (item == ROW_DIAGNOSTICS)
+                CopyDiagnostics();
+#endif
             else
                 Change(item, +1);
             break;
@@ -1579,7 +1606,7 @@ namespace
             {
                 std::string value = Value(item);
                 bool arrows = selected && !IsBinding(item) && item != Item::GameFolder && item != Item::ModsFolder && item != Item::SavesFolder &&
-                              item != Item::ExtraData;
+                              item != Item::ExtraData && item != ROW_DIAGNOSTICS;
                 float iconSize = ROW_SIZE * 0.8f;
                 float left = VALUE_X;
                 if (arrows)
@@ -2009,12 +2036,15 @@ static int RunLauncher(int argc, char** argv)
         return RunDlssProbe(fs::u8path(argv[2]), fs::u8path(argv[3]));
     fs::path screenshot;
     int screenshotTab = -1;
+    bool diagnosticsOnly = false;
     const char* screenshotView = nullptr;
     std::vector<char*> pathArgs = { argv[0] };
     for (int i = 1; i < argc; i++)
     {
         if (strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc)
             screenshot = argv[++i];
+        else if (strcmp(argv[i], "--diagnostics") == 0)
+            diagnosticsOnly = true;
         else if (strcmp(argv[i], "--tab") == 0 && i + 1 < argc)
             screenshotTab = atoi(argv[++i]);
         else if (strcmp(argv[i], "--view") == 0 && i + 1 < argc)  // simple | advanced, for this run only
@@ -2054,6 +2084,14 @@ static int RunLauncher(int argc, char** argv)
     std::string distGame;
     // A --game that isn't a compatible dump (a Relaunch always passes a checked one): asked again.
     auto given = std::find_if(pathArgs.begin(), pathArgs.end(), [](const char* a) { return strcmp(a, "--game") == 0; });
+    if (given != pathArgs.end() && given + 1 != pathArgs.end() && IsIso(fs::path(*(given + 1))))
+    {
+        fs::path folder = UnpackIso(nullptr, fs::absolute(fs::path(*(given + 1))), !g_inst.autoStart);
+        if (folder.empty() && g_inst.autoStart)
+            return 1;
+        distGame = Ansi(folder.wstring());
+        *(given + 1) = distGame.data();
+    }
     if (given != pathArgs.end() && given + 1 != pathArgs.end() && !g_inst.autoStart && !CheckDump(fs::path(*(given + 1))).Ok())
     {
         fs::path chosen = AskForDump(nullptr);
@@ -2094,6 +2132,8 @@ static int RunLauncher(int argc, char** argv)
     if (!paths::Game().empty())
         vfs::Init({ paths::Game(), paths::Mods(), paths::UserData() });
 #ifndef CRASH_INSTALLER  // the installer has no options of the game (settings::Load would write userdata\settings.toml)
+    if (diagnosticsOnly)
+        return MakeDiagnostics().empty() ? 1 : 0;
     settings::LoadLanguagePacks(paths::Languages());
     settings::Load(paths::UserData());
     g_values = g_saved = settings::Get();

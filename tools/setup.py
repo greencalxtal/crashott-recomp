@@ -421,6 +421,19 @@ def require_python_packages():
              "O jogo já está instalado; instale-os com o comando abaixo e tente de novo.")
 
 
+def unpack_iso(iso):
+    """The folder with the files of an .iso of the game, extracted next to it (tools/xiso.py)."""
+    import xiso
+    folder = xiso.default_folder(iso)
+    say(f"extraindo {iso} em {folder}")
+    try:
+        with xiso.Image(iso) as image:
+            image.extract(folder, progress)
+    except (xiso.XisoError, OSError) as error:
+        fail(f"{iso}: {error} (para extrair em outra pasta: python tools/xiso.py extract <iso> <pasta>)")
+    return folder
+
+
 def check_game(game, allow_other_xex=False):
     game = Path(game)
     missing = [name for name in GAME_FILES if not (game / name).is_file()]
@@ -694,6 +707,8 @@ def read_sums(path):
 
 
 def release_url(tag):
+    # The subtitles and the HD AI Remaster are still the original project's releases: this one doesn't
+    # publish a copy of them. The repository is archived, but its files stay up.
     return f"https://github.com/VitoMiguelF/crashott-pc/releases/download/{tag}/"
 
 
@@ -816,7 +831,7 @@ def extract_assets(game):
 def main():
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--game", help="a pasta do seu jogo (default.xex, default.rcf...); padrão: a já configurada")
+    p.add_argument("--game", help="a pasta do seu jogo (default.xex, default.rcf...) ou o .iso dele; padrão: a já configurada")
     p.add_argument("--copy-game", action="store_true", help="copia o jogo para dist\\game (senão, dist aponta para a pasta dele)")
     p.add_argument("--subtitles", action="store_true", help="instala as legendas (transcrição em inglês + PT-BR)")
     p.add_argument("--remaster", action="store_true", help="instala o HD AI Remaster (texturas e modelos, ~4,5 GB)")
@@ -880,6 +895,8 @@ def main():
     if game is None:
         fail("diga onde está o jogo: --game <pasta>")
     step(1, str(game))
+    if game.suffix.lower() == ".iso":
+        game = unpack_iso(game)
     check_game(game, args.allow_other_xex)
     if not args.copy_game and game.resolve() != (play_folder(args.play_dir) / "game").resolve():
         buildenv.write_local(game=game)

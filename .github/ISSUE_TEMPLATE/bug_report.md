@@ -8,8 +8,14 @@ assignees: ''
 
 <!-- EN: fill what you can. PT-BR: preencha o que puder. Never attach game files / Nunca anexe arquivos do jogo. -->
 
-**Version / Versão:** <!-- release tag (v1.07) or commit -->
-**Windows, CPU, GPU:**
+**Version / Versão:** <!-- release tag (v1.10.2) or commit -->
+### Diagnostics / Diagnóstico
+<!-- EN: launcher > ADVANCED > SETUP > DIAGNOSTICS copies your PC, options, mods and the last logs. Do it right after
+     the problem, read it, and paste it here. Without the launcher: userdata\crashrecomp_log.txt.
+     PT-BR: launcher > AVANÇADO > INSTALAÇÃO > DIAGNÓSTICO copia o PC, as opções, os mods e os últimos logs. Faça isso logo
+     depois do problema, leia e cole aqui. Sem o launcher: userdata\crashrecomp_log.txt. -->
+
+
 **Controller(s) / Controle(s):** <!-- keyboard+mouse, Xbox, DualSense USB/BT, DSX/DS4Windows... -->
 
 ### What happened / O que aconteceu
@@ -20,19 +26,3 @@ assignees: ''
 2.
 
 ### Expected / Esperado
-
-
-### Log
-<!-- From a command prompt in dist\: CrashRecomp.exe > crash_log.txt 2>&1
-     Test runs: build\runs\<run>\run.log. For crashes paste the [crash] / [fatal] block. -->
-```
-```
-
-**Window title or PID line / Título da janela ou linha do PID:**
-<!-- e.g. "Crash of the Titans (CrashRecomp) | run ... | session ... | PID 1234" or "jogo: PID ..." -->
-
-**Changed settings / Opções mudadas** (`dist\userdata\settings.toml`):
-```toml
-```
-
-**Mods enabled / Mods ligados:** <!-- none / HD AI Remaster / ... -->

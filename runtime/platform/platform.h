@@ -163,6 +163,8 @@ namespace plat
     void ShowMessageBox(const char* title, const char* text, MessageKind kind = MessageKind::Error, void* owner = nullptr);
     // The OS folder picker. Empty if cancelled or there is none (POSIX: zenity / kdialog).
     std::filesystem::path PickFolder(const char* title, void* owner = nullptr);
+    // The same for one existing file; `pattern` is its filter ("*.iso").
+    std::filesystem::path PickFile(const char* title, const char* pattern, void* owner = nullptr);
 
     // ---- Display -----------------------------------------------------------------------------
     // The primary display's desktop mode in physical pixels (not DPI scaled). False if unknown.
