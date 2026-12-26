@@ -65,13 +65,13 @@ def package(tag):
     run(TOOLS / "setup.py", "--installer-only")
     if WINDOWS:
         run(TOOLS / "make_installer.py", tag, "--worktree")
-        print(f"pronto: release\\{tag}\\CrashSetup-{tag}.exe")
+        print(f"done: release\\{tag}\\CrashSetup-{tag}.exe")
         return
     make_args = [TOOLS / "make_appimage.py", tag, "--worktree"]
     if not (ROOT / "thirdparty" / "sdl3" / ".portable").is_file():
         make_args.append("--steam-sdl3")  # SDL3 from the Steam Runtime; the release uses the portable build
     run(*make_args)
-    print(f"pronto: release/{tag}/CrashSetup-{tag}-x86_64.AppImage")
+    print(f"done: release/{tag}/CrashSetup-{tag}-x86_64.AppImage")
 
 
 def main():

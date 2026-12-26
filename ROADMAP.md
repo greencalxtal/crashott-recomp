@@ -5,7 +5,7 @@ What is planned, in order of priority. There are no dates. Issue numbers (#) are
 
 ## v1.10.2: the handover
 
-Done on the `v1.10.2` branch, not released yet:
+Released as a pre-release:
 
 - New project identity: links, updates and Android id.
 - CI builds the installer and the launcher on Windows and Linux.
@@ -16,7 +16,6 @@ Done on the `v1.10.2` branch, not released yet:
 
 Left:
 
-- Merge into `main` and publish the release, with Windows marked as untested.
 - Get reports from Windows players: nobody has built or run the game on Windows since the fork.
 
 ## v1.11: stability

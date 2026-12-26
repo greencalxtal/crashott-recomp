@@ -274,7 +274,7 @@ def main():
         _, component, _, size, _ = line.split(" ", 4)
         sizes[component] = sizes.get(component, 0) + int(size)
     print(f"{out.name}: {out.stat().st_size / 1048576:.1f} MB ({len(entries)} files, "
-          + ", ".join(f"{c} {s / 1048576:.0f} MB" for c, s in sizes.items()) + f" descomprimidos; {len(chunks)} blocos) "
+          + ", ".join(f"{c} {s / 1048576:.0f} MB" for c, s in sizes.items()) + f" uncompressed; {len(chunks)} blocks) "
           f"em {time.monotonic() - start:.0f} s", flush=True)
     return 0
 

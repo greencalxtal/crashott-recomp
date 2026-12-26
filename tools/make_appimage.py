@@ -196,7 +196,7 @@ def main():
     if result.returncode != 0:
         print(result.stdout[-3000:] + result.stderr[-3000:])
         raise SystemExit("o appimagetool falhou")
-    print(f"{out}: {out.stat().st_size / 1048576:.0f} MB em {time.monotonic() - start:.0f} s")
+    print(f"{out}: {out.stat().st_size / 1048576:.0f} MB in {time.monotonic() - start:.0f} s")
     return 0
 
 

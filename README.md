@@ -38,9 +38,9 @@ unofficial fan project.
 
 ## Install
 
-This fork has no release yet, so for now you build it from source (below). A release is an installer:
-`CrashSetup-<version>.exe` on Windows, `CrashSetup-<version>-x86_64.AppImage` on Linux. It carries the compiler and
-libraries, asks for your game and builds it. Only the optional subtitles and HD AI Remaster are downloaded.
+Download the installer from the [releases](https://github.com/greencalxtal/crashott-recomp/releases):
+`CrashSetup-<version>.exe` on Windows (**not tested on Windows yet**, reports are welcome),
+`CrashSetup-<version>-x86_64.AppImage` on Linux. It carries the compiler and libraries, asks for your game and builds it. Only the optional subtitles and HD AI Remaster are downloaded.
 
 ## Build from source
 
