@@ -12,7 +12,7 @@ You need your own legally obtained copy of Crash of the Titans for Xbox 360 (`de
    CMake, Ninja and an embeddable Python with numpy and Pillow, pinned by SHA-256, into `toolchain\`;
    ~300 MB of downloads) and run the installer with its Python:
    ```bat
-   git clone https://github.com/VitoMiguelF/crashott-pc CrashRecomp
+   git clone https://github.com/greencalxtal/crashott-recomp CrashRecomp
    cd CrashRecomp
    python tools\toolchain.py fetch
    toolchain\python\python.exe tools\setup.py --game <your game folder>
@@ -29,6 +29,8 @@ You need your own legally obtained copy of Crash of the Titans for Xbox 360 (`de
    `tools/buildenv.py`. Changes must build with the bundled toolchain (llvm-mingw); keep MSVC-only
    constructs (`__try` / `__except`, MSVC-only headers or libraries) out of the code.
 
+`--game` also takes the `.iso` of the disc: its files are extracted next to it first.
+
 Read `docs/GUIA_DO_PROJETO.md` (the full guide) and `docs/internals/` (English cheat sheets) before changing
 an area.
 
@@ -41,6 +43,7 @@ python tools/build.py check                 # what is there and what is missing
 python tools/build.py game <game folder>    # compiles the game into dist/ (your own copy)
 python tools/build.py package [TAG]         # the installer: release/<TAG>/ (no game file needed)
 python tools/build.py test                  # boot test on dist/ (after game)
+python -m unittest discover -s tests/unit   # what can be tested without the game (GitHub runs it too)
 ```
 
 `package` packs the working tree, uncommitted changes included. Windows gives `CrashSetup-<TAG>.exe`, Linux gives
@@ -115,7 +118,7 @@ Nada do jogo está neste repositório, e nada dele pode ser adicionado.
    CMake, Ninja e um Python embutido com numpy e Pillow, fixados por SHA-256, em `toolchain\`; ~300 MB) e rode
    o instalador com o Python dele:
    ```bat
-   git clone https://github.com/VitoMiguelF/crashott-pc CrashRecomp
+   git clone https://github.com/greencalxtal/crashott-recomp CrashRecomp
    cd CrashRecomp
    python tools\toolchain.py fetch
    toolchain\python\python.exe tools\setup.py --game <pasta do seu jogo>

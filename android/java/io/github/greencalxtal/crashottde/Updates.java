@@ -1,4 +1,4 @@
-package io.github.vitomiguelf.crashottde;
+package io.github.greencalxtal.crashottde;
 
 import android.content.Context;
 import android.content.Intent;
@@ -27,7 +27,7 @@ import org.json.JSONObject;
 // opens and offers the update in a banner over it (CrashActivity), which never stops the game.
 final class Updates {
     private static final String TAG = "CrashUpdates";
-    private static final String LATEST = "https://api.github.com/repos/VitoMiguelF/crashott-pc/releases/latest";
+    private static final String LATEST = "https://api.github.com/repos/greencalxtal/crashott-recomp/releases/latest";
 
     // launcher/updater.inc's UpdateState (the ones the phone reaches).
     static final int IDLE = 0, CHECKING = 1, UP_TO_DATE = 2, AVAILABLE = 3, FAILED = 4;

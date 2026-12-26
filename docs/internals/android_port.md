@@ -776,7 +776,7 @@ our tooling), or the player copies them over USB.
 
 The APK holds the recompiled game code, so it is as private as the dump. The tool names it
 `CrashOTTDE-<date>-personal.apk`, and the docs say plainly not to share it. Package name:
-`io.github.vitomiguelf.crashottde` (one fixed id so updates replace the app).
+`io.github.greencalxtal.crashottde` (one fixed id so updates replace the app).
 
 The **release** grows by Android tooling only: the scripts, the Java glue source, a prebuilt
 `libSDL3.so` / FFmpeg / DXC for arm64. The NDK (~730 MB zip, ~2 GB unpacked; trimmed to the

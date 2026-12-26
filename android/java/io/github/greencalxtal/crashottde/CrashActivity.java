@@ -1,4 +1,4 @@
-package io.github.vitomiguelf.crashottde;
+package io.github.greencalxtal.crashottde;
 
 import android.content.Intent;
 import android.graphics.Typeface;

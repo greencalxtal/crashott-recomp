@@ -8,8 +8,8 @@
         android:icon="@mipmap/ic_launcher"
         android:shortcutShortLabel="@string/shortcut_launcher">
         <intent
-            android:action="io.github.vitomiguelf.crashottde.SHOW_LAUNCHER"
-            android:targetPackage="io.github.vitomiguelf.crashottde"
-            android:targetClass="io.github.vitomiguelf.crashottde.LauncherActivity" />
+            android:action="io.github.greencalxtal.crashottde.SHOW_LAUNCHER"
+            android:targetPackage="io.github.greencalxtal.crashottde"
+            android:targetClass="io.github.greencalxtal.crashottde.LauncherActivity" />
     </shortcut>
 </shortcuts>

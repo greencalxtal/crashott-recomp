@@ -87,7 +87,7 @@ Pastas
 Compartilhar
   Esta pasta é a sua instalação: não a publique. O CrashRecomp.exe contém o código do jogo
   recompilado e game\\ é o próprio jogo. Para outra pessoa jogar, mande o link do projeto
-  (https://github.com/VitoMiguelF/crashott-pc): o instalador monta tudo a partir da cópia dela.
+  (https://github.com/greencalxtal/crashott-recomp): o instalador monta tudo a partir da cópia dela.
   As legendas e o HD AI Remaster de data\\ vêm das releases do projeto; mods feitos a partir
   dos arquivos do jogo são conteúdo derivado.
 
@@ -126,7 +126,7 @@ Pastas
 Compartilhar
   Esta pasta é a sua instalação: não a publique. O CrashRecomp contém o código do jogo
   recompilado e game/ é o próprio jogo. Para outra pessoa jogar, mande o link do projeto
-  (https://github.com/VitoMiguelF/crashott-pc): o instalador monta tudo a partir da cópia dela.
+  (https://github.com/greencalxtal/crashott-recomp): o instalador monta tudo a partir da cópia dela.
 
 Atalhos no jogo: F1 overlay, F12 captura, Alt+Enter tela cheia.
 """

@@ -6,6 +6,20 @@ replaces the Xbox 360 (graphics, audio, input, files, saves) and a set of PC imp
 
 **[Português do Brasil abaixo](#português-do-brasil)**
 
+> **This is a continuation of [VitoMiguelF/crashott-pc](https://github.com/VitoMiguelF/crashott-pc)**, the
+> project by VitoMiguelF that did the port and is now archived. It is an independent fork: report problems
+> [here](https://github.com/greencalxtal/crashott-recomp/issues), not there.
+
+> ### v1.10.2: install from the .iso, copies of your saves, and easier bug reports
+>
+> - **Install from the `.iso`**: the installer takes the disc image of your copy and extracts it by itself.
+>   A folder with the files already extracted still works.
+> - **Copies of your saves**: before the game overwrites or deletes a save, the previous one is kept in
+>   `userdata\save_backups` (see [Saves](#saves)). If the game's folder can't be written to, it now says so
+>   instead of losing your progress in silence.
+> - **DIAGNOSTICS** (launcher, ADVANCED > SETUP): copies what a bug report needs, without your user name. Nothing
+>   is sent.
+
 > ### v1.07: Linux / Steam Deck installer, colour subtitles and a reviewed PT-BR
 >
 > - **Linux and Steam Deck** (in testing): **`CrashSetup-v1.07-x86_64.AppImage`**, the same installer
@@ -167,10 +181,11 @@ start `dist/CrashRecomp`. The build tested so far is the `boot` profile on Debia
 
 ## Install
 
-1. Download **`CrashSetup-v1.07.exe`** (the latest, ~210 MB, one file) from the
-   [releases](https://github.com/VitoMiguelF/crashott-pc/releases). (Up to v1.04 it was a zip with
+1. Download **`CrashSetup-<version>.exe`** (~210 MB, one file) from the
+   [releases](https://github.com/greencalxtal/crashott-recomp/releases). (Up to v1.04 it was a zip with
    `CrashSetup.exe` inside; a `git clone` of this repository: see [CONTRIBUTING.md](CONTRIBUTING.md).)
-2. Run it. It first asks for your **game folder** and checks it is the supported Xbox 360 dump. Choose **where to install** (default `%LOCALAPPDATA%\Programs\Crash of the Titans Definitive
+2. Run it. It first asks for your game, as an **`.iso`** (extracted into a folder next to it, ~3.2 GB; the `.iso` is
+   not changed) or as the **folder** of its files, and checks it is the supported Xbox 360 dump. Choose **where to install** (default `%LOCALAPPDATA%\Programs\Crash of the Titans Definitive
    Edition`; any folder or drive of yours, the space needed and free is shown; your game is copied into
    the install), the options (subtitles, HD AI Remaster, asset export for modding) and
    click **INSTALL**. It unpacks its files there, recompiles the game code and builds everything (about
@@ -211,6 +226,13 @@ start `dist/CrashRecomp`. The build tested so far is the `boot` profile on Debia
    the new installer on the same folder by hand does the same.
 4. Play with the shortcut, **`CrashLauncher.exe`** (options, then PLAY) or `CrashOTTDE.exe`. (A clone
    built with `tools\setup.py` plays from `dist\`: `dist\CrashLauncher.exe`, `dist\CrashRecomp.exe`.)
+
+### Saves
+
+Your saves are in `userdata\content`. Each time the game is about to overwrite or delete one, the runtime keeps
+the previous one in `userdata\save_backups\<slot>\<date>` (the last 30 of each slot, about 2 KB each). To go
+back to one, close the game and copy what is inside that `<date>` folder over
+`userdata\content\B13EBABEBABEBABE\565507E4\00000001`.
 
 ### Known issues
 
@@ -305,7 +327,8 @@ Mods made from the game's files are derived content: share them with care.
 
 ## Credits and licenses
 
-- Code of this project: MIT ([LICENSE](LICENSE)), by VitoMiguelF, written with Claude Code.
+- Original project: [crashott-pc](https://github.com/VitoMiguelF/crashott-pc) by VitoMiguelF, MIT, written with
+  Claude Code. This continuation: MIT ([LICENSE](LICENSE)), also written with Claude Code.
 - Build toolchain in the installer: llvm-mingw (Apache 2.0 with LLVM Exceptions; mingw-w64), CMake
   (BSD-3), Ninja (Apache 2.0), Python (PSF) with NumPy (BSD-3) and Pillow (MIT-CMU).
 - [XenonRecomp](https://github.com/hedge-dev/XenonRecomp) by hedge-dev (MIT), with local fixes in
@@ -323,6 +346,20 @@ Um port nativo para Windows de **Crash of the Titans** (Xbox 360), feito recompi
 código PowerPC do jogo para x86-64 com o [XenonRecomp](https://github.com/hedge-dev/XenonRecomp), mais
 um runtime que faz o papel do Xbox 360 (gráficos, áudio, controles, arquivos, saves) e várias melhorias
 de PC.
+
+> **Esta é uma continuação do [VitoMiguelF/crashott-pc](https://github.com/VitoMiguelF/crashott-pc)**, o projeto
+> do VitoMiguelF que fez o port e hoje está arquivado. É um fork independente: relate os problemas
+> [aqui](https://github.com/greencalxtal/crashott-recomp/issues), não lá.
+
+> ### v1.10.2: instalar a partir do .iso, cópias dos saves e relatos de erro mais fáceis
+>
+> - **Instalar a partir do `.iso`**: o instalador aceita a imagem de disco da sua cópia e a extrai sozinho.
+>   Uma pasta com os arquivos já extraídos continua funcionando.
+> - **Cópias dos saves**: antes de o jogo sobrescrever ou apagar um save, o anterior é guardado em
+>   `userdata\save_backups` (veja [Saves](#saves-1)). Se não der para gravar na pasta do jogo, agora ele avisa
+>   em vez de perder o seu progresso em silêncio.
+> - **DIAGNÓSTICO** (launcher, AVANÇADO > INSTALAÇÃO): copia o que um relato de erro precisa, sem o seu nome de
+>   usuário. Nada é enviado.
 
 > ### v1.07: instalador para Linux / Steam Deck, legendas coloridas e PT-BR revisado
 >
@@ -479,10 +516,11 @@ O `setup.py` baixa zig, CMake, Ninja e Python para `toolchain/`, e FFmpeg, DXC, 
 
 ## Instalação
 
-1. Baixe o **`CrashSetup-v1.07.exe`** (o mais recente, ~210 MB, um arquivo só) nas
-   [releases](https://github.com/VitoMiguelF/crashott-pc/releases). (Até a v1.04 era um zip com o
+1. Baixe o **`CrashSetup-<versão>.exe`** (~210 MB, um arquivo só) nas
+   [releases](https://github.com/greencalxtal/crashott-recomp/releases). (Até a v1.04 era um zip com o
    `CrashSetup.exe` dentro; para um `git clone` deste repositório, veja o [CONTRIBUTING.md](CONTRIBUTING.md).)
-2. Abra. Primeiro ele pede a **pasta do jogo** e confere se é o dump de Xbox 360 suportado. Escolha **onde instalar** (padrão `%LOCALAPPDATA%\Programs\Crash of the Titans Definitive Edition`;
+2. Abra. Primeiro ele pede o jogo, como **`.iso`** (extraído numa pasta ao lado dele, ~3,2 GB; o `.iso` não é
+   alterado) ou como a **pasta** dos arquivos, e confere se é o dump de Xbox 360 suportado. Escolha **onde instalar** (padrão `%LOCALAPPDATA%\Programs\Crash of the Titans Definitive Edition`;
    qualquer pasta ou disco seu, com o espaço necessário e o livre na tela; o jogo é copiado para a instalação),
    as opções (legendas, HD AI Remaster, assets para modding) e clique em **INSTALAR**. Ele
    extrai os arquivos lá, recompila o código do jogo e compila tudo (uns 3 minutos num PC de 8 núcleos, mais
@@ -521,6 +559,13 @@ O `setup.py` baixa zig, CMake, Ninja e Python para `toolchain/`, e FFmpeg, DXC, 
    novo na mesma pasta à mão faz o mesmo.
 4. Jogue pelo atalho, pelo **`CrashLauncher.exe`** (opções e depois JOGAR) ou pelo `CrashOTTDE.exe`. (Um clone
    montado com o `tools\setup.py` joga da `dist\`: `dist\CrashLauncher.exe`, `dist\CrashRecomp.exe`.)
+
+### Saves
+
+Seus saves ficam em `userdata\content`. Sempre que o jogo vai sobrescrever ou apagar um, o runtime guarda o anterior
+em `userdata\save_backups\<slot>\<data>` (os últimos 30 de cada slot, uns 2 KB cada). Para voltar a um deles,
+feche o jogo e copie o que está dentro dessa pasta `<data>` por cima de
+`userdata\content\B13EBABEBABEBABE\565507E4\00000001`.
 
 ### Problemas conhecidos
 
@@ -621,7 +666,8 @@ partir dos arquivos do jogo são conteúdo derivado: compartilhe com cuidado.
 
 ## Créditos e licenças
 
-- Código deste projeto: MIT ([LICENSE](LICENSE)), por VitoMiguelF, escrito com o Claude Code.
+- Projeto original: [crashott-pc](https://github.com/VitoMiguelF/crashott-pc), por VitoMiguelF, MIT, escrito com o
+  Claude Code. Esta continuação: MIT ([LICENSE](LICENSE)), também escrita com o Claude Code.
 - Ferramentas de compilação do instalador: llvm-mingw (Apache 2.0 com exceções do LLVM; mingw-w64),
   CMake (BSD-3), Ninja (Apache 2.0), Python (PSF) com NumPy (BSD-3) e Pillow (MIT-CMU).
 - [XenonRecomp](https://github.com/hedge-dev/XenonRecomp) da hedge-dev (MIT), com correções locais em

@@ -4,7 +4,7 @@
      screen, libcrashlauncher.so) and CrashActivity (the game, libmain.so, built on the phone from
      the player's own dump by GameInstaller.java: the APK holds no game code). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="io.github.vitomiguelf.crashottde"
+    package="io.github.greencalxtal.crashottde"
     android:versionCode="1"
     android:versionName="0.1-android">
 
@@ -49,7 +49,7 @@
         <activity android:name=".CrashActivity"
             android:exported="false"
             android:launchMode="singleInstance"
-            android:taskAffinity="io.github.vitomiguelf.crashottde.game"
+            android:taskAffinity="io.github.greencalxtal.crashottde.game"
             android:alwaysRetainTaskState="true"
             android:screenOrientation="sensorLandscape"
             android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"

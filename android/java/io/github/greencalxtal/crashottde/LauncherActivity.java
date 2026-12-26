@@ -1,4 +1,4 @@
-package io.github.vitomiguelf.crashottde;
+package io.github.greencalxtal.crashottde;
 
 import android.app.Activity;
 import android.app.ActivityManager;
@@ -49,7 +49,7 @@ import org.libsdl.app.SDLActivity;
 public class LauncherActivity extends SDLActivity {
     private static final String TAG = "CrashLauncher";
     private static final int PICK_GAME = 0x4352;
-    public static final String SHOW_LAUNCHER = "io.github.vitomiguelf.crashottde.SHOW_LAUNCHER";
+    public static final String SHOW_LAUNCHER = "io.github.greencalxtal.crashottde.SHOW_LAUNCHER";
 
     // Import states and errors (launcher.cpp, Import*): the launcher words the errors, with
     // importDetail (the missing files, the digest, the sizes, the exception).

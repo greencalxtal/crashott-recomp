@@ -14,7 +14,7 @@
 
 #if defined(_WIN32) || defined(__ANDROID__)
 #ifdef _WIN32
-const wchar_t* LATEST_RELEASE = L"https://api.github.com/repos/VitoMiguelF/crashott-pc/releases/latest";
+const wchar_t* LATEST_RELEASE = L"https://api.github.com/repos/greencalxtal/crashott-recomp/releases/latest";
 const wchar_t* SHORTCUT_NAME = L"Crash of the Titans - Definitive Edition.lnk";  // installer.inc's
 #endif
 

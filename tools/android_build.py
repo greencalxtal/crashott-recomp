@@ -646,7 +646,7 @@ def push(serial):
     device = [adb] + (["-s", serial] if serial else [])
     stripped = CMAKE_BUILD / "libmain.push.so"
     run([NDK / "toolchains" / "llvm" / "prebuilt" / HOST / "bin" / ("llvm-strip" + EXE), "--strip-debug", "-o", stripped, library])
-    package = "io.github.vitomiguelf.crashottde"
+    package = "io.github.greencalxtal.crashottde"
     run(device + ["shell", "am", "force-stop", package])
     run(device + ["push", stripped, "/data/local/tmp/libmain.so"], stdout=subprocess.DEVNULL)
     run(device + ["shell", f"chmod 644 /data/local/tmp/libmain.so && run-as {package} cp /data/local/tmp/libmain.so files/libmain.so"
