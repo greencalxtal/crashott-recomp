@@ -19,6 +19,7 @@
 #include "objects.h"
 #include "xam_content.h"
 #include "xex_loader.h"
+#include "../fs/save_backup.h"
 #include "../fs/vfs.h"
 #include "../platform/platform.h"
 
@@ -285,6 +286,8 @@ PPC_FUNC(__imp__XamContentCreateEx)
     else
     {
         bool exists = fs::is_directory(package->folder, error);
+        if (exists)
+            saves::BeforeChange(vfs::UserDataDir(), package->folder);
         switch (flags & 0xF)
         {
         case 1:
@@ -387,6 +390,7 @@ PPC_FUNC(__imp__XamContentDelete)
     if (package)
     {
         result = fs::is_directory(package->folder, error) ? X_ERROR_SUCCESS : X_ERROR_PATH_NOT_FOUND;
+        saves::BeforeChange(vfs::UserDataDir(), package->folder);
         fs::remove_all(package->folder, error);
         fs::remove(package->header, error);
         fs::remove(package->thumbnail, error);
@@ -599,6 +603,7 @@ namespace xam::content
         std::string safe = SafeFileName(fileName);
         fs::path type = TypeFolder(CONTENT_TYPE_SAVED_GAME);
         std::error_code error;
+        saves::BeforeChange(vfs::UserDataDir(), type / safe);
         fs::remove_all(type / safe, error);
         fs::remove(type / (safe + ".header"), error);
         fs::remove(type / (safe + ".thumbnail"), error);

@@ -11,6 +11,7 @@
 #include "kernel.h"
 #include "memory.h"
 #include "objects.h"
+#include "../fs/save_backup.h"
 #include "../fs/vfs.h"
 #include "../fs/rcf_overlay.h"
 #include "input.h"
@@ -318,6 +319,8 @@ namespace
             bool truncates = creation == plat::FileDisposition::CreateAlways || creation == plat::FileDisposition::TruncateExisting;
             bool hostWrite = file->canWrite || (writable && truncates);
             plat::FileError hostError;
+            if (hostWrite && exists)
+                saves::BeforeChange(vfs::UserDataDir(), host);
             if (!file->hostFile.Open(host, hostWrite, creation, &hostError))
             {
                 std::string why = "host error: " + plat::LastErrorText();

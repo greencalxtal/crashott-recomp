@@ -34,6 +34,7 @@
 #include "achievements/achievements.h"
 #include "diagnostics.h"
 #include "discord/discord_presence.h"
+#include "fs/save_backup.h"
 #include "fs/vfs.h"
 #include "gpu/gpu.h"
 #include "gpu/renderer.h"
@@ -112,6 +113,19 @@ int main(int argc, char** argv)
         std::filesystem::rename(logFile, vfs::UserDataDir() / "crashrecomp_log_prev.txt", ignored);
         SetLogFile(logFile.wstring().c_str());
         Log("[main] the log is also written to %s", logFile.string().c_str());
+    }
+    // A folder the game can't write to would only show up as saves that never appear.
+    if (std::string why; !saves::EnsureWritable(vfs::UserDataDir(), why))
+    {
+        std::string folder = saves::Utf8(vfs::UserDataDir());
+        Log("[saves] can't write to %s: %s", folder.c_str(), why.c_str());
+        bool pt = settings::Get().language == "pt-br";
+        plat::ShowMessageBox("Crash of the Titans", ((pt ? "O jogo não consegue gravar nesta pasta, então os saves e as opções não serão guardados:\n\n"
+                                                        : "The game can't write to this folder, so saves and options will not be kept:\n\n") +
+            folder + "\n(" + why + ")\n\n" +
+            (pt ? "Mova o jogo para uma pasta sua (fora de Arquivos de Programas) ou libere-a no antivírus."
+                : "Move the game to a folder of yours (outside Program Files), or allow it in your antivirus.")).c_str(),
+            plat::MessageKind::Warning);
     }
     // First run: the game folder picked in the dialog goes to settings.toml ([paths] game).
     if (paths::GameChosenNow())

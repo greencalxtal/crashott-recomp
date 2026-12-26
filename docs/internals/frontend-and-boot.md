@@ -80,6 +80,8 @@ converts old F5 recordings to the direct boot.
   (LoadFailed's ExitToGameSlotScreen) from node 154 re-reads it.
 - `pc_input` text-entry mode (`SetTextEntry` / `TakeTypedText`): letters become text, not menu keys.
 - Profiles `nome_teclado_*`, `apagar_save*`.
+- Every overwrite or deletion of a save is preceded by a copy in `userdata\save_backups` (`runtime/fs/save_backup.*`,
+  called from `XamContentCreateEx` / `XamContentDelete`, `DeleteSavedGame` and the write opens of `file_imports.cpp`).
 
 ## Game options and volumes
 

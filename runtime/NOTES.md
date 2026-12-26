@@ -2815,3 +2815,18 @@ Pedido: a barra de luz do DualSense / DualShock 4 na cor do que o jogador contro
   menus.
 - Testado: `conquistas`, `conquistas_menu`, `conquistas_hub` passam; o `achievement 31` do console vai pela fila
   do jogo e volta pelo XMsg (`XUserWriteAchievements: user 0, achievement 31`). Build do Android linka.
+
+## Cópias dos saves e pasta sem permissão (v1.10.2, 2026-12-26) (`fs/save_backup.*`, `kernel/xam_content_imports.cpp`, `kernel/file_imports.cpp`, `main.cpp`)
+
+- **Por quê** (issues #19, #34 e #44 do projeto original): o jogo grava o save truncando o arquivo e escrevendo por
+  cima, então um crash ou uma queda de energia no meio o perde.
+- `saves::BeforeChange` copia o pacote do slot e o `.header` para `userdata\save_backups\<slot>\<aaaammdd-hhmmss>`
+  antes de: `XamContentCreateEx` num save que existe, `XamContentDelete`, `DeleteSavedGame` e abrir para escrita um
+  arquivo que existe dentro dele. Só saves (tipo 00000001). Não copia se nada mudou desde a última cópia nem se o save está
+  vazio (cortado no meio), e guarda as 30 últimas de cada slot. A cópia é montada em `.part` e renomeada.
+- Os nomes ordenam por idade: no mesmo segundo, ou com o relógio atrasado, sai `<última>-002`.
+- Não há restauração automática: o jogo deixa pacotes abertos em uso normal, então "não foi fechado" não quer dizer
+  "estragado". A volta é manual (README, "Saves").
+- `saves::EnsureWritable` no início: tira o atributo somente leitura de `userdata`, `settings.toml` e `content` e testa
+  uma escrita; se não der, avisa numa caixa de mensagem em vez de o jogo parecer que salva.
+- Testes: `tests/unit` (sem o jogo).
