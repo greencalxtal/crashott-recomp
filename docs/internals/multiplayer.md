@@ -676,7 +676,9 @@ PURPLE, BLUE, CYAN, GREEN, YELLOW, BROWN, WHITE (the jacked palette, P2's pale f
   not be jacked on the other. The host's records carry it as a fraction (0 = stunned) and a client applies it
   downwards through `sub_8211FD78`. Profiles `mp_titan_host` + `mp_titan_client` (run together; only the host has the
   one-hit cheat).
-- Open: a client's own jack as the host sees it, and two players riding two titans.
+- Two titans (`mp_titan2_host` + `mp_titan2_client`): a client's jack shows on the host, both ride at once, and
+  the client leaving its titan leaves the host's alone. Open: the same with latency, enemies' AI and real damage
+  (a report of a partner's dismount killing one's own titan, not reproduced).
 
 ## Recommended architecture
 
