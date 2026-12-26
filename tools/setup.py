@@ -142,13 +142,14 @@ DXC_LINUX_FILES = {"lib/libdxcompiler.so": "libdxcompiler.so", "LICENSE-MS.txt":
 FREETYPE = ("https://sourceforge.net/projects/freetype/files/freetype2/2.14.3/freetype-2.14.3.tar.xz/download",
             "36bc4f1cc413335368ee656c42afca65c5a3987e8768cc28cf11ba775e785a5f", "freetype-2.14.3.tar.xz")
 # SDL3 as the Steam Runtime 3 ("sniper") has it, the copy Steam gives the games it starts: the headers
-# to build with and the library to link against. Valve's pool keeps only the current version: the
-# installer carries these files, a clone downloads them.
+# to build with and the library to link against. Valve's pool keeps only the last versions (a 404
+# here: take the new one, its SHA-256 is in dists/sniper or sniper_beta, main/binary-amd64/Packages.gz): the installer
+# carries these files, a clone downloads them.
 SDL3_DEBS = [
-    ("https://repo.steampowered.com/steamrt3/apt/pool/main/libs/libsdl3/libsdl3-0_3.4.18%2Bds-1%2Bsteamrt3.1%2Bbsrt3.1_amd64.deb",
-     "0f6a16b1f8f658f705a626fdf07742b169e22004390afcbaa29973c5175edcaf"),
-    ("https://repo.steampowered.com/steamrt3/apt/pool/main/libs/libsdl3/libsdl3-dev_3.4.18%2Bds-1%2Bsteamrt3.1%2Bbsrt3.1_amd64.deb",
-     "0036d658efb9690a4c7f24687ccf4ee7b7ae8da57591d9135973588110eaaf5b"),
+    ("https://repo.steampowered.com/steamrt3/apt/pool/main/libs/libsdl3/libsdl3-0_3.4.22%2Bds2-1%2Bsteamrt3.1%2Bbsrt3.1_amd64.deb",
+     "80172283007b6be9f50bad77d61543502df301fb16fe81ca0a5e0a84a7c9cbc2"),
+    ("https://repo.steampowered.com/steamrt3/apt/pool/main/libs/libsdl3/libsdl3-dev_3.4.22%2Bds2-1%2Bsteamrt3.1%2Bbsrt3.1_amd64.deb",
+     "d7a4665c450810c29efc30eb8f91ea436448a47769026f42b5f8eef80da47089"),
 ]
 
 STEPS = ["Pré-requisitos", "Jogo", "XenonRecomp", "Bibliotecas", "Recompilação", "Compilação",
@@ -560,7 +561,7 @@ def fetch_thirdparty_linux():
     if not ((sdl / "lib" / "libSDL3.so.0").is_file() and (sdl / "include" / "SDL3" / "SDL.h").is_file()):
         for url, digest in SDL3_DEBS:
             archive = download(url, downloads / Path(url).name.replace("%2B", "+"), digest, "SDL3 (Steam Runtime 3)")
-            unpack_deb(archive, {"usr/lib/x86_64-linux-gnu/libSDL3.so.0.4.18": sdl / "lib" / "libSDL3.so.0",
+            unpack_deb(archive, {"usr/lib/x86_64-linux-gnu/libSDL3.so.0.4.22": sdl / "lib" / "libSDL3.so.0",
                                  "usr/include/SDL3/": sdl / "include" / "SDL3",
                                  "usr/share/doc/libsdl3-0/copyright": sdl / "copyright"})
     progress(1.0)

@@ -176,7 +176,7 @@ libraries its desktop already has:
 | XenonRecomp | built by the same zig (`-include cstdlib`, like llvm-mingw) | |
 | FFmpeg | BtbN's `linux64-lgpl-shared-8.1` (glibc 2.28): `libavcodec.so.62`, `libavutil.so.60`, `libswresample.so.6` next to the exe | they have no rpath: `audio/ffmpeg.cpp` loads avutil, then swresample, then avcodec by path |
 | DXC | Microsoft's `linux_dxc_*.tar.gz`: `libdxcompiler.so` next to the exe | needs GLIBC_2.38, libstdc++ and libz (SteamOS has them) |
-| SDL3 | Steam Runtime 3 (`libsdl3-0` / `libsdl3-dev` 3.4.18 .debs from repo.steampowered.com, unpacked in Python): headers + the library to link against | not shipped next to the exe: Valve's build links X11, Wayland, PulseAudio, libdecor... directly, which a bare SteamOS may lack. At run time the game uses the SDL3 Steam provides to what it starts (or the system's). Valve's pool keeps only the current version, so the installer must carry the .debs |
+| SDL3 | Steam Runtime 3 (`libsdl3-0` / `libsdl3-dev` 3.4.22 .debs from repo.steampowered.com, unpacked in Python): headers + the library to link against | not shipped next to the exe: Valve's build links X11, Wayland, PulseAudio, libdecor... directly, which a bare SteamOS may lack. At run time the game uses the SDL3 Steam provides to what it starts (or the system's). Valve's pool keeps only the current version, so the installer must carry the .debs |
 | FreeType, fontconfig | FreeType 2.14.3's headers (signature checked); the libraries are loaded with dlopen | `platform/text_canvas_posix.cpp` declares fontconfig's few calls itself |
 
 Measured on a 16-thread desktop: XenonRecomp + the recompilation + the game's build from scratch in
