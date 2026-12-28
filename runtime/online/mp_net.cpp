@@ -33,6 +33,7 @@
 // stay within CRASH_MP_LEASH of each other when it is set (off by default; Leash, UpdateLocalPlayer).
 
 #include "mp.h"
+#include "mp_actions.h"
 #include "mp_colors.h"
 #include "mp_lobby.h"
 #include "mp_nat.h"
@@ -1046,15 +1047,37 @@ namespace
             n.hits.push_back(hit);
     }
 
+    // A player's actions (mp_actions.cpp); the host passes a client's on to the other clients.
+    bool ReceiveActions(Net& n, const uint8_t* buffer, int got, const sockaddr_in& from)
+    {
+        if (got < 12 || Get32(buffer) != mp::actions::MAGIC)
+            return false;
+        uint32_t slot = Get32(buffer + 4);
+        if (slot >= n.players || slot >= mp::MAX_PLAYERS || slot == n.slot)
+            return true;
+        if (n.role == Role::Host)
+        {
+            std::lock_guard<std::mutex> lock(n.padMutex);
+            if (n.lobbyClient[slot] && !SameAddress(from, n.clients[slot]))
+                return true;  // not that player's machine
+        }
+        mp::actions::Receive(buffer, size_t(got), n.slot);
+        if (n.role == Role::Host)
+            SendToPeers(n, buffer, size_t(got), slot);
+        return true;
+    }
+
     void HostReceive(Net& n)
     {
-        uint8_t buffer[256];
+        uint8_t buffer[1024];
         for (;;)
         {
             sockaddr_in from{};
             int got = 0;
             if (!PopPacket(n, buffer, sizeof(buffer), got, from))
                 break;
+            if (ReceiveActions(n, buffer, got, from))
+                continue;
             if (got >= 4 && Get32(buffer) == HIT_MAGIC)
                 ReceiveHit(n, buffer, got, from);
             else
@@ -1297,6 +1320,8 @@ namespace
                 break;
             if (!SameAddress(from, n.peer))
                 continue;  // only the host's (it passes the other clients' pads on)
+            if (ReceiveActions(n, buffer, got, from))
+                continue;
             if (got >= int(STAGE_PACKET) && Get32(buffer) == STAGE_MAGIC)
             {
                 uint32_t sequence = Get32(buffer + 4);
@@ -1971,6 +1996,7 @@ namespace mp
         n.physics.clear();
         n.characterSnapAt.clear();
         n.lastSequence = 0;
+        mp::actions::Reset();
         memset(n.lookDone, 0, sizeof(n.lookDone));
         memset(n.interests, 0, sizeof(n.interests));
         memset(n.lastSnap, 0, sizeof(n.lastSnap));
@@ -2004,6 +2030,18 @@ namespace mp
             HostTick(ctx, base, n);
         else if (n.role == Role::Client)
             ClientReceive(n);
+        if (n.role != Role::None && inLevel)
+        {
+            mp::actions::Apply(ctx, base, { [](uint64_t name) {
+                                               for (uint32_t actor : Actors())
+                                                   if (NameOf(actor) == name)
+                                                       return actor;
+                                               return 0u;
+                                           },
+                                           [&n](uint32_t actor) { return FindJacking(n, actor); } });
+            if (std::vector<uint8_t> actions = mp::actions::Packet(n.slot); !actions.empty())
+                SendToPeers(n, actions.data(), actions.size());
+        }
     }
 }
 

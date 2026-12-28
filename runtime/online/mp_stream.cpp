@@ -266,7 +266,7 @@ PPC_FUNC(sub_82250510)
         last[actor] = p;
     }
 
-    uint64_t now = mp::NowMs();
+    uint64_t now = mp::GameMs();
     if (now - g_lastTrace < mp::TraceIntervalMs())
         return;
     g_lastTrace = now;

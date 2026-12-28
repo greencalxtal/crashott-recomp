@@ -1,6 +1,7 @@
 // Online multiplayer prototype: switches and the player list (mp.h).
 
 #include "mp.h"
+#include "mp_sim.h"
 #include "../diagnostics.h"
 #include "../kernel/memory.h"
 
@@ -120,6 +121,8 @@ namespace mp
         using namespace std::chrono;
         return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
     }
+
+    uint64_t GameMs() { return sim::Enabled() ? sim::Ms() : NowMs(); }
 
     std::vector<uint32_t> PlayerActors()
     {

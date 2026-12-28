@@ -684,6 +684,140 @@ PURPLE, BLUE, CYAN, GREEN, YELLOW, BROWN, WHITE (the jacked palette, P2's pale f
   by itself, from the replayed pads, whether a player got on a titan. The client showed both players riding, the
   host neither. A jack has to be sent as state by the machine of the player who makes it.
 
+## Syncing the players' actions
+
+Pads alone diverge (see "Titans"): each machine picks every player's next action from its own world. So the
+player's own machine picks, and the others follow (`runtime/online/mp_actions.cpp`; `CRASH_MP_ACTIONS=0` turns
+it off).
+
+- A character's action is a node of its fight tree (`fighttrees\\Crash.bfig`, `Strong.bfig`...; print with
+  `tools/frontend_tree.py --bfig`). Every change goes through `sub_820A0FA0(context, node, exit)`; the exit runs the
+  script (`self:CloseOpportunity`...). Context: +16 the actor, +72 the current node, +148 mode.
+- **Node addresses are not the same between runs** (the trees' load order moves them; seen on a loaded PC). A node:
+  +8 / +12 name hashes (not unique), +16 parent, +20 children count, +28 children array, +32 low half its number in
+  the tree (file order, as the tool prints). All trees hang from one root. So an action travels as (tree name,
+  node number, exit number).
+- The owner sends its player's changes, numbered, the last 32 in every packet ("CMA1", resent for 1 s). A machine
+  applies them in order, one a frame, and ignores its own transitions for that player's copy. Changes without an
+  exit come from the game's code and are left to each machine.
+- The titan a player rides goes the same way. Left to itself, a client's copy of the host's titan took its
+  "discard" node when the client got off its own, and died.
+- Getting on a titan: the owner sends the titan's name before the game renames it, and the copy calls
+  `CJackingBehaviour::StartJacking` (`sub_82120C08(behaviour, titan)`) with that actor; the copy's own calls are
+  skipped.
+- A copy has not always opened what its exits close: `sub_82128A30` (close an opportunity) reads a null entry
+  then, and is skipped when `sub_82380760(0x8249D1D8, 0x821275B0, key)` finds none.
+- Checked with `mp_titan_*`, `mp_titan2_*` and `mp_m3_*` on one PC **without latency**: `tools/run_game.py` drops
+  every `CRASH_*` variable of the shell, so `CRASH_MP_LAG` / `JITTER` / `LOSS` only work from a profile's `env`.
+- **Known bug**: a remote player who gets on a titan stays halfway on its copy (the titan still stunned, the Crash
+  hanging in front of it), on both machines, even though both logs show the jack.
+- Not done: the ridden titan's place and facing (still the host's snapshots, so a client's titan can be pulled
+  back or face another way), end of a jack sent on its own, two different PCs, more than two players.
+
+## Lockstep (phase 1: is the game repeatable?)
+
+Test bench: `runtime/online/mp_sim.cpp` (`CRASH_SIM=1`). Profiles `sim_a` + `sim_b` at once, two copies with no
+connection, both pads played by step; then `python tools/sim_compare.py a/sim_state.txt b/sim_state.txt`
+(`sim_state.txt` is in each run folder: every actor's transform per step, `N` lines = moves, `P` = pad reads).
+
+What it takes to repeat:
+- **Fixed step**: the main loop `sub_821FC198` (CUberManager::vf10) gets exactly 1/60 s per update.
+- **Held start**: from the level request until no actor has appeared for 3 s, updates get 1e-7 s, so it does not
+  matter how long each machine takes to load. Holding the menus too hangs the boot.
+- **Game time**: the float at `0x8249D640` counts seconds since the game started, menus included (props turn by
+  it). Set to 1024 at the level request: ahead, because going back to 0 left the loading fade on screen.
+- **Update counters**: `0x824A2538` (CCollisionManager: which collision groups an update tests, `counter % N`) and
+  the main loop's `+320`. Set to 0 at the level request. Collectables showed it: same spawn, different path.
+- **Counter**: `sub_823E8988` (QueryPerformanceCounter, behind every clock and timer) counts steps inside a step.
+- **Random**: `rand` (`sub_823D33C0`) and the inline multiply-with-carry states (29 addresses) seeded at the
+  level request and at step 0.
+- **Pads fixed per step**: the game also reads them between steps, at moments that depend on the machine.
+
+Results (two copies on one PC):
+- 648 s of walking and hitting: the same 1435 moves, every transform bit-identical (the players by 1e-7 in the
+  first 8 steps).
+- 138 s with `tools/dev_lua/sim_fight.lua` (Lua blocks at `@sim+<seconds>`): both players stun, jack, ride and
+  leave a Spike, then both change zone twice. Bit-identical with the two copies equally fast. The second round
+  of Spikes was never mounted.
+- **Loads**: what is read in the background arrived on a step that depended on the machine (with one copy at
+  `nice -n 19` on 2 cores, actors differed from the first spawn on). Fix: between steps, wait until the loader
+  threads are blocked with nothing signaled (`LoaderThreadsIdle`): `core::DriveThread`, `om::TaskThread`,
+  `CSoundResourceManager::ClipLoadThread` and the two threads started at `0x82281B38`. Audio's own threads are
+  not waited for.
+- **The port's own deadlines** (`mp_players.cpp`: revives, gathering) used the PC's clock, so a fallen player came
+  back a step apart. They use `mp::GameMs()`, which counts updates in the bench.
+
+Result: six runs of 138 s in a row, alternating equal speed and one copy slowed, with no difference at all.
+Not tried: two different PCs, Windows against Linux.
+
+Phase 2, views (in the bench so far, `CRASH_SIM_VIEW=0|1`): the simulation keeps the game's one camera, and each
+copy draws from 8 units behind its own player in that camera's direction, restoring the camera object after the
+draw (`sub_82225AD0`, CRenderManager::vf10). The direction is the same, so sticks need no turning. No collision:
+the view can go through walls. The online mode does not use it yet (it still removes camera interests).
+
+**Sound** ran at the sound card's pace, so on a slow machine it ended on an earlier step. The bench steps the
+audio clock (`audio/audio_clock.h`: 800 samples per update) and also waits for audio's `RenderThread`.
+
+**Loaders held during a step** (2026-12-27). Waiting for them between steps was not enough: a load asked for in a
+step could arrive inside it on one machine and after it on another (seen with one copy slowed: copies apart from
+the zone change at step 5418). Now a loader starts nothing while a step runs (`HoldLoaders`, `kernel/objects.cpp`),
+so it arrives before the next one. They are released if the step itself waits (WaitForObjects, a contended critical
+section, a sleep or a yield loop: `StepBlocked`) and, as a last resort, after 2 s. Without the release on the other
+waits a slowed copy hung. The releases inside a step are a remaining source of timing dependence.
+Results with one copy slowed (nice 19, 2 cores): 11 runs of about 150 s identical. **Open**: in some runs a step
+waits on something `StepBlocked` doesn't see and the 2 s release fires (a 2 s freeze, also in normal play). The
+full 10 minutes passed at normal speed with the first version of the hold; not repeated with the final one, and
+never completed with one copy slowed.
+
+**Check** (one PC): 6 cycles of 100 s with zone changes and, in the first three, Spike fights and jacks. A 13th
+`DO_SpawnEnemy` crashes the game (null entry in the list `sub_82200BD0` walks), in every copy; not traced further.
+Not tried: a second computer, Windows against Linux. Same binary on Intel and AMD should compute floats alike
+(`-mavx`, no fused multiply-add, the console's estimate instructions translated as exact divisions); four
+instructions go through the system's libm (`vexptefp`, `vlogefp`). Lockstep needs a state checksum and a resync
+whatever happens.
+
+**Lockstep over the network** (2026-12-28, `mp_lockstep.cpp`; profiles `net_host` + `net_join`, then
+`tools/sim_compare.py`). `CRASH_LOCKSTEP=host|join`: the host is player 1, the guest player 2, each draws from behind
+its own player (the follow view; the game's own second camera is parked, below). Only the pads travel, by UDP, each
+taking effect 6 steps (100 ms) later on both; every packet repeats the last 32, so a lost one costs nothing. Both
+start counting once both are in the level. Every 60 steps each side sends a checksum of the actors and logs a
+difference. Checked on one PC with scripted pads, 60-90 ms and 2 % loss each way: 170 s with no actor ever different.
+- **Fixed (2026-12-28): the view changed the simulation.** Cause: the per-camera cull pass (`sub_82256EC0`) set/cleared
+  drawable+336 bit 6 from the active camera's frustum and skipped the drawable update/draw when culled. That bit also
+  gates `IsFadeComplete` (ExitWhenFaded, `CRenderBehaviour` query case 9 in `sub_8214C7A0`), so a dead enemy could
+  finish fading only in the copy whose camera kept it in frustum (SimSpike1/2 diverged at 2808/2825/2928/2945). Fix in
+  `runtime/online/mp_sim.cpp`: during follow-view draw force frustum visible (`sub_82254AC0`) so updates run on both
+  copies, and restore only bit 6 after the cull pass so the camera-dependent cull flag does not leak into sim state.
+  Verified with `sim_a`/`sim_b` (per-player views) + `tools/sim_compare.py`: 39917 steps (~665 s), no rand/actor-set
+  diff, no actor ever differed.
+- Also open: the 2 s release of the loaders fired once in the run; only two copies on one PC, scripted pads; no menu in
+  the lobby for it, no HUD per player, pause and cutscenes not looked at; no resync after a difference.
+
+**Own game camera per player** (wanted: what the port did before; not built):
+- `CCameraManager` (manager 4) keeps camera actors in four fixed slots (+420, end pointer +436); a level has one:
+  a `CActor` with `CCameraBehaviourController`, `CCameraVolumeBehaviour`, `CScriptCameraBehaviour` and
+  `CCameraTransitionBehaviour`. Each update runs over all slots, and each interest added or removed is sent to
+  all. Remove: `sub_821B26C8`.
+- Plan: a second camera actor on both machines, each told only of its player; both write the one
+  `pure3d::VectorCamera` (CRenderManager +356), so keep a copy after each update; draw the own one; turn player
+  N's stick by camera N (`sub_821EBC70`).
+- 18 functions read the view camera (collectables, `CAITaskCombatMoveEncircle`, `CSoundManager`, script and
+  cinematic cameras...): in lockstep all of them but the stick must read camera 1 on both machines.
+- Built in the bench, `CRASH_SIM_CAMERAS=1` (off by default; `mp_sim.cpp`). The level's `camera.blua` makes its
+  camera with `newActor(CCameraBehaviourController, _R, "Camera1")`; it is run a second time with the name changed
+  as its reader hands it over (`sub_8224DB10`). Making it later from the dev Lua does not work (black screen, then
+  a crash on the next spawn). Each player's interest is told only to its camera (`sub_821B2830`); the second
+  camera's view is loaded before its update and put away after it, so the game reads the first one's.
+- **The second copy's screen does not follow player 2** (2026-12-28, screenshots at the same step with
+  `CRASH_SIM_SHOTS`): at steps 2100 and 4300 it is the same picture as the first copy's (player 1), and at 1500
+  it is black. Cause not found. The positions of both players were equal in the two copies at every shot. Also
+  open: about 16 freezes of 2 s in 2 min against 3 with the camera off, and the stick turn is not checked.
+
+Design decision (phase 2): **the players are always in the same zone.** When one moves to another zone of the
+map or enters a challenge, the others are teleported there, as couch co-op's shared camera does. Both machines then
+load the same rooms at the same time; while they load, time is held as at the level start (a waiting screen if one
+machine is slower).
+
 ## Recommended architecture
 
 - **One real player per machine, the others native Crashes on its inputs** (up to 4, the game's limit; 8

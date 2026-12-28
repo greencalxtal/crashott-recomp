@@ -46,6 +46,9 @@ namespace mp
     bool Trace();
     uint32_t TraceIntervalMs();  // CRASH_MP_TRACE=<ms> (1 = 1000)
     uint64_t NowMs();
+    // The clock of what happens in the game (revives, gathering the players): NowMs, or counted in updates
+    // when the simulation has to repeat (mp_sim.h).
+    uint64_t GameMs();
 
     // The player actors: CGameDatabase +16 / +20 (the game's two players) and the extra Crashes
     // the prototype added (AddPlayer).

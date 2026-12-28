@@ -136,7 +136,7 @@ namespace
             seconds = float(chosen);  // the session's option (mp_lobby.h)
         if (!(seconds >= 1.0f && seconds <= 10.0f))
             seconds = 3.0f;
-        g_knockouts.push_back({crash, index, mp::NowMs() + uint64_t(seconds * 1000)});
+        g_knockouts.push_back({crash, index, mp::GameMs() + uint64_t(seconds * 1000)});
         Log("[mp] player %u (Crash %08X) knocked out (%s, hitpoints %.1f), back in %.1f s", index + 1, crash, why,
             mp::PlayerHitpoints(index), seconds);
     }
@@ -410,7 +410,7 @@ PPC_FUNC(sub_82153860)
         uint32_t state = LoadBE32(bc + 300);
         StoreBE32(bc + 300, 0);
         Log("[mp] extra Crash %08X: co-op state read past the table %08X, now 0", bc, state);
-        g_extras.push_back({bc, index, mp::NowMs(), false});
+        g_extras.push_back({bc, index, mp::GameMs(), false});
         Log("[mp] extra Crash %08X got player index %u (game index %u; backpack pointer kept at %08X)", bc, index,
             GameIndex(index), backpack);
     }
@@ -419,7 +419,7 @@ PPC_FUNC(sub_82153860)
         Log("[mp] Crash %08X is player %u (table %08X), co-op state %u, flags %02X", bc, index + 1,
             LoadBE32(CRASH_TABLE + index * 4), LoadBE32(bc + 300), *g_memory.Translate(bc + 0x110));
         if (index == 1 && Managed())
-            g_extras.push_back({bc, index, mp::NowMs(), false});
+            g_extras.push_back({bc, index, mp::GameMs(), false});
     }
 }
 
@@ -584,8 +584,8 @@ namespace
             return;
         }
         if (!p1Since)
-            p1Since = mp::NowMs();
-        if (mp::NowMs() - p1Since < 500)
+            p1Since = mp::GameMs();
+        if (mp::GameMs() - p1Since < 500)
             return;
         spawnedFor = p1;
         // Not resetable: the level's end resets the objectives, and this one (made outside the level's
@@ -613,8 +613,8 @@ namespace mp
             return false;
         for (const Extra& e : g_extras)
             if (e.crash == crash)
-                return e.onFoot && e.index < MAX_PLAYERS && NowMs() - e.shownAt >= 300;
-        return !Managed() || (crash == g_p1 && NowMs() - g_p1Since >= 500);
+                return e.onFoot && e.index < MAX_PLAYERS && GameMs() - e.shownAt >= 300;
+        return !Managed() || (crash == g_p1 && GameMs() - g_p1Since >= 500);
     }
 
     uint32_t PlayerCrash(uint32_t index)
@@ -648,7 +648,7 @@ namespace mp
         for (const Knockout& k : g_knockouts)
             if (k.index == index)
                 return true;
-        return index < MAX_PLAYERS && g_revivedAt[index] && NowMs() - g_revivedAt[index] < 1500;
+        return index < MAX_PLAYERS && g_revivedAt[index] && GameMs() - g_revivedAt[index] < 1500;
     }
 
     // A knocked-out player whose time is up: reset (the respawn's reset keeps two of the actor's values,
@@ -695,7 +695,7 @@ namespace mp
             StoreBE32(kept, values[0]);
             StoreBE32(kept2, values[1]);
         }
-        g_revivedAt[k.index] = NowMs();
+        g_revivedAt[k.index] = GameMs();
         static uint32_t reset = GuestAlloc(64);
         call = ctx;
         call.r3.u64 = reset;
@@ -774,7 +774,7 @@ namespace mp
         static uint64_t next, lastTurn;
         static uint64_t since[MAX_PLAYERS];  // when the player became a target, or stopped being one
         static bool wasTarget[MAX_PLAYERS];
-        uint64_t now = NowMs();
+        uint64_t now = GameMs();
         if (Players() <= GAME_PLAYERS || now < next)
             return;
         next = now + 500;
@@ -851,7 +851,7 @@ namespace mp
     void CinematicDone()
     {
         if (Managed())
-            g_gatherAt = NowMs() + 500;  // after the game's own placing of players 1 and 2
+            g_gatherAt = GameMs() + 500;  // after the game's own placing of players 1 and 2
     }
 
     // After a cutscene the game puts players 1 and 2 where the level goes on; players 3-8 stayed where
@@ -887,7 +887,7 @@ namespace mp
         if (!Managed() || !InLevel())
             return;
         if (uint32_t p1 = PlayerCrash(0); p1 != g_p1)
-            g_p1 = p1, g_p1Since = NowMs();
+            g_p1 = p1, g_p1Since = GameMs();
         SpawnPlayers(ctx, base);
         // Players 3-8 come with the template's maximum (90), players 1 and 2 with the game's (30 at the
         // start, more with the upgrades): they get player 1's.
@@ -902,7 +902,7 @@ namespace mp
             if (PlayerOnFoot(i) && !HitpointsHeld(i) && PlayerHitpoints(i) > -0.5f && PlayerHitpoints(i) <= 0.0f)
                 KnockOut(i, "no hitpoints");
         for (size_t i = 0; i < g_knockouts.size();)
-            if (NowMs() >= g_knockouts[i].until)
+            if (GameMs() >= g_knockouts[i].until)
             {
                 Knockout k = g_knockouts[i];
                 g_knockouts.erase(g_knockouts.begin() + i);
@@ -910,7 +910,7 @@ namespace mp
             }
             else
                 ++i;
-        if (g_gatherAt && NowMs() >= g_gatherAt)
+        if (g_gatherAt && GameMs() >= g_gatherAt)
             Gather(ctx, base);
         BalanceAiTargets(ctx, base);
         if (g_extras.empty())
@@ -923,7 +923,7 @@ namespace mp
             return;
         for (Extra& e : g_extras)
         {
-            if (e.onFoot || NowMs() - e.since < 1500 || !GuestPointer(LoadBE32(e.crash + 0xDC)))
+            if (e.onFoot || GameMs() - e.since < 1500 || !GuestPointer(LoadBE32(e.crash + 0xDC)))
                 continue;
             if (e.index >= MAX_PLAYERS)
             {
@@ -969,7 +969,7 @@ namespace mp
             float x = LoadF(p1Xform + 48) + 1.5f * e.index, y = LoadF(p1Xform + 52) + 0.5f, z = LoadF(p1Xform + 56);
             bool moved = TeleportCrash(ctx, base, e.crash, x, y, z);
             e.onFoot = true;
-            e.shownAt = NowMs();
+            e.shownAt = GameMs();
             AddPlayer(LoadBE32(LoadBE32(e.crash + 0xDC) + 96));
             Log("[mp] player %u (Crash %08X) on foot at (%.1f, %.1f, %.1f)%s, controller %u%s", e.index + 1, e.crash, x, y,
                 z, moved ? "" : ", not moved", e.index, device ? "" : " (no such device)");

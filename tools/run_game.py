@@ -703,7 +703,7 @@ def run_profile(config, name, overrides, do_build, dist=False):
     for line in re.findall(r"^\[input\] replay (?:sync|finished|t=).*$", text, re.MULTILINE):
         print(f"   {line[8:]}")
     for label, ok, detail in results:
-        print(f"   [{'ok' if ok else 'FALHOU'}] {label}: {detail}")
+        print(f"   [{'ok' if ok else 'FAIL'}] {label}: {detail}")
 
     result = {"profile": name, "passed": passed, "exit": exit_name, "exit_code": code, "restarts": restarts, "seconds": round(seconds, 1),
               "frames": frames, "screenshots": screenshots, "problems": problems[:20], "pacing": pacing,

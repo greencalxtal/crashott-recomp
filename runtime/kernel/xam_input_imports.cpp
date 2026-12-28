@@ -21,6 +21,7 @@
 #include "../dev/cheat_menu.h"
 #include "../achievements/achievements.h"
 #include "../online/mp.h"
+#include "../online/mp_sim.h"
 #include "../online/mp_menu.h"
 #include "../platform/platform.h"
 #include "../platform/crt.h"
@@ -479,6 +480,8 @@ namespace
             s_lastPad[user] = state.Gamepad;
         }
         state.dwPacketNumber = s_packet[user];
+        if (connected)
+            mp::sim::Pad(user, &state.Gamepad);  // test bench (online/mp_sim.h)
         return connected;
     }
 }
