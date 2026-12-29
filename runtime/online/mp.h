@@ -20,6 +20,8 @@
 //   CRASH_MP_SNAP=<units>      a remote player further than this from where its machine says is put back (1.0)
 //   CRASH_MP_TELEPORT=x,y,z    host, tests: both players put there once they are on foot
 //   CRASH_MP_LEASH=<units>     how far apart the players may go (default 0 = no limit; mp_net.cpp)
+//   CRASH_MP_MODEL=hybrid      predictive hybrid model (channel+interp) instead of legacy mirror (mp_hybrid.cpp)
+//   CRASH_MP_HYBRID=1          same as CRASH_MP_MODEL=hybrid
 
 #include <cstdint>
 #include <string>
@@ -123,7 +125,14 @@ namespace mp
         void SetRole(Role role, uint32_t slot, uint32_t players, uint32_t hostIp, int hostPort);
         void SetClientAddress(uint32_t slot, uint32_t ip, int port);
         void SendTo(uint32_t ip, int port, const void* data, size_t size);
+        void SendToDirect(uint32_t ip, int port, const void* data, size_t size);  // bypasses the relay (STUN)
         void Broadcast(int port, const void* data, size_t size);  // 255.255.255.255 (the LAN)
+        // A self-hostable UDP relay (tools/mp_relay.py): no port forwarding / CGNAT fallback. Packets are
+        // wrapped and sent to the relay, which forwards them by room to the other members.
+        void SetRelay(uint32_t ip, int port, uint32_t room);
+        void ClearRelay();
+        bool RelayActive();
+        uint32_t RelayRoom();
     }
     // Moves a Crash through its physics only (its partner stays where it is).
     bool TeleportCrash(PPCContext& ctx, uint8_t* base, uint32_t crash, float x, float y, float z);

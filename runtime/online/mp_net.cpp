@@ -35,6 +35,7 @@
 #include "mp.h"
 #include "mp_actions.h"
 #include "mp_colors.h"
+#include "mp_hybrid.h"
 #include "mp_lobby.h"
 #include "mp_nat.h"
 #include "../diagnostics.h"
@@ -211,6 +212,11 @@ namespace
         std::thread io;
         std::atomic<bool> ioRun{ false };
         bool wasInLevel = false;
+        // Relay (no-port-forward / CGNAT): packets wrapped and sent to a relay, which forwards by room.
+        sockaddr_in relay{};
+        uint32_t relayRoom = 0;
+        bool useRelay = false;
+        uint64_t lastRelayKeepalive = 0;
         sockaddr_in peer{};       // client: the host
         sockaddr_in clients[mp::MAX_PLAYERS]{};  // host: each client's address (slot 1-7), learnt from its pads
         bool lobbyClient[mp::MAX_PLAYERS]{};     // host: that address came from the lobby: pads from elsewhere are dropped
@@ -312,6 +318,46 @@ namespace
         return a.sin_addr.s_addr == b.sin_addr.s_addr && a.sin_port == b.sin_port;
     }
 
+    constexpr uint32_t RELAY_MAGIC = 0x434D5231;  // "CMR1"
+    constexpr size_t RELAY_HEADER = 10;            // magic(4) + room(4) + kind(1) + slot(1)
+    constexpr uint8_t RELAY_DATA = 0;
+    constexpr uint8_t RELAY_KEEPALIVE = 1;
+    constexpr uint8_t RELAY_JOIN = 2;              // client -> relay: please forward me
+    constexpr uint8_t RELAY_HOST = 3;              // host -> relay: create/claim room
+
+    void Put32(uint8_t* p, uint32_t v)
+    {
+        p[0] = uint8_t(v >> 24);
+        p[1] = uint8_t(v >> 16);
+        p[2] = uint8_t(v >> 8);
+        p[3] = uint8_t(v);
+    }
+
+    bool RelayPacket(const Net& n, const sockaddr_in& from)
+    {
+        return n.useRelay && SameAddress(from, n.relay);
+    }
+
+    void SendRaw(Net& n, const sockaddr_in& to, const void* data, size_t size)
+    {
+        if (n.sock != INVALID_SOCKET)
+            sendto(n.sock, static_cast<const char*>(data), int(size), 0, reinterpret_cast<const sockaddr*>(&to), sizeof(to));
+    }
+
+    void SendRelay(Net& n, uint8_t kind, const void* data, size_t size)
+    {
+        if (!n.useRelay || n.sock == INVALID_SOCKET)
+            return;
+        std::vector<uint8_t> buf(RELAY_HEADER + size);
+        Put32(buf.data(), RELAY_MAGIC);
+        Put32(buf.data() + 4, n.relayRoom);
+        buf[8] = kind;
+        buf[9] = uint8_t(n.slot);
+        if (size)
+            memcpy(buf.data() + RELAY_HEADER, data, size);
+        SendRaw(n, n.relay, buf.data(), buf.size());
+    }
+
     // Lobby packets on the I/O thread, STUN answers to mp_nat, the rest queued for the game thread (at
     // most 4096: a game thread that stopped reading, in the menus, keeps only the newest). An address
     // sending more than 600 packets in a second (a game sends ~100) is not heard for the rest of it.
@@ -328,6 +374,16 @@ namespace
         uint64_t second = 0;
         while (n->ioRun.load())
         {
+            if (n->useRelay)
+            {
+                uint64_t now = mp::NowMs();
+                if (now - n->lastRelayKeepalive >= 5000)
+                {
+                    uint8_t kind = n->role == ::Role::Host ? RELAY_HOST : RELAY_JOIN;
+                    SendRelay(*n, kind, nullptr, 0);
+                    n->lastRelayKeepalive = now;
+                }
+            }
             if (mp::NowMs() / 1000 != second)
                 second = mp::NowMs() / 1000, counts.clear();
             fd_set set;
@@ -347,11 +403,30 @@ namespace
                     uint64_t sender = uint64_t(from.sin_addr.s_addr) << 16 | from.sin_port;
                     if (++counts[sender] > 600 || counts.size() > 4096)
                         continue;
-                    if (mp::nat::OnPacket(buffer.data(), size_t(got)))
-                        continue;
-                    if (got >= 4 && Get32(buffer.data()) == mp::lobby::MAGIC)
+
+                    const uint8_t* payload = buffer.data();
+                    int payloadLen = got;
+                    sockaddr_in packetFrom = from;
+                    bool fromRelay = false;
+                    if (n->useRelay && SameAddress(from, n->relay) && got >= int(RELAY_HEADER) && Get32(buffer.data()) == RELAY_MAGIC)
                     {
-                        mp::lobby::OnPacket(ntohl(from.sin_addr.s_addr), ntohs(from.sin_port), buffer.data(), size_t(got));
+                        uint32_t room = Get32(buffer.data() + 4);
+                        uint8_t kind = buffer.data()[8];
+                        if (room != n->relayRoom || kind != RELAY_DATA)
+                            continue;
+                        payload = buffer.data() + RELAY_HEADER;
+                        payloadLen = got - int(RELAY_HEADER);
+                        fromRelay = true;
+                        packetFrom = from;  // relay address: replies go through the relay anyway
+                    }
+
+                    if (mp::nat::OnPacket(payload, size_t(payloadLen)))
+                        continue;
+                    if (n->useRelay && !fromRelay)
+                        continue;  // in relay mode, only relay-delivered game/lobby packets
+                    if (payloadLen >= 4 && Get32(payload) == mp::lobby::MAGIC)
+                    {
+                        mp::lobby::OnPacket(ntohl(packetFrom.sin_addr.s_addr), ntohs(packetFrom.sin_port), payload, size_t(payloadLen));
                         continue;
                     }
                     std::lock_guard<std::mutex> lock(n->queueMutex);
@@ -364,7 +439,7 @@ namespace
                     if (loss && rand() % 100 < loss)
                         continue;
                     uint64_t due = mp::NowMs() + lag + (jitter ? rand() % (jitter + 1) : 0);
-                    n->queue.push_back({ from, std::vector<uint8_t>(buffer.begin(), buffer.begin() + got), due });
+                    n->queue.push_back({ packetFrom, std::vector<uint8_t>(payload, payload + payloadLen), due });
                 }
             }
             mp::lobby::IoTick();
@@ -936,7 +1011,7 @@ namespace
     uint32_t Get32(const uint8_t* p) { return (uint32_t(p[0]) << 24) | (p[1] << 16) | (p[2] << 8) | p[3]; }
 
     // The host sends to every client, a client to the host; `except` is a slot left out.
-    void SendToPeers(Net& n, const uint8_t* data, size_t size, uint32_t except = ~0u)
+    void SendToSlot(Net& n, uint32_t slot, const uint8_t* data, size_t size)
     {
         if (n.role == Role::Client)
         {
@@ -944,15 +1019,26 @@ namespace
                    sizeof(n.peer));
             return;
         }
-        sockaddr_in to[mp::MAX_PLAYERS];
+        if (slot == 0 || slot >= mp::MAX_PLAYERS)
+            return;
+        sockaddr_in to;
         {
             std::lock_guard<std::mutex> lock(n.padMutex);
-            memcpy(to, n.clients, sizeof(to));
+            to = n.clients[slot];
+        }
+        sendto(n.sock, reinterpret_cast<const char*>(data), int(size), 0, reinterpret_cast<const sockaddr*>(&to), sizeof(to));
+    }
+
+    void SendToPeers(Net& n, const uint8_t* data, size_t size, uint32_t except = ~0u)
+    {
+        if (n.role == Role::Client)
+        {
+            SendToSlot(n, 0, data, size);
+            return;
         }
         for (uint32_t k = 1; k < n.players; ++k)
             if (k != except)
-                sendto(n.sock, reinterpret_cast<const char*>(data), int(size), 0, reinterpret_cast<const sockaddr*>(&to[k]),
-                       sizeof(to[k]));
+                SendToSlot(n, k, data, size);
     }
 
     void Flush(Net& n, std::vector<uint8_t>& packet, uint32_t count)
@@ -985,7 +1071,7 @@ namespace
             return;
         {
             std::lock_guard<std::mutex> lock(n.padMutex);
-            if (n.role == Role::Host && n.lobbyClient[slot] && !SameAddress(from, n.clients[slot]))
+            if (n.role == Role::Host && n.lobbyClient[slot] && !n.useRelay && !SameAddress(from, n.clients[slot]))
                 return;  // not that player's machine
             if (sequence <= n.padSequence[slot] && n.padSequence[slot] - sequence < 1000)
                 return;  // late or duplicated
@@ -1012,7 +1098,7 @@ namespace
                     n.remotePad[slot].wButtons);
             n.remotePadAt[slot] = mp::NowMs();
             n.padPackets++;
-            if (n.role == Role::Host)
+            if (n.role == Role::Host && !n.useRelay)
                 n.clients[slot] = from;
         }
         if (n.role == Role::Host)
@@ -1027,7 +1113,7 @@ namespace
             return;
         {
             std::lock_guard<std::mutex> lock(n.padMutex);
-            if (n.lobbyClient[slot] && !SameAddress(from, n.clients[slot]))
+            if (n.lobbyClient[slot] && !n.useRelay && !SameAddress(from, n.clients[slot]))
                 return;  // not that player's machine
         }
         std::deque<uint32_t>& done = n.hitsDone[slot];
@@ -1058,7 +1144,7 @@ namespace
         if (n.role == Role::Host)
         {
             std::lock_guard<std::mutex> lock(n.padMutex);
-            if (n.lobbyClient[slot] && !SameAddress(from, n.clients[slot]))
+            if (n.lobbyClient[slot] && !n.useRelay && !SameAddress(from, n.clients[slot]))
                 return true;  // not that player's machine
         }
         mp::actions::Receive(buffer, size_t(got), n.slot);
@@ -1076,6 +1162,45 @@ namespace
             int got = 0;
             if (!PopPacket(n, buffer, sizeof(buffer), got, from))
                 break;
+            if (mp::hybrid::Enabled() && got >= int(mp::channel::HEADER_SIZE) && Get32(buffer) == mp::channel::PROTOCOL)
+            {
+                // Header slot is at byte 7 (see mp_channel::Encode). Use it to select per-peer channel state.
+                uint8_t peerSlot = buffer[7];
+                mp::hybrid::PeerState& ps = mp::hybrid::Peer(peerSlot);
+                ps.active = true;
+                ps.lastRecvMs = mp::NowMs();
+                mp::channel::Header h;
+                const uint8_t* payload = nullptr;
+                size_t payloadSize = 0;
+                if (mp::hybrid::AcceptPacket(ps, buffer, size_t(got), h, payload, payloadSize))
+                {
+                    if (h.msg == mp::proto::Msg::Input)
+                    {
+                        uint8_t inSlot = 0; uint32_t inTick = 0;
+                        std::vector<mp::proto::InputSample> inputs;
+                        if (mp::hybrid::DecodeInputBundle(payload, payloadSize, inSlot, inTick, inputs) && !inputs.empty())
+                        {
+                            const mp::proto::InputSample& s = inputs.back();
+                            uint32_t slot = inSlot ? inSlot : peerSlot;
+                            if (slot < n.players && slot != n.slot)
+                            {
+                                std::lock_guard<std::mutex> lock(n.padMutex);
+                                n.remotePad[slot].wButtons = s.buttons;
+                                n.remotePad[slot].sThumbLX = s.lx;
+                                n.remotePad[slot].sThumbLY = s.ly;
+                                n.remotePad[slot].sThumbRX = s.rx;
+                                n.remotePad[slot].sThumbRY = s.ry;
+                                n.remotePadAt[slot] = mp::NowMs();
+                                n.padSequence[slot] = inTick;
+                                n.padPackets++;
+                            }
+                            ps.lastInputTick = inTick;
+                            ps.metrics.inputsRecv++;
+                        }
+                    }
+                }
+                continue;
+            }
             if (ReceiveActions(n, buffer, got, from))
                 continue;
             if (got >= 4 && Get32(buffer) == HIT_MAGIC)
@@ -1221,6 +1346,86 @@ namespace
             moved ? "done" : "no physics");
     }
 
+    static void HybridSendPlayerSnapshot(PPCContext& ctx, uint8_t* base, Net& n)
+    {
+        if (!mp::hybrid::Enabled())
+            return;
+        mp::hybrid::PeerState& ps = mp::hybrid::State();
+        ps.active = true;
+
+        std::vector<mp::proto::PlayerState> states;
+        states.reserve(n.players);
+        for (uint32_t slot = 0; slot < n.players && slot < mp::MAX_PLAYERS; ++slot)
+        {
+            // slot g's actor is player index g on the host (host is slot 0).
+            uint32_t actor = PlayerActor(slot);
+            uint32_t xf = actor ? LoadBE32(actor + 44) : 0;
+            if (!GuestPointer(xf))
+                continue;
+            mp::proto::PlayerState st{};
+            st.slot = uint8_t(slot);
+            st.flags = mp::PlayerOnFoot(slot) ? 1 : 0;
+            st.anim = 0;
+            uint64_t name = actor ? NameOf(actor) : 0;
+            st.actorNameHi = uint32_t(name >> 32);
+            st.actorNameLo = uint32_t(name);
+            st.pos[0] = LoadF(xf + 48);
+            st.pos[1] = LoadF(xf + 52);
+            st.pos[2] = LoadF(xf + 56);
+            // Rotation rows as a simple basis; we send row0/row1/row2 packed as quat-ish placeholder.
+            // For now store forward/right/up in rot slots as a best-effort orientation carrier.
+            // (Proper quat extraction can be added later; interpolation uses nlerp on these.)
+            st.rot[0] = LoadF(xf + 0);
+            st.rot[1] = LoadF(xf + 4);
+            st.rot[2] = LoadF(xf + 8);
+            float len = std::sqrt(st.rot[0]*st.rot[0]+st.rot[1]*st.rot[1]+st.rot[2]*st.rot[2]+0.0001f);
+            st.rot[3] = len; // length marker (receiver normalizes)
+            // Velocity: approximate from last sent position.
+            static float lastPos[mp::MAX_PLAYERS][3]{};
+            static bool haveLast[mp::MAX_PLAYERS]{};
+            if (haveLast[slot])
+            {
+                st.vel[0] = (st.pos[0] - lastPos[slot][0]) * float(n.hz);
+                st.vel[1] = (st.pos[1] - lastPos[slot][1]) * float(n.hz);
+                st.vel[2] = (st.pos[2] - lastPos[slot][2]) * float(n.hz);
+            }
+            lastPos[slot][0] = st.pos[0]; lastPos[slot][1] = st.pos[1]; lastPos[slot][2] = st.pos[2];
+            haveLast[slot] = true;
+            states.push_back(st);
+        }
+        if (states.empty())
+            return;
+
+        std::vector<uint8_t> payload = mp::hybrid::EncodePlayerSnapshot(uint32_t(n.frames), states.data(), states.size());
+        if (payload.empty())
+            return;
+
+        auto sendPerPeer = [&](mp::proto::Channel ch, mp::proto::Msg msg, const std::vector<uint8_t>& pl) {
+            for (uint32_t peer = 1; peer < n.players; ++peer)
+            {
+                mp::hybrid::PeerState& peerState = mp::hybrid::Peer(peer);
+                peerState.active = true;
+                std::vector<uint8_t> wire = mp::hybrid::BuildPacket(peerState, ch, msg,
+                                                                    uint8_t(n.slot), uint32_t(n.frames), pl, mp::NowMs());
+                if (!wire.empty())
+                    SendToSlot(n, peer, wire.data(), wire.size());
+                if (msg == mp::proto::Msg::Snapshot) peerState.metrics.snapshotsSent++;
+            }
+        };
+
+        sendPerPeer(mp::proto::Channel::Unreliable, mp::proto::Msg::Snapshot, payload);
+
+        // Riders-style periodic sync check (desync signal). Cheap hash over key player state.
+        if ((n.frames % 60u) == 0u)
+        {
+            uint32_t hash = mp::hybrid::HashPlayers(states.data(), states.size());
+            std::vector<uint8_t> sp = mp::hybrid::EncodeSyncCheck(uint32_t(n.frames), hash);
+            sendPerPeer(mp::proto::Channel::Unreliable, mp::proto::Msg::SyncCheck, sp);
+        }
+
+        mp::hybrid::MaybeLogMetrics(mp::hybrid::Peer(0), mp::NowMs());
+    }
+
     void HostTick(PPCContext& ctx, uint8_t* base, Net& n)
     {
         HostReceive(n);
@@ -1287,6 +1492,7 @@ namespace
         }
         Flush(n, packet, count);
         n.snapshots++;
+        HybridSendPlayerSnapshot(ctx, base, n);
         if (mp::Trace() && now - n.lastSyncTrace >= 250)
         {
             n.lastSyncTrace = now;
@@ -1318,8 +1524,59 @@ namespace
             int got = 0;
             if (!PopPacket(n, buffer, sizeof(buffer), got, from))
                 break;
-            if (!SameAddress(from, n.peer))
+            if (n.useRelay ? !SameAddress(from, n.relay) : !SameAddress(from, n.peer))
                 continue;  // only the host's (it passes the other clients' pads on)
+            if (mp::hybrid::Enabled() && got >= int(mp::channel::HEADER_SIZE) && Get32(buffer) == mp::channel::PROTOCOL)
+            {
+                mp::hybrid::PeerState& ps = mp::hybrid::State();
+                ps.active = true;
+                mp::channel::Header h;
+                const uint8_t* payload = nullptr;
+                size_t payloadSize = 0;
+                if (mp::hybrid::AcceptPacket(ps, buffer, size_t(got), h, payload, payloadSize))
+                {
+                    if (h.msg == mp::proto::Msg::Snapshot)
+                    {
+                        uint32_t tick = 0;
+                        std::vector<mp::proto::PlayerState> players;
+                        if (mp::hybrid::DecodePlayerSnapshot(payload, payloadSize, tick, players))
+                        {
+                            mp::hybrid::IngestSnapshot(ps, tick, mp::NowMs(), players);
+                            // Local hash from received authoritative snapshot (v1 diagnostic; phase 4 compares full state).
+                            (void)mp::hybrid::HashPlayers(players.data(), players.size());
+                        }
+                    }
+                    else if (h.msg == mp::proto::Msg::Input)
+                    {
+                        uint8_t inSlot = 0; uint32_t inTick = 0;
+                        std::vector<mp::proto::InputSample> inputs;
+                        if (mp::hybrid::DecodeInputBundle(payload, payloadSize, inSlot, inTick, inputs))
+                        {
+                            ps.lastInputTick = inTick;
+                            ps.metrics.inputsRecv++;
+                        }
+                    }
+                    else if (h.msg == mp::proto::Msg::SyncCheck)
+                    {
+                        uint32_t tick = 0, hash = 0;
+                        if (mp::hybrid::DecodeSyncCheck(payload, payloadSize, tick, hash))
+                        {
+                            // Compare against last hash we computed from a host snapshot at same tick.
+                            // (Simple v1: log mismatch; full resync request comes in phase 4.)
+                            static uint32_t s_lastHostHash = 0;
+                            static uint32_t s_lastHostHashTick = 0;
+                            s_lastHostHash = hash;
+                            s_lastHostHashTick = tick;
+                            // We can't compare directly to local-sim hash here because client is proxying
+                            // remote players; log receipt for diagnostics.
+                            if (mp::Trace())
+                                Log("[mp][hybrid] sync tick=%u hash=%08X", tick, hash);
+                        }
+                    }
+                }
+                // Don't continue; also let legacy path ignore it (it won't match CMP2/CMI2 etc.)
+                continue;
+            }
             if (ReceiveActions(n, buffer, got, from))
                 continue;
             if (got >= int(STAGE_PACKET) && Get32(buffer) == STAGE_MAGIC)
@@ -1708,7 +1965,32 @@ namespace mp
                 inPlay = n.remoteInPlay[slot];
                 at = n.remotePosAt[slot];
             }
-            uint32_t actor = index ? PlayerActor(index) : 0, xform = actor ? LoadBE32(actor + 44) : 0;
+            uint32_t actor = index ? PlayerActor(index) : 0;
+            uint32_t xform = actor ? LoadBE32(actor + 44) : 0;
+            // Hybrid mode: prefer interpolated snapshot target (plan: remote proxies interpolated/smoothed).
+            if (mp::hybrid::Enabled())
+            {
+                mp::hybrid::PeerState& ps = mp::hybrid::State();
+                mp::proto::PlayerState sampled{};
+                if (mp::hybrid::SampleProxy(ps, slot, now, sampled))
+                {
+                    mp::interp::Buffer& buf = ps.interp.players[slot % mp::proto::MAX_PLAYERS];
+                    // Seed smoother from current actor position if needed.
+                    if (!buf.hasPose && GuestPointer(xform))
+                    {
+                        buf.pos[0] = LoadF(xform + 48);
+                        buf.pos[1] = LoadF(xform + 52);
+                        buf.pos[2] = LoadF(xform + 56);
+                        buf.hasPose = true;
+                    }
+                    buf.SmoothToward(sampled, 1.0f / 60.0f, false);
+                    want[0] = buf.pos[0];
+                    want[1] = buf.pos[1];
+                    want[2] = buf.pos[2];
+                    inPlay = (sampled.flags & 1) != 0;
+                    at = now;
+                }
+            }
             if (!GuestPointer(xform) || !inPlay || !at || now - at > 1000 || !mp::PlayerOnFoot(index) || mp::HitpointsHeld(index))
                 continue;
             float* last = n.lastRecordPos[index];
@@ -1864,6 +2146,28 @@ namespace mp
         }
         Put32(packet, inPlay ? 1 : 0);
         SendToPeers(n, packet.data(), packet.size());
+
+        // Hybrid model (plan step 3/phase 1.2): tick-stamped input bundle over the reliable/unreliable channel.
+        if (mp::hybrid::Enabled())
+        {
+            mp::hybrid::PeerState& ps = mp::hybrid::State();
+            ps.active = true;
+            mp::proto::InputSample sample{};
+            sample.tick = uint32_t(n.sentPadSequence);
+            sample.buttons = pad.wButtons;
+            sample.lx = pad.sThumbLX;
+            sample.ly = pad.sThumbLY;
+            sample.rx = pad.sThumbRX;
+            sample.ry = pad.sThumbRY;
+            std::vector<uint8_t> payload = mp::hybrid::EncodeInputBundle(uint8_t(n.slot), sample.tick, &sample, 1);
+            std::vector<uint8_t> wire = mp::hybrid::BuildPacket(ps, mp::proto::Channel::Unreliable, mp::proto::Msg::Input,
+                                                                uint8_t(n.slot), sample.tick, payload, now);
+            if (!wire.empty())
+            {
+                SendToPeers(n, wire.data(), wire.size());
+                ps.metrics.inputsSent++;
+            }
+        }
     }
 
     // A remote player's copy here more than STEER_FROM off (on the ground) from where its machine has it, and
@@ -2042,6 +2346,27 @@ namespace mp
             if (std::vector<uint8_t> actions = mp::actions::Packet(n.slot); !actions.empty())
                 SendToPeers(n, actions.data(), actions.size());
         }
+
+        // Hybrid channel maintenance: resend reliable packets, log metrics.
+        if (mp::hybrid::Enabled() && n.role != Role::None)
+        {
+            for (uint32_t peer = 0; peer < n.players; ++peer)
+            {
+                mp::hybrid::PeerState& ps = mp::hybrid::Peer(peer);
+                if (!ps.active)
+                    continue;
+                std::vector<std::vector<uint8_t>> resends;
+                ps.channel.CollectResends(mp::NowMs(), resends);
+                for (const auto& r : resends)
+                {
+                    if (n.role == Role::Host)
+                        SendToSlot(n, peer, r.data(), r.size());
+                    else
+                        SendToPeers(n, r.data(), r.size()); // client -> host
+                }
+                mp::hybrid::MaybeLogMetrics(ps, mp::NowMs());
+            }
+        }
     }
 }
 
@@ -2161,7 +2486,7 @@ namespace mp::net
         n.lobbyClient[slot] = true;
     }
 
-    void SendTo(uint32_t ip, int port, const void* data, size_t size)
+    void SendToDirect(uint32_t ip, int port, const void* data, size_t size)
     {
         Net& n = N();
         if (n.sock == INVALID_SOCKET)
@@ -2170,11 +2495,54 @@ namespace mp::net
         to.sin_family = AF_INET;
         to.sin_addr.s_addr = htonl(ip);
         to.sin_port = htons(uint16_t(port));
-        sendto(n.sock, static_cast<const char*>(data), int(size), 0, reinterpret_cast<const sockaddr*>(&to), sizeof(to));
+        SendRaw(n, to, data, size);
+    }
+
+    void SendTo(uint32_t ip, int port, const void* data, size_t size)
+    {
+        Net& n = N();
+        if (n.sock == INVALID_SOCKET)
+            return;
+        if (n.useRelay)
+        {
+            SendRelay(n, RELAY_DATA, data, size);
+            return;
+        }
+        SendToDirect(ip, port, data, size);
     }
 
     void Broadcast(int port, const void* data, size_t size)
     {
-        SendTo(0xFFFFFFFFu, port, data, size);
+        Net& n = N();
+        if (n.useRelay)
+            return;  // no LAN broadcast through a relay
+        SendToDirect(0xFFFFFFFFu, port, data, size);
     }
+
+    void SetRelay(uint32_t ip, int port, uint32_t room)
+    {
+        Net& n = N();
+        std::lock_guard<std::mutex> lock(n.padMutex);
+        n.relay = {};
+        n.relay.sin_family = AF_INET;
+        n.relay.sin_addr.s_addr = htonl(ip);
+        n.relay.sin_port = htons(uint16_t(port));
+        n.relayRoom = room;
+        n.useRelay = ip && port && room;
+        n.lastRelayKeepalive = 0;
+        if (n.useRelay)
+            Log("[mp] relay: %u.%u.%u.%u:%d room %u", ip >> 24, (ip >> 16) & 255, (ip >> 8) & 255, ip & 255, port, room);
+    }
+
+    void ClearRelay()
+    {
+        Net& n = N();
+        std::lock_guard<std::mutex> lock(n.padMutex);
+        n.useRelay = false;
+        n.relayRoom = 0;
+        n.lastRelayKeepalive = 0;
+    }
+
+    bool RelayActive() { return N().useRelay; }
+    uint32_t RelayRoom() { return N().relayRoom; }
 }
