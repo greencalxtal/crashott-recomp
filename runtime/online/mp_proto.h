@@ -27,6 +27,7 @@ namespace mp::proto
         Ack = 40,
         ResyncRequest = 50,
         Resync = 51,
+        SyncCheck = 60, // rolling state hash for desync detection (Riders-style)
     };
 
     struct Header
