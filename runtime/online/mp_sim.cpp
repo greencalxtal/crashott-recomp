@@ -443,9 +443,51 @@ static bool TraceDelete()
     return on;
 }
 
+// CRASH_MP_DESTROY_PROBE=1: one line per actor removal (sub_820919F0 requests, sub_82090B20 destructors).
+static bool DestroyProbe()
+{
+    static const bool on = [] {
+        const char* e = getenv("CRASH_MP_DESTROY_PROBE");
+        return e && strcmp(e, "1") == 0;
+    }();
+    return on;
+}
+
+static float DestroyProbeFloat(uint32_t at)
+{
+    uint32_t bits = LoadBE32(at);
+    float value;
+    memcpy(&value, &bits, 4);
+    return value;
+}
+
+// named: false for the destructor, whose name fields may already be overwritten (logged as zeros).
+static void LogDestroyProbe(const char* hook, uint32_t actor, uint32_t r4, bool named, uintptr_t caller)
+{
+    uint64_t name = named ? (uint64_t(LoadBE32(actor + 8)) << 32) | LoadBE32(actor + 12) : 0;
+    uint32_t classRef = LoadBE32(actor + 0x1C);
+    uint32_t cls = Pointer(classRef) ? LoadBE32(classRef) : 0;
+    uint32_t transform = LoadBE32(actor + 44);
+    float x = 0.0f, y = 0.0f, z = 0.0f;
+    if (Pointer(transform))
+    {
+        x = DestroyProbeFloat(transform + 48);
+        y = DestroyProbeFloat(transform + 52);
+        z = DestroyProbeFloat(transform + 56);
+    }
+    char where[160];
+    diag::DescribeHostAddress(caller, where, sizeof(where));
+    Log("[mp][destroy] hook=%s actor=%08X name=%08X%08X r4=%u flags=%02X class=%08X at=(%.1f,%.1f,%.1f) caller=%s",
+        hook, actor, uint32_t(name >> 32), uint32_t(name), r4, unsigned(*g_memory.Translate(actor + 52)), cls, x, y, z, where);
+}
+
 PPC_FUNC(sub_820919F0)
 {
     uint32_t actor = ctx.r3.u32;
+    if (mp::Online() && Pointer(actor))
+        mp::net::ActorDeleted(base, actor);
+    if (DestroyProbe() && Pointer(actor))
+        LogDestroyProbe("delete", actor, ctx.r4.u32, true, uintptr_t(__builtin_return_address(0)));
     if (TraceDelete() && g_step >= 0 && Pointer(actor))
     {
         uint64_t name = (uint64_t(LoadBE32(actor + 8)) << 32) | LoadBE32(actor + 12);
@@ -513,6 +555,8 @@ PPC_FUNC(sub_820919F0)
 PPC_FUNC(sub_82090B20)
 {
     uint32_t actor = ctx.r3.u32;
+    if (DestroyProbe() && Pointer(actor))
+        LogDestroyProbe("dtor", actor, ctx.r4.u32, LoadBE32(actor) == 0x820007A4, uintptr_t(__builtin_return_address(0)));
     if (TraceDelete() && g_step >= 0 && Pointer(actor))
     {
         uint64_t name = (uint64_t(LoadBE32(actor + 8)) << 32) | LoadBE32(actor + 12);

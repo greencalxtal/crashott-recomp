@@ -96,3 +96,51 @@ This avoids gameplay desync while keeping controls instant. "No different positi
 3. Implement local-input immediate apply path for slot owner.
 4. Implement snapshot encode/decode + proxy interpolation for remote Crashes.
 5. Add host arbitration hooks for world entities.
+
+## Status: world digest (phase 2 diagnostics)
+
+- `CRASH_MP_DIGEST_MS` (default 2000, 0 = off, hybrid only): the host sends every actor's name, hitpoints, class
+  (controller vtable) and position as `Msg::WorldDigest` (chunks of 32, unreliable). A client compares it with
+  its own actors (`CompareDigest`, mp_net.cpp) and logs `[mp][world] digest ...`. A difference seen on two
+  digests in a row is "persistent" and is the only one named.
+- Class names: the vtable address to a name through `private/symbols/rtti.json` (`classes[].vtables[].address`).
+- Measured with `mp_m3_host` + `mp_m3_client` (hybrid, L1_E1 first fight), client view, after the fight:
+  - `82016A6C` Collectable: 7 on the host, none on the client (mojo/drops spawned by the host's kills and never
+    spawned on the client). Persistent.
+  - `82017D5C` Fodder: 1-2 on the client at hitpoints 0.0, gone on the host (killed there, still alive here).
+  - `8201662C` Accessory: 1-2 on the client the host does not have.
+  - Idle (`mp_planta_*`): 439 vs 438-439 actors, no persistent difference.
+- Spawn crash (solved as a test problem, not in the game): the objective in `tools/dev_lua/mp_spawn_test.lua`
+  crashed about 12 s in when it spawned Ratcicle, BratGirl, Snipe, Sludge or Battler in L1_E1, in
+  `CPlaySequenceLayer::vf12` (Ratcicle, Sludge, Battler) or `sub_8224B9A8` (Snipe, BratGirl). Each type alone
+  crashes; a lone Spike runs, with or without the `NIS_20` argument. The crash happens before the teleports. The
+  script now spawns two Spikes only; the root cause (a sound registry entry missing for those types) is open.
+- Spawns are not replicated yet: with the Spike script on the host, the client has no spawned Strong (82017E5C)
+  at all (persistent `onlyHost=2`).
+- Next (phase 2): reliable events for collectable spawn/removal and for a client's removal of actors the host
+  has gone (membership from the digest), then the spawns of breakable drops.
+
+## Status: destroy probe and client removals
+
+- `CRASH_MP_DESTROY_PROBE=1` (mp_sim.cpp, hybrid or not): logs every delete request (`sub_820919F0`) and every
+  CActor destructor (`sub_82090B20`): name, class, place, and the guest caller. Caller names come from
+  `diag::DescribeHostAddress`, because `ctx.lr` is 0 (`skip_lr` in config/Crash.toml).
+- Measured with `mp_m3_host` + `mp_m3_client`: a host pickup leaves through `Collectable::vf25` (sub_82151A50) and
+  `sub_821514E0`, both into the delete request `sub_820919F0`. Chiratta and other enemies: no Fodder died in that
+  run, so the Fodder death path (`NPCBase::vf14`, sub_82166440, planned from code) is not yet confirmed.
+- Client removal (mp_net.cpp, `ApplyRemovals`): a local Collectable or Fodder that the host lacks in two digests in
+  a row is removed with the same delete request, looked up again from the live lists. Seen once in a 75 s run, no
+  crash. Host-only collectables (drops the host made from kills) are still missing on the client: spawn
+  replication is the next step.
+
+## Status: spawns are not the problem; drops are
+
+- With the same spawn script on both windows (`mp_spawn_c` now runs `mp_spawn_test.lua`), the world digest
+  converges: 441 = 441, no persistent mismatch after about 6 s. The earlier "invisible titan" was the test,
+  which ran the script on the host only. Real play runs the objectives on both machines.
+- `mp_m3_host` + `mp_m3_client` (75-90 s fight, hybrid): 0 crashes. The digest shows the remaining divergences:
+  seven host-only Collectables (`82016A6C`, drops from the host's kills) for about 6 s, one host-only Accessory
+  (`8201662C`) early, and client-only Fodder removed by `ApplyRemovals`. It ends 439 = 439.
+- Still open: drops the host creates from kills, which the client does not create at the same time (sub_821A7590
+  path), and accessories. Next step if drops must match: host-authoritative spawn events for drops, which needs
+  the spawn replay design in the Sonnet plan (sub_821363E8 with the same arguments on the client).

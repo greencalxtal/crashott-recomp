@@ -1963,7 +1963,7 @@ input = [["@gameplay_ready"], [3, "SHOT"], [8, "SHOT"], [15, "SHOT"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }
 
 [profiles.mp_spawn_c]
-description = "Client for mp_spawn_host (connects, sees host-spawned enemies/titans)"
+description = "Client for mp_spawn_host: runs the same spawn script, so both windows spawn the same enemies (the objectives sync on their own)"
 test = false
 timeout = 120
 audio = false
@@ -1971,6 +1971,7 @@ userdata_mode = "copy"
 boot = "level:L1_E1"
 skip_cinematics = true
 dev_invincible = true
+dev_lua_file = "tools/dev_lua/mp_spawn_test.lua"
 env = { CRASH_MP = "1", CRASH_MP_ROLE = "client", CRASH_MP_SUPPRESS = "none", CRASH_MP_TRACE = "1", CRASH_DEV_DAMAGE_DEBUG = "1", CRASH_RESTART_WINDOW = "1920,0,1920,1100" }
 input = [["@gameplay_ready"], [3, "SHOT"], [8, "SHOT"], [15, "SHOT"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }

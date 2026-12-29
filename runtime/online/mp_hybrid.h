@@ -75,6 +75,21 @@ namespace mp::hybrid
     bool DecodeSyncCheck(const uint8_t* payload, size_t size, uint32_t& tick, uint32_t& hash);
     uint32_t HashPlayers(const mp::proto::PlayerState* players, size_t count);
 
+    // World digest (diagnostic): the host's actors, name + hitpoints, split in chunks of DIGEST_PER_CHUNK so each
+    // packet stays under the MTU. Every chunk carries the tick, its index and the chunk count, so a client can
+    // rebuild the whole digest from the chunks it got (a lost chunk drops that digest only).
+    struct DigestEntry
+    {
+        uint64_t name = 0;
+        float hitpoints = -1.0f;
+        uint32_t kind = 0;     // the actor's controller vtable (its class: private/symbols has the name)
+        float pos[3] = {};
+    };
+    constexpr size_t DIGEST_PER_CHUNK = 32;
+    std::vector<std::vector<uint8_t>> EncodeWorldDigest(uint32_t tick, const DigestEntry* entries, size_t count);
+    bool DecodeWorldDigestChunk(const uint8_t* payload, size_t size, uint32_t& tick, uint8_t& index, uint8_t& chunks,
+                                std::vector<DigestEntry>& out);
+
     // Metrics/logging.
     void MaybeLogMetrics(PeerState& ps, uint64_t nowMs);
     void Reset(PeerState& ps);

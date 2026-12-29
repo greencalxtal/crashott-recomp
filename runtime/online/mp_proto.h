@@ -28,6 +28,7 @@ namespace mp::proto
         ResyncRequest = 50,
         Resync = 51,
         SyncCheck = 60, // rolling state hash for desync detection (Riders-style)
+        WorldDigest = 70, // host: every actor's name + hitpoints, in chunks (diagnostic desync report, mp_net.cpp)
     };
 
     struct Header

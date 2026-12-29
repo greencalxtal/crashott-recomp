@@ -20,8 +20,14 @@
 //   CRASH_MP_SNAP=<units>      a remote player further than this from where its machine says is put back (1.0)
 //   CRASH_MP_TELEPORT=x,y,z    host, tests: both players put there once they are on foot
 //   CRASH_MP_LEASH=<units>     how far apart the players may go (default 0 = no limit; mp_net.cpp)
-//   CRASH_MP_MODEL=hybrid      predictive hybrid model (channel+interp) instead of legacy mirror (mp_hybrid.cpp)
-//   CRASH_MP_HYBRID=1          same as CRASH_MP_MODEL=hybrid
+//   CRASH_MP_MODEL=mirror      the old mirror net code only (also CRASH_MP_HYBRID=0); default hybrid: reliable
+//                              channel, player snapshots, world digest (mp_hybrid.cpp)
+//   CRASH_MP_DIGEST_MS=<ms>    hybrid: the host sends every actor's name + hitpoints this often (default 2000, 0 = off);
+//                              a client logs "[mp][world] digest ..." with what differs from its own world
+//   CRASH_MP_OBJECTIVE_SYNC=0  objectives run on each machine on its own (default: the host's steps, mp_objectives.h)
+//   CRASH_MP_TEST_HIT=<ms>     tests: every <ms> this machine's player kills the nearest enemy, from
+//                              CRASH_MP_TEST_HIT_AFTER ms after the level is up (default 15000)
+//   CRASH_MP_OBJECTIVE_PROBE=1 logs "[mp][objective] id=.. obj=.. step=i/n t=ms" when an objective's step changes
 
 #include <cstdint>
 #include <string>
@@ -133,6 +139,12 @@ namespace mp
         void ClearRelay();
         bool RelayActive();
         uint32_t RelayRoom();
+        Role GameRole();  // the session's (None offline)
+        // A game event to a player (a client only to the host, slot 0): reliable and in order (mp_events.h).
+        void SendEvent(uint32_t slot, uint8_t type, const void* data, size_t size);
+        // The game asked to delete an actor (mp_sim.cpp's hook): a client's own player taking a pickup is
+        // told to the host, which makes sure its copy of that player takes it too.
+        void ActorDeleted(uint8_t* base, uint32_t actor);
     }
     // Moves a Crash through its physics only (its partner stays where it is).
     bool TeleportCrash(PPCContext& ctx, uint8_t* base, uint32_t crash, float x, float y, float z);

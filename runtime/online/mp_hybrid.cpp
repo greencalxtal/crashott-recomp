@@ -11,15 +11,14 @@ namespace mp::hybrid
     Model ActiveModel()
     {
         static Model model = [] {
+            // Hybrid unless asked otherwise: a session opened from the menu has no environment of its own.
             const char* e = getenv("CRASH_MP_MODEL");
-            if (e && strcmp(e, "hybrid") == 0)
-                return Model::Hybrid;
             if (e && strcmp(e, "mirror") == 0)
                 return Model::Mirror;
-            const char* h = getenv("CRASH_MP_HYBRID");
-            if (h && *h && strcmp(h, "0") != 0)
+            if (e && strcmp(e, "hybrid") == 0)
                 return Model::Hybrid;
-            return Model::Mirror;
+            const char* h = getenv("CRASH_MP_HYBRID");
+            return h && !strcmp(h, "0") ? Model::Mirror : Model::Hybrid;
         }();
         return model;
     }
@@ -202,6 +201,72 @@ namespace mp::hybrid
         ps.metrics.snapshotsRecv++;
         for (const auto& p : players)
             ps.interp.PushPlayer(p, tick, nowMs);
+    }
+
+    // Chunk layout: tick (4), index (1), chunk count (1), entries in this chunk (2), then per entry (28 bytes):
+    // name hi (4), name lo (4), hitpoints (float), kind (4), position (3 floats). An empty world is one chunk with
+    // no entries. A chunk is 8 + 32 * 28 = 904 bytes at most.
+    constexpr size_t DIGEST_ENTRY = 28;
+
+    std::vector<std::vector<uint8_t>> EncodeWorldDigest(uint32_t tick, const DigestEntry* entries, size_t count)
+    {
+        size_t chunks = std::max<size_t>(1, (count + DIGEST_PER_CHUNK - 1) / DIGEST_PER_CHUNK);
+        std::vector<std::vector<uint8_t>> out;
+        if (chunks > 255)
+            return out;  // 16320 actors: far beyond a level, not sent
+        out.reserve(chunks);
+        for (size_t c = 0; c < chunks; ++c)
+        {
+            size_t first = c * DIGEST_PER_CHUNK;
+            size_t n = std::min(DIGEST_PER_CHUNK, count > first ? count - first : size_t(0));
+            std::vector<uint8_t> pkt;
+            pkt.reserve(8 + n * DIGEST_ENTRY);
+            Put32(pkt, tick);
+            pkt.push_back(uint8_t(c));
+            pkt.push_back(uint8_t(chunks));
+            Put16(pkt, uint16_t(n));
+            for (size_t i = 0; i < n; ++i)
+            {
+                const DigestEntry& e = entries[first + i];
+                Put32(pkt, uint32_t(e.name >> 32));
+                Put32(pkt, uint32_t(e.name));
+                PutF(pkt, e.hitpoints);
+                Put32(pkt, e.kind);
+                PutF(pkt, e.pos[0]);
+                PutF(pkt, e.pos[1]);
+                PutF(pkt, e.pos[2]);
+            }
+            out.push_back(std::move(pkt));
+        }
+        return out;
+    }
+
+    bool DecodeWorldDigestChunk(const uint8_t* payload, size_t size, uint32_t& tick, uint8_t& index, uint8_t& chunks,
+                                std::vector<DigestEntry>& out)
+    {
+        if (!payload || size < 8)
+            return false;
+        tick = Get32(payload);
+        index = payload[4];
+        chunks = payload[5];
+        size_t n = Get16(payload + 6);
+        if (chunks == 0 || index >= chunks || n > DIGEST_PER_CHUNK || size < 8 + n * DIGEST_ENTRY)
+            return false;
+        out.clear();
+        out.reserve(n);
+        for (size_t i = 0; i < n; ++i)
+        {
+            const uint8_t* p = payload + 8 + i * DIGEST_ENTRY;
+            DigestEntry e;
+            e.name = (uint64_t(Get32(p)) << 32) | Get32(p + 4);
+            e.hitpoints = GetF(p + 8);
+            e.kind = Get32(p + 12);
+            e.pos[0] = GetF(p + 16);
+            e.pos[1] = GetF(p + 20);
+            e.pos[2] = GetF(p + 24);
+            out.push_back(e);
+        }
+        return true;
     }
 
     void MaybeLogMetrics(PeerState& ps, uint64_t nowMs)

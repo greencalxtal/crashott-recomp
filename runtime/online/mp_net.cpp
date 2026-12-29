@@ -33,6 +33,8 @@
 // stay within CRASH_MP_LEASH of each other when it is set (off by default; Leash, UpdateLocalPlayer).
 
 #include "mp.h"
+#include "mp_events.h"
+#include "mp_objectives.h"
 #include "mp_actions.h"
 #include "mp_colors.h"
 #include "mp_hybrid.h"
@@ -51,6 +53,7 @@
 #include <cmath>
 #include <deque>
 #include <thread>
+#include <unordered_set>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -87,6 +90,7 @@ PPC_EXTERN_FUNC(sub_8211FD78);  // CJackingBehaviour: stamina += f1
 PPC_EXTERN_FUNC(sub_82093BE0);             // the damage result message (type 8; +16 kind, +28 actor, +32 param)
 PPC_EXTERN_FUNC(sub_82093C48);             // its destructor
 PPC_EXTERN_FUNC(sub_82090268);             // CActor: sends a message to its behaviours (actor, message)
+PPC_EXTERN_FUNC(sub_820919F0);             // the actor delete request (PrepareForDelete; mp_sim.cpp's probe hook)
 PPC_EXTERN_FUNC(sub_820972D0);             // CActionTeleport::CActionTeleport(msg, const Vector*, flags)
 PPC_EXTERN_FUNC(sub_82097348);             // its destructor
 PPC_EXTERN_FUNC(sub_82145358);             // CPhysicsBehaviour: the teleport message (type 40) handler
@@ -124,6 +128,15 @@ namespace
     // CJackingBehaviour, the titans' stun meter (dev/dev_cheats.cpp): current and maximum behind pointers,
     // state 0 = up, 2 = stunned (can be jacked).
     constexpr uint32_t JACKING_VTABLE = 0x820123B4, JACKING_STAMINA = 40, JACKING_MAX = 44, JACKING_STATE = 1116;
+    // Classes the client removes when the host no longer has them (ApplyRemovals): Collectable (pickups, mojo),
+    // Fodder (enemies). The probe showed the host's pickups leave through Collectable::vf25 / sub_821514E0 -> sub_820919F0.
+    constexpr uint32_t COLLECTABLE_VTABLE = 0x82016A6C, FODDER_VTABLE = 0x82017D5C, BREAKABLE_VTABLE = 0x82016794;
+    constexpr uint32_t REMOVE_AFTER = 5;
+    // A client's pickup: told to the host (EVENT_PICKUP, u64 name), which waits PICKUP_WAIT_MS for its own copy of
+    // that player to take it and then brings the item to the player, for PICKUP_FOR_MS.
+    constexpr uint8_t EVENT_PICKUP = 16;
+    constexpr uint64_t PICKUP_WAIT_MS = 500, PICKUP_RETRY_MS = 300, PICKUP_FOR_MS = 4000;
+    constexpr float PICKUP_REACH = 6.0f;
     // Client: a character further than this from the host's record goes there through its physics, at most
     // every CHARACTER_SNAP_MS (CRASH_MP_CHARACTER_SNAP, units).
     constexpr float CHARACTER_SNAP = 0.75f;
@@ -309,6 +322,34 @@ namespace
         std::vector<Stage> stages;
         std::deque<uint32_t> stagesDone;
         uint64_t hitsApplied = 0, copyHitsDropped = 0;
+        // World digest (diagnostic, hybrid only; CRASH_MP_DIGEST_MS, 0 = off): host: when it last sent one. Client:
+        // the digest being received (its chunks by index), the last complete one, and the names that differed on
+        // the last comparison (a difference seen twice in a row is reported as persistent: a transient is not).
+        uint64_t lastDigest = 0, digests = 0, digestsPersistent = 0;
+        struct Digest
+        {
+            uint32_t tick = 0;
+            uint8_t chunks = 0;
+            std::vector<std::vector<mp::hybrid::DigestEntry>> parts;
+            std::vector<bool> got;
+            bool ready = false;
+            std::vector<mp::hybrid::DigestEntry> entries;
+        } digest;
+        std::unordered_set<uint64_t> lastMismatch;
+        // Client: a removable actor the host lacks, counted over digests (absentFor); two in a row go to pendingRemove
+        std::unordered_map<uint64_t, uint32_t> absentFor;
+        std::vector<uint64_t> pendingRemove;
+        uint64_t removals = 0;
+        bool removing = false;  // inside ApplyRemovals: those deletions are not pickups
+        struct Pickup
+        {
+            uint64_t name = 0, due = 0, until = 0;
+            uint32_t slot = 0;
+        };
+        std::vector<Pickup> pickups;  // host
+        std::unordered_set<uint64_t> hostHad;  // client: items the host's digests have listed
+        std::atomic<bool> newSession{ false };  // SetRole (any thread); the game thread starts the streams again
+        uint32_t gone = 0;                      // host: slots whose player left (bits)
     };
 
     uint32_t Get32(const uint8_t* p);
@@ -581,7 +622,20 @@ namespace
         StoreBE32(guest, bits);
     }
 
-    uint64_t NameOf(uint32_t actor) { return (uint64_t(LoadBE32(actor + 8)) << 32) | LoadBE32(actor + 12); }
+    uint64_t RawName(uint32_t actor) { return (uint64_t(LoadBE32(actor + 8)) << 32) | LoadBE32(actor + 12); }
+
+    // Client: this machine's name of an actor -> the host's (PairCharacters). Empty on a host.
+    std::unordered_map<uint64_t, uint64_t> g_alias;
+
+    // An actor's name in the session.
+    uint64_t NameOf(uint32_t actor)
+    {
+        uint64_t name = RawName(actor);
+        if (g_alias.empty())
+            return name;
+        auto it = g_alias.find(name);
+        return it == g_alias.end() ? name : it->second;
+    }
 
     // Every actor the stream manager holds: the global room and each room.
     std::vector<uint32_t> Actors()
@@ -907,6 +961,8 @@ namespace
 
     // The players of a session (the lobby's roster) who are gone from it: their Crashes go out of the
     // level (RemovePlayer). Not for a session without a lobby (CRASH_MP_ROLE tests: no roster).
+    mp::events::Stream& Events(uint32_t slot);
+
     void DepartedPlayers(PPCContext& ctx, uint8_t* base, Net& n)
     {
         mp::lobby::State state = mp::lobby::GetState();
@@ -919,7 +975,17 @@ namespace
         {
             uint32_t slot = SlotOf(n.slot, i);
             if (std::none_of(roster.begin(), roster.end(), [slot](const mp::lobby::Player& p) { return p.slot == slot; }))
+            {
                 mp::RemovePlayer(ctx, base, i);
+                if (n.role == Role::Host && slot < 32 && !(n.gone & (1u << slot)))
+                {
+                    n.gone |= 1u << slot;  // nothing more to send to it
+                    mp::objectives::PlayerLeft(slot);
+                    Events(slot).Reset();
+                }
+            }
+            else if (slot < 32)
+                n.gone &= ~(1u << slot);
         }
     }
 
@@ -1039,6 +1105,143 @@ namespace
         for (uint32_t k = 1; k < n.players; ++k)
             if (k != except)
                 SendToSlot(n, k, data, size);
+    }
+
+    void ReceivePickup(Net& n, uint32_t slot, const uint8_t* data, size_t size)
+    {
+        if (n.role != Role::Host || size < 8 || n.pickups.size() >= 256)
+            return;
+        uint64_t name = (uint64_t(Get32(data)) << 32) | Get32(data + 4), now = mp::NowMs();
+        n.pickups.push_back({ name, now + PICKUP_WAIT_MS, now + PICKUP_FOR_MS, slot });
+    }
+
+    // Host: an item a client's player took and this machine's copy of that player did not is brought to it, so the
+    // game gives it to that player here too (the objectives that count it are this machine's).
+    void ApplyPickups(PPCContext& ctx, uint8_t* base, Net& n)
+    {
+        if (n.pickups.empty())
+            return;
+        uint64_t now = mp::NowMs();
+        std::erase_if(n.pickups, [&](Net::Pickup& p) {
+            if (now < p.due)
+                return false;
+            uint32_t found = 0;
+            for (uint32_t actor : Actors())
+                if (NameOf(actor) == p.name)
+                {
+                    found = actor;
+                    break;
+                }
+            uint32_t player = PlayerActor(LocalIndex(n.slot, p.slot));
+            uint32_t at = player ? LoadBE32(player + 44) : 0;
+            if (!found || !GuestPointer(at) || now > p.until)
+            {
+                if (mp::Trace())
+                    Log("[mp][pickup] %016llX of player %u: %s", (unsigned long long)p.name, p.slot + 1,
+                        !found ? "taken" : "still here, given up");
+                return true;
+            }
+            float x = LoadF(at + 48), y = LoadF(at + 52) + 0.5f, z = LoadF(at + 56);
+            if (uint32_t physics = FindPhysics(n, found))
+                TeleportPhysics(ctx, base, physics, x, y, z);
+            else if (uint32_t xf = LoadBE32(found + 44); GuestPointer(xf))
+            {
+                StoreF(xf + 48, x);
+                StoreF(xf + 52, y);
+                StoreF(xf + 56, z);
+            }
+            if (mp::Trace())
+                Log("[mp][pickup] %016llX brought to player %u", (unsigned long long)p.name, p.slot + 1);
+            p.due = now + PICKUP_RETRY_MS;
+            return false;
+        });
+    }
+
+    // The reliable game events, one stream per peer (a client has only the host's, slot 0).
+    mp::events::Stream& Events(uint32_t slot)
+    {
+        static mp::events::Stream streams[mp::MAX_PLAYERS];
+        return streams[slot];
+    }
+
+    bool ReceiveEvents(Net& n, const uint8_t* buffer, int got, const sockaddr_in& from)
+    {
+        if (!mp::events::IsPacket(buffer, size_t(got)))
+            return false;
+        uint32_t slot = mp::events::SenderSlot(buffer, size_t(got));
+        if (slot >= mp::MAX_PLAYERS || slot >= n.players || slot == n.slot || (n.role == Role::Client && slot != 0))
+            return true;
+        if (n.role == Role::Host)
+        {
+            std::lock_guard<std::mutex> lock(n.padMutex);
+            if (n.lobbyClient[slot] && !n.useRelay && !SameAddress(from, n.clients[slot]))
+                return true;  // not that player's machine
+        }
+        Events(slot).Receive(buffer, size_t(got), [&n, slot](uint8_t type, const uint8_t* data, size_t size) {
+            if (type == EVENT_PICKUP)
+                ReceivePickup(n, slot, data, size);
+            else
+                mp::objectives::OnEvent(slot, type, data, size);
+        });
+        return true;
+    }
+
+    void SendEvents(Net& n)
+    {
+        for (uint32_t slot = 0; slot < n.players && slot < mp::MAX_PLAYERS; ++slot)
+            if (n.role == Role::Host ? slot != 0 : slot == 0)
+                Events(slot).Tick(mp::NowMs(), uint8_t(n.slot), [&n, slot](const uint8_t* data, size_t size) {
+                    SendToSlot(n, slot, data, size);
+                });
+    }
+
+    // CRASH_MP_TEST_HIT=<ms> (tests): every <ms> this machine's player deals a killing hit to the nearest enemy, the
+    // way one of its attacks would, from CRASH_MP_TEST_HIT_AFTER ms (default 15000) after the level is up.
+    void TestHit(PPCContext& ctx, uint8_t* base, Net& n)
+    {
+        static const int every = EnvInt("CRASH_MP_TEST_HIT"), after = EnvInt("CRASH_MP_TEST_HIT_AFTER");
+        static uint64_t next = 0;
+        if (!every || !mp::InLevel())
+            return;
+        uint64_t now = mp::NowMs();
+        if (!next)
+            next = now + (after ? after : 15000);
+        if (now < next)
+            return;
+        next = now + every;
+        uint32_t player = PlayerActor(0);
+        uint32_t at = player ? LoadBE32(player + 44) : 0;
+        if (!GuestPointer(at))
+            return;
+        uint32_t nearest = 0, damageable = 0;
+        float best = 60.0f * 60.0f, hitpoints = 0;
+        int fodder = 0, alive = 0;
+        for (uint32_t actor : Actors())
+        {
+            uint32_t controller = LoadBE32(actor + 0x1C), xf = LoadBE32(actor + 44);
+            if (!GuestPointer(controller) || LoadBE32(controller) != FODDER_VTABLE || !GuestPointer(xf))
+                continue;
+            fodder++;
+            uint32_t d = FindDamageable(n, actor);
+            float hp = d ? LoadF(LoadBE32(d + DAMAGEABLE_HITPOINTS)) : 0.0f;
+            if (hp <= 0)
+                continue;
+            alive++;
+            float dx = LoadF(xf + 48) - LoadF(at + 48), dz = LoadF(xf + 56) - LoadF(at + 56);
+            if (dx * dx + dz * dz >= best)
+                continue;
+            best = dx * dx + dz * dz;
+            nearest = actor;
+            damageable = d;
+            hitpoints = hp;
+        }
+        if (!nearest)
+        {
+            Log("[mp][test] nothing to hit (enemies here %d, alive %d)", fodder, alive);
+            return;
+        }
+        Log("[mp][test] hit %016llX", (unsigned long long)NameOf(nearest));
+        LandHit(ctx, base, damageable, -double(hitpoints), player);
     }
 
     void Flush(Net& n, std::vector<uint8_t>& packet, uint32_t count)
@@ -1201,7 +1404,7 @@ namespace
                 }
                 continue;
             }
-            if (ReceiveActions(n, buffer, got, from))
+            if (ReceiveEvents(n, buffer, got, from) || ReceiveActions(n, buffer, got, from))
                 continue;
             if (got >= 4 && Get32(buffer) == HIT_MAGIC)
                 ReceiveHit(n, buffer, got, from);
@@ -1426,10 +1629,67 @@ namespace
         mp::hybrid::MaybeLogMetrics(mp::hybrid::Peer(0), mp::NowMs());
     }
 
+    // CRASH_MP_DIGEST_MS: how often the host sends its world digest (default 2000; 0 = off). Hybrid only.
+    uint64_t DigestMs()
+    {
+        static const uint64_t ms = [] {
+            const char* e = getenv("CRASH_MP_DIGEST_MS");
+            return e && *e ? uint64_t(strtoull(e, nullptr, 10)) : uint64_t(2000);
+        }();
+        return ms;
+    }
+
+    // An actor as the digest sees it: name, hitpoints, class (its controller's vtable) and where it is.
+    bool DigestOf(PPCContext& ctx, uint8_t* base, uint32_t actor, mp::hybrid::DigestEntry& e)
+    {
+        Record r;
+        if (!Read(ctx, base, actor, r))
+            return false;
+        e.name = r.name;
+        e.hitpoints = r.hitpoints;
+        uint32_t controller = LoadBE32(actor + 0x1C);
+        e.kind = GuestPointer(controller) ? LoadBE32(controller) : 0;
+        e.pos[0] = r.m[9];
+        e.pos[1] = r.m[10];
+        e.pos[2] = r.m[11];
+        return true;
+    }
+
+    // Host: every actor's name, hitpoints, class and place, to every client (Unreliable; the client compares,
+    // CompareDigest).
+    static void HybridSendWorldDigest(PPCContext& ctx, uint8_t* base, Net& n, uint64_t now)
+    {
+        if (!mp::hybrid::Enabled() || !DigestMs() || now - n.lastDigest < DigestMs())
+            return;
+        n.lastDigest = now;
+        std::vector<mp::hybrid::DigestEntry> entries;
+        for (uint32_t actor : Actors())
+        {
+            mp::hybrid::DigestEntry e;
+            if (DigestOf(ctx, base, actor, e))
+                entries.push_back(e);
+        }
+        std::vector<std::vector<uint8_t>> chunks = mp::hybrid::EncodeWorldDigest(uint32_t(n.frames), entries.data(), entries.size());
+        for (uint32_t peer = 1; peer < n.players; ++peer)
+        {
+            mp::hybrid::PeerState& ps = mp::hybrid::Peer(peer);
+            ps.active = true;
+            for (const auto& pl : chunks)
+            {
+                std::vector<uint8_t> wire = mp::hybrid::BuildPacket(ps, mp::proto::Channel::Unreliable,
+                                                                    mp::proto::Msg::WorldDigest, uint8_t(n.slot),
+                                                                    uint32_t(n.frames), pl, mp::NowMs());
+                if (!wire.empty())
+                    SendToSlot(n, peer, wire.data(), wire.size());
+            }
+        }
+    }
+
     void HostTick(PPCContext& ctx, uint8_t* base, Net& n)
     {
         HostReceive(n);
         ApplyHits(ctx, base, n);
+        ApplyPickups(ctx, base, n);
         HostTestTeleport(ctx, base);
         uint64_t now = mp::NowMs();
         n.frames++;
@@ -1493,6 +1753,7 @@ namespace
         Flush(n, packet, count);
         n.snapshots++;
         HybridSendPlayerSnapshot(ctx, base, n);
+        HybridSendWorldDigest(ctx, base, n, now);
         if (mp::Trace() && now - n.lastSyncTrace >= 250)
         {
             n.lastSyncTrace = now;
@@ -1513,6 +1774,208 @@ namespace
             n.lastStats = now;
             n.snapshots = n.records = n.packets = n.bytes = 0;
         }
+    }
+
+    // Client: one chunk of the host's world digest. A digest is complete when all its chunks came; a chunk of an
+    // older tick is dropped, a newer tick starts over (a lost chunk loses only its digest).
+    void ReceiveDigestChunk(Net& n, const uint8_t* payload, size_t size)
+    {
+        uint32_t tick = 0;
+        uint8_t index = 0, chunks = 0;
+        std::vector<mp::hybrid::DigestEntry> part;
+        if (!mp::hybrid::DecodeWorldDigestChunk(payload, size, tick, index, chunks, part))
+            return;
+        if (n.digest.chunks && tick < n.digest.tick)
+            return;  // an older digest
+        if (n.digest.ready && tick == n.digest.tick)
+            return;  // this one is complete already
+        if (tick != n.digest.tick || n.digest.chunks != chunks || n.digest.got.size() != chunks)
+        {
+            n.digest.tick = tick;
+            n.digest.chunks = chunks;
+            n.digest.parts.assign(chunks, {});
+            n.digest.got.assign(chunks, false);
+            n.digest.ready = false;
+        }
+        if (n.digest.got[index])
+            return;
+        n.digest.parts[index] = std::move(part);
+        n.digest.got[index] = true;
+        if (std::find(n.digest.got.begin(), n.digest.got.end(), false) != n.digest.got.end())
+            return;
+        n.digest.entries.clear();
+        for (const auto& p : n.digest.parts)
+            n.digest.entries.insert(n.digest.entries.end(), p.begin(), p.end());
+        n.digest.ready = true;
+    }
+
+    // Client: the same enemy under another number (each machine's spawners count their own). The host's name is
+    // given to the unmatched local character of its class nearest to it, which is then mirrored, hit and removed
+    // as that one; without this it stood where this machine's AI left it, and the host's enemy was not seen.
+    constexpr float PAIR_REACH = 30.0f;
+
+    void PairCharacters(PPCContext& ctx, uint8_t* base, Net& n)
+    {
+        std::unordered_map<uint64_t, const mp::hybrid::DigestEntry*> host;
+        for (const auto& e : n.digest.entries)
+            host[e.name] = &e;
+        std::vector<uint32_t> actors = Actors();
+        std::unordered_set<uint64_t> raw, claimed;
+        for (uint32_t actor : actors)
+            raw.insert(RawName(actor));
+        std::erase_if(g_alias, [&](const auto& a) {
+            return !raw.count(a.first) || !host.count(a.second) || raw.count(a.second);
+        });
+        struct Free
+        {
+            uint64_t raw;
+            mp::hybrid::DigestEntry e;
+        };
+        std::vector<Free> unmatched;
+        for (uint32_t actor : actors)
+        {
+            uint64_t name = NameOf(actor);
+            claimed.insert(name);
+            mp::hybrid::DigestEntry e;
+            if (!host.count(name) && IsCharacter(actor) && DigestOf(ctx, base, actor, e))
+                unmatched.push_back({ RawName(actor), e });
+        }
+        for (const auto& [name, h] : host)
+        {
+            if (claimed.count(name))
+                continue;
+            size_t best = unmatched.size();
+            float reach = PAIR_REACH * PAIR_REACH;
+            for (size_t i = 0; i < unmatched.size(); ++i)
+            {
+                if (unmatched[i].e.kind != h->kind)
+                    continue;
+                float dx = unmatched[i].e.pos[0] - h->pos[0], dy = unmatched[i].e.pos[1] - h->pos[1],
+                      dz = unmatched[i].e.pos[2] - h->pos[2];
+                if (float d = dx * dx + dy * dy + dz * dz; d < reach)
+                    reach = d, best = i;
+            }
+            if (best == unmatched.size())
+                continue;
+            g_alias[unmatched[best].raw] = name;
+            n.absentFor.erase(unmatched[best].raw);
+            if (mp::Trace())
+                Log("[mp][pair] local %016llX is the host's %016llX", (unsigned long long)unmatched[best].raw,
+                    (unsigned long long)name);
+            unmatched.erase(unmatched.begin() + best);
+        }
+    }
+
+    // Client: the host's digest against this machine's actors. A name only one side has, or whose hitpoints
+    // differ (players excluded: each machine keeps its own), is a mismatch; one seen on two digests in a row is
+    // persistent and gets logged with its numbers. Run on the game thread, in the level.
+    void CompareDigest(PPCContext& ctx, uint8_t* base, Net& n)
+    {
+        if (!n.digest.ready)
+            return;
+        n.digest.ready = false;
+        PairCharacters(ctx, base, n);
+        std::unordered_map<uint64_t, mp::hybrid::DigestEntry> host;
+        for (const auto& e : n.digest.entries)
+            host[e.name] = e;
+        std::unordered_map<uint64_t, mp::hybrid::DigestEntry> local;
+        for (uint32_t actor : Actors())
+        {
+            mp::hybrid::DigestEntry e;
+            if (DigestOf(ctx, base, actor, e))
+                local[e.name] = e;
+        }
+        std::unordered_set<uint64_t> players;
+        for (uint32_t i = 0; i < n.players && i < mp::MAX_PLAYERS; ++i)
+            if (uint32_t actor = PlayerActor(i))
+                players.insert(NameOf(actor));
+
+        // H: only the host has it, L: only this machine, P: both, hitpoints differ (players excluded: each
+        // machine keeps its own hitpoints).
+        struct Example
+        {
+            char kind;
+            uint64_t name;
+        };
+        std::unordered_set<uint64_t> now;
+        std::vector<Example> examples;
+        size_t onlyHost = 0, onlyLocal = 0, hpDiff = 0;
+        for (const auto& [name, h] : host)
+        {
+            auto it = local.find(name);
+            if (it == local.end())
+            {
+                onlyHost++;
+                now.insert(name);
+                examples.push_back({ 'H', name });
+            }
+            else if (!players.count(name) && h.hitpoints >= 0 && it->second.hitpoints >= 0 &&
+                     std::fabs(h.hitpoints - it->second.hitpoints) > 0.5f)
+            {
+                hpDiff++;
+                now.insert(name);
+                examples.push_back({ 'P', name });
+            }
+        }
+        for (const auto& [name, l] : local)
+            if (!host.count(name))
+            {
+                onlyLocal++;
+                now.insert(name);
+                examples.push_back({ 'L', name });
+            }
+        // A Collectable or Fodder this machine has and the host does not, in two digests in a row: removed here
+        // (ApplyRemovals). A name that is back on the host starts over.
+        // An item only this machine ever had (a drop it named its own way) stays for its player to take.
+        for (const auto& [name, h] : host)
+            if (h.kind == COLLECTABLE_VTABLE || h.kind == BREAKABLE_VTABLE)
+                n.hostHad.insert(name);
+        for (const auto& [name, l] : local)
+        {
+            bool removable = (l.kind == FODDER_VTABLE ||
+                              ((l.kind == COLLECTABLE_VTABLE || l.kind == BREAKABLE_VTABLE) && n.hostHad.count(name))) &&
+                             !host.count(name);
+            if (!removable)
+            {
+                n.absentFor.erase(name);
+                continue;
+            }
+            // Two digests in a row: an enemy dies as the game kills it (drops and counts included); what is
+            // still here REMOVE_AFTER digests later (or cannot be hit) is deleted.
+            uint32_t absent = ++n.absentFor[name];
+            if (absent == 2 || absent >= REMOVE_AFTER)
+                n.pendingRemove.push_back(name);
+        }
+        std::unordered_set<uint64_t> previous = std::move(n.lastMismatch);
+        n.lastMismatch = now;
+        size_t persistent = 0;
+        for (uint64_t name : now)
+            if (previous.count(name))
+                persistent++;
+        n.digests++;
+        n.digestsPersistent += persistent ? 1 : 0;
+        if (!persistent && n.digests % 10 != 1)
+            return;
+        // Only the persistent ones are named (a transient is not a divergence): class, place, hitpoints.
+        std::string line;
+        int shown = 0;
+        for (const Example& ex : examples)
+        {
+            if (!previous.count(ex.name) || shown++ >= 8)
+                continue;
+            const mp::hybrid::DigestEntry* e = ex.kind == 'L' ? &local[ex.name] : &host[ex.name];
+            char item[160];
+            if (ex.kind == 'P')
+                snprintf(item, sizeof(item), " P%016llX %08X (%.0f,%.0f,%.0f) hp %.1f/%.1f",
+                         (unsigned long long)ex.name, e->kind, e->pos[0], e->pos[1], e->pos[2],
+                         host[ex.name].hitpoints, local[ex.name].hitpoints);
+            else
+                snprintf(item, sizeof(item), " %c%016llX %08X (%.0f,%.0f,%.0f) hp %.1f", ex.kind,
+                         (unsigned long long)ex.name, e->kind, e->pos[0], e->pos[1], e->pos[2], e->hitpoints);
+            line += item;
+        }
+        Log("[mp][world] digest tick=%u host=%zu local=%zu onlyHost=%zu onlyLocal=%zu hpDiff=%zu persistent=%zu:%s",
+            n.digest.tick, host.size(), local.size(), onlyHost, onlyLocal, hpDiff, persistent, line.c_str());
     }
 
     void ClientReceive(Net& n)
@@ -1573,11 +2036,13 @@ namespace
                                 Log("[mp][hybrid] sync tick=%u hash=%08X", tick, hash);
                         }
                     }
+                    else if (h.msg == mp::proto::Msg::WorldDigest)
+                        ReceiveDigestChunk(n, payload, payloadSize);
                 }
                 // Don't continue; also let legacy path ignore it (it won't match CMP2/CMI2 etc.)
                 continue;
             }
-            if (ReceiveActions(n, buffer, got, from))
+            if (ReceiveEvents(n, buffer, got, from) || ReceiveActions(n, buffer, got, from))
                 continue;
             if (got >= int(STAGE_PACKET) && Get32(buffer) == STAGE_MAGIC)
             {
@@ -1629,6 +2094,62 @@ namespace
     }
 
     // After the client's own actor update: every mirrored actor gets the host's transform.
+    // Client: the removals queued by CompareDigest, applied at the end of the actors' update (the game's own
+    // delete request, as the host does for a pickup or a killed enemy). Looked up again from the live lists:
+    // a pointer kept from an earlier frame may be freed. sub_820919F0 does nothing for an actor already queued.
+    void ApplyRemovals(PPCContext& ctx, uint8_t* base, Net& n)
+    {
+        if (n.pendingRemove.empty())
+            return;
+        std::vector<uint64_t> names;
+        names.swap(n.pendingRemove);
+        n.removing = true;
+        for (uint64_t name : names)
+        {
+            uint32_t found = 0;
+            for (uint32_t actor : Actors())
+                if (NameOf(actor) == name)
+                {
+                    found = actor;
+                    break;
+                }
+            if (!found || LoadBE32(found) != CACTOR_VTABLE)
+                continue;
+            uint32_t controller = LoadBE32(found + 0x1C);
+            uint32_t kind = GuestPointer(controller) ? LoadBE32(controller) : 0;
+            if (kind != COLLECTABLE_VTABLE && kind != FODDER_VTABLE && kind != BREAKABLE_VTABLE)
+                continue;
+            auto absent = n.absentFor.find(name);
+            if ((kind == FODDER_VTABLE || kind == BREAKABLE_VTABLE) && absent != n.absentFor.end() && absent->second < REMOVE_AFTER)
+            {
+                uint32_t damageable = FindDamageable(n, found);
+                float hitpoints = damageable ? LoadF(LoadBE32(damageable + DAMAGEABLE_HITPOINTS)) : 0.0f;
+                if (hitpoints <= 0 && damageable)
+                    continue;  // dying already: its drops come at the end of that
+                if (hitpoints > 0)
+                {
+                    n.applyingHitpoints = true;
+                    LandHit(ctx, base, damageable, -double(hitpoints), 0);
+                    n.applyingHitpoints = false;
+                    if (mp::Trace())
+                        Log("[mp][remove] %016llX killed (the host does not have it)", (unsigned long long)name);
+                    continue;
+                }
+            }
+            PPCContext call = ctx;
+            call.r3.u64 = found;
+            call.r4.u64 = 0;
+            sub_820919F0(call, base);
+            n.latest.erase(name);
+            n.absentFor.erase(name);
+            n.removals++;
+            if (mp::Trace())
+                Log("[mp][remove] %016llX class %08X removed (the host does not have it)", (unsigned long long)name, kind);
+        }
+        n.removing = false;
+    }
+
+
     void ClientApply(PPCContext& ctx, uint8_t* base, Net& n)
     {
         if (n.latest.empty())
@@ -2308,11 +2829,26 @@ namespace mp
         Log("[mp] net: level up as %s, player %u of %u", n.role == Role::Host ? "host" : "client", n.slot + 1, n.players);
     }
 
-    void LevelLoaded() { g_levelSerial++; }
+    void LevelLoaded()
+    {
+        g_levelSerial++;
+        N().hostHad.clear();
+        g_alias.clear();
+        objectives::LevelLoaded();
+    }
 
     void NetTick(PPCContext& ctx, uint8_t* base)
     {
         Net& n = N();
+        if (n.newSession.exchange(false))
+        {
+            for (uint32_t i = 0; i < mp::MAX_PLAYERS; ++i)
+                Events(i).Reset();
+            mp::objectives::SessionChanged();
+            n.hostHad.clear();
+            g_alias.clear();
+            n.gone = 0;
+        }
         bool inLevel = InLevel();
         if (inLevel != n.wasInLevel)
         {
@@ -2333,7 +2869,11 @@ namespace mp
         if (n.role == Role::Host)
             HostTick(ctx, base, n);
         else if (n.role == Role::Client)
+        {
             ClientReceive(n);
+            if (inLevel && mp::hybrid::Enabled() && DigestMs())
+                CompareDigest(ctx, base, n);
+        }
         if (n.role != Role::None && inLevel)
         {
             mp::actions::Apply(ctx, base, { [](uint64_t name) {
@@ -2345,6 +2885,13 @@ namespace mp
                                            [&n](uint32_t actor) { return FindJacking(n, actor); } });
             if (std::vector<uint8_t> actions = mp::actions::Packet(n.slot); !actions.empty())
                 SendToPeers(n, actions.data(), actions.size());
+        }
+
+        if (n.role != Role::None)
+        {
+            TestHit(ctx, base, n);
+            mp::objectives::Tick();
+            SendEvents(n);
         }
 
         // Hybrid channel maintenance: resend reliable packets, log metrics.
@@ -2375,7 +2922,10 @@ PPC_FUNC(sub_82092668)
 {
     __imp__sub_82092668(ctx, base);
     if (mp::Enabled() && N().role == Role::Client)
+    {
         ClientApply(ctx, base, N());
+        ApplyRemovals(ctx, base, N());
+    }
 }
 
 // CAIManager::vf10 / CObjectiveManager::vf10: skipped on a client with CRASH_MP_SUPPRESS, once its
@@ -2459,6 +3009,8 @@ namespace mp::net
         bool changed = was != n.role || n.slot != slot || n.players != players;
         n.slot = slot;
         n.players = std::clamp<uint32_t>(players, 1, MAX_PLAYERS);
+        if (changed)
+            n.newSession = true;
         if (n.role != ::Role::Host)
             memset(n.lobbyClient, 0, sizeof(n.lobbyClient));
         if (role == Role::Client)
@@ -2541,6 +3093,44 @@ namespace mp::net
         n.useRelay = false;
         n.relayRoom = 0;
         n.lastRelayKeepalive = 0;
+    }
+
+    Role GameRole()
+    {
+        ::Role role = N().role;
+        return role == ::Role::Host ? Role::Host : role == ::Role::Client ? Role::Client : Role::None;
+    }
+
+    void SendEvent(uint32_t slot, uint8_t type, const void* data, size_t size)
+    {
+        if (slot < MAX_PLAYERS)
+            Events(slot).Send(type, data, size);
+    }
+
+    void ActorDeleted(uint8_t* base, uint32_t actor)
+    {
+        Net& n = N();
+        if (n.role != ::Role::Client || n.removing || LoadBE32(actor) != CACTOR_VTABLE)
+            return;
+        uint32_t controller = LoadBE32(actor + 0x1C);
+        if (!GuestPointer(controller) || LoadBE32(controller) != COLLECTABLE_VTABLE)
+            return;
+        uint32_t player = PlayerActor(0);
+        uint32_t mine = player ? LoadBE32(player + 44) : 0, its = LoadBE32(actor + 44);
+        if (!GuestPointer(mine) || !GuestPointer(its))
+            return;
+        float dx = LoadF(mine + 48) - LoadF(its + 48), dy = LoadF(mine + 52) - LoadF(its + 52),
+              dz = LoadF(mine + 56) - LoadF(its + 56);
+        if (dx * dx + dy * dy + dz * dz > PICKUP_REACH * PICKUP_REACH)
+            return;
+        uint64_t name = NameOf(actor);
+        uint8_t data[8];
+        for (int i = 0; i < 8; ++i)
+            data[i] = uint8_t(name >> (56 - i * 8));
+        SendEvent(0, EVENT_PICKUP, data, sizeof(data));
+        if (mp::Trace())
+            Log("[mp][pickup] took %016llX", (unsigned long long)name);
+        (void)base;
     }
 
     bool RelayActive() { return N().useRelay; }
