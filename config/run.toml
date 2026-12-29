@@ -1948,6 +1948,33 @@ env = { CRASH_MP = "1", CRASH_MP_ROLE = "client", CRASH_MP_SUPPRESS = "none", CR
 input = [["@gameplay_ready"], [3, "SHOT"], [4, "LS", 1, 0, 2.5], [6.6, "X"], [7.0, "X"], [7.4, "X"], [7.8, "X"], [8.2, "X"], [8.6, "SHOT"], [9.0, "X"], [9.4, "X"], [10, "SHOT"], [12, "SHOT"], [14, "SHOT"], [18, "SHOT"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }
 
+[profiles.mp_spawn_host]
+description = "Host MP test: spawns mixed enemies/titans near player (mp_spawn_test.lua) for sync testing"
+test = false
+timeout = 120
+audio = false
+userdata_mode = "copy"
+boot = "level:L1_E1"
+skip_cinematics = true
+dev_invincible = true
+dev_lua_file = "tools/dev_lua/mp_spawn_test.lua"
+env = { CRASH_MP = "1", CRASH_MP_ROLE = "host", CRASH_MP_TRACE = "1", CRASH_DEV_DAMAGE_DEBUG = "1", CRASH_RESTART_WINDOW = "0,0,1920,1100" }
+input = [["@gameplay_ready"], [3, "SHOT"], [8, "SHOT"], [15, "SHOT"]]
+expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }
+
+[profiles.mp_spawn_c]
+description = "Client for mp_spawn_host (connects, sees host-spawned enemies/titans)"
+test = false
+timeout = 120
+audio = false
+userdata_mode = "copy"
+boot = "level:L1_E1"
+skip_cinematics = true
+dev_invincible = true
+env = { CRASH_MP = "1", CRASH_MP_ROLE = "client", CRASH_MP_SUPPRESS = "none", CRASH_MP_TRACE = "1", CRASH_DEV_DAMAGE_DEBUG = "1", CRASH_RESTART_WINDOW = "1920,0,1920,1100" }
+input = [["@gameplay_ready"], [3, "SHOT"], [8, "SHOT"], [15, "SHOT"]]
+expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }
+
 [profiles.mp_plantagrande_host]
 description = "Idle L1_E1 host; run together with mp_plantagrande_c (the client goes to the big plant L1_E1_testbreakable3 and hits: a normal hit only drops mojo, in both windows)"
 test = false
