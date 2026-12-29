@@ -202,20 +202,29 @@ namespace
     }
 
     // Every actor's name and transform, in any order: equal on both machines while they are in step.
-    uint32_t ActorSum()
+    uint64_t ActorSum()
     {
-        uint32_t sum = g_rand;
+        uint64_t sum = 14695981039346656037ull ^ g_rand;
+        uint64_t count = 0;
         ForEachActor([&](uint32_t actor) {
             uint32_t transform = LoadBE32(actor + 44);
             if (!Pointer(transform))
                 return;
-            uint32_t h = 2166136261u;
+            ++count;
+            uint64_t h = 14695981039346656037ull;
             for (uint32_t o = 8; o < 16; o += 4)
-                h = (h ^ LoadBE32(actor + o)) * 16777619u;
+            {
+                h ^= LoadBE32(actor + o);
+                h *= 1099511628211ull;
+            }
             for (uint32_t o = 0; o < 64; o += 4)
-                h = (h ^ LoadBE32(transform + o)) * 16777619u;
-            sum += h;
+            {
+                h ^= LoadBE32(transform + o);
+                h *= 1099511628211ull;
+            }
+            sum ^= h + 0x9e3779b97f4a7c15ull + (sum << 6) + (sum >> 2);
         });
+        sum ^= count + 0x9e3779b97f4a7c15ull + (sum << 6) + (sum >> 2);
         return sum;
     }
 

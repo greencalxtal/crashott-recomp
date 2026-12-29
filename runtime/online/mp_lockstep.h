@@ -22,5 +22,5 @@ namespace mp::lockstep
     // `local` is what this player presses now; it takes effect Delay() steps later on both machines. Fills the
     // two pads of `step`, waiting for the other's (10 s, then the connection is given up).
     void Exchange(int step, const XINPUT_GAMEPAD& local, XINPUT_GAMEPAD (&pads)[2]);
-    void Checksum(int step, uint32_t sum);  // every side the same steps
+    void Checksum(int step, uint64_t sum);  // every side the same steps
 }

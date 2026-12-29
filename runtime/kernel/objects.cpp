@@ -290,7 +290,13 @@ uint32_t WaitForObjects(std::span<KernelObject* const> objects, bool waitAll, co
             {
                 g_stepWaits = true;
                 g_dispatcherCondition.notify_all();
-                Log("[sim] loaders released inside a step: it took over 2 s");
+                uintptr_t obj0 = 0;
+                if (loader != g_loaders.end() && !loader->second.objects.empty() && loader->second.objects[0])
+                    obj0 = reinterpret_cast<uintptr_t>(loader->second.objects[0]);
+                Log("[sim] loaders released inside a step: it took over 2 s (kernel steps %llu, stepThread 0x%08X, loader 0x%08X, %zu objects, obj0 %p, waitAll %d)",
+                    static_cast<unsigned long long>(g_steps), uint32_t(g_stepThread.load()), thread,
+                    loader != g_loaders.end() ? loader->second.objects.size() : 0, reinterpret_cast<void*>(obj0),
+                    loader != g_loaders.end() ? int(loader->second.all) : -1);
             }
             loader->second.objects.clear();
             continue;

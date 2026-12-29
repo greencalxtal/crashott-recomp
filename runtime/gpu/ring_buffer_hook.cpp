@@ -18,6 +18,7 @@
 // CRASH_D3D_RING_MB=<n>: secondary ring size (default 32; 0 = the game's own 6 MB).
 
 #include "../diagnostics.h"
+#include "../kernel/objects.h"
 #include "../kernel/kernel.h"
 #include "../kernel/memory.h"
 #include "../platform/platform.h"
@@ -83,6 +84,7 @@ PPC_FUNC(sub_8226C958)
     static const bool enabled = getenv("CRASH_D3D_WAIT_STATS") != nullptr;
     if (!enabled)
     {
+        StepBlocked(CurrentKThread(), "d3d stall");
         __imp__sub_8226C958(ctx, base);
         return;
     }
@@ -141,6 +143,9 @@ PPC_FUNC(sub_8226D968)
     __imp__sub_8226D968(ctx, base);
     if (busy || ctx.r3.u32 == 0)
         return;
+    // During sim lockstep, the step thread spins here waiting for GPU while loaders are held.
+    // Release loaders deterministically at this wait point instead of via 2s wall-clock timeout.
+    StepBlocked(CurrentKThread(), "d3d fence");
     thread_local uint32_t t_steps;
     if (++t_steps % 32 == 0)
         plat::YieldThread();

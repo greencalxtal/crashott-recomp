@@ -29,7 +29,7 @@ static bool SetNonBlocking(socket_t s) { return fcntl(s, F_SETFL, fcntl(s, F_GET
 
 namespace
 {
-    constexpr uint32_t MAGIC = 0x31534C43;  // "CLS1"
+    constexpr uint32_t MAGIC = 0x32534C43;  // "CLS2"
     constexpr int INPUTS = 32, SUMS = 4;    // repeated in every packet: a lost one costs nothing
     constexpr int CHECK_REPORT = 30;        // log every this many matching checksums
 
@@ -40,7 +40,7 @@ namespace
         int32_t first;  // the step of pads[0]
         XINPUT_GAMEPAD pads[INPUTS];
         int32_t sumSteps[SUMS];
-        uint32_t sumValues[SUMS];
+        uint64_t sumValues[SUMS];
     };
 
     int EnvInt(const char* name, int fallback)
@@ -54,7 +54,7 @@ namespace
     bool g_havePeer = false, g_peerReady = false, g_lost = false;
     int g_delay = 6;
     std::map<int, XINPUT_GAMEPAD> g_mine, g_theirs;  // by step
-    std::map<int, uint32_t> g_mySums, g_theirSums;
+    std::map<int, uint64_t> g_mySums, g_theirSums;
     int g_checked = 0, g_desynced = 0;
     std::set<int> g_compared;  // each checksum arrives several times
     std::vector<std::pair<std::chrono::steady_clock::time_point, Packet>> g_delayed;  // a simulated lag
@@ -157,7 +157,8 @@ namespace
         if (mine->second != theirs->second)
         {
             if (!g_desynced++)
-                Log("[lockstep] DESYNC at step %d: %08X here, %08X there", step, mine->second, theirs->second);
+                Log("[lockstep] DESYNC at step %d: %016llX here, %016llX there", step,
+                    static_cast<unsigned long long>(mine->second), static_cast<unsigned long long>(theirs->second));
         }
         else if (++g_checked % CHECK_REPORT == 0)
             Log("[lockstep] step %d: %d checksums equal, %d different", step, g_checked, g_desynced);
@@ -293,7 +294,7 @@ namespace mp::lockstep
             g_theirs.erase(g_theirs.begin());
     }
 
-    void Checksum(int step, uint32_t sum)
+    void Checksum(int step, uint64_t sum)
     {
         g_mySums.emplace(step, sum);
         Compare(step);

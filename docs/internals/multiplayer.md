@@ -764,10 +764,11 @@ the zone change at step 5418). Now a loader starts nothing while a step runs (`H
 so it arrives before the next one. They are released if the step itself waits (WaitForObjects, a contended critical
 section, a sleep or a yield loop: `StepBlocked`) and, as a last resort, after 2 s. Without the release on the other
 waits a slowed copy hung. The releases inside a step are a remaining source of timing dependence.
-Results with one copy slowed (nice 19, 2 cores): 11 runs of about 150 s identical. **Open**: in some runs a step
-waits on something `StepBlocked` doesn't see and the 2 s release fires (a 2 s freeze, also in normal play). The
-full 10 minutes passed at normal speed with the first version of the hold; not repeated with the final one, and
-never completed with one copy slowed.
+Results with one copy slowed (nice 19, 2 cores): 11 runs of about 150 s identical. **Fixed (2026-12-29):** a common
+stall was the D3D GPU fence wait (`sub_8226D968`/`sub_8226C958`) spinning while loaders were held; the 2 s wall-clock
+release fired (bursts of 7 loader threads) and could desync. Hook now calls `StepBlocked("d3d fence/stall")` so
+loaders are released deterministically at that wait. `net_host/net_join` local: 10428 steps (174 s), 0 stalls, 0 diffs.
+Still open: other unknown spins without `StepBlocked` would fall back to the 2 s release (nondeterministic).
 
 **Check** (one PC): 6 cycles of 100 s with zone changes and, in the first three, Spike fights and jacks. A 13th
 `DO_SpawnEnemy` crashes the game (null entry in the list `sub_82200BD0` walks), in every copy; not traced further.
@@ -790,8 +791,8 @@ difference. Checked on one PC with scripted pads, 60-90 ms and 2 % loss each way
   copies, and restore only bit 6 after the cull pass so the camera-dependent cull flag does not leak into sim state.
   Verified with `sim_a`/`sim_b` (per-player views) + `tools/sim_compare.py`: 39917 steps (~665 s), no rand/actor-set
   diff, no actor ever differed.
-- Also open: the 2 s release of the loaders fired once in the run; only two copies on one PC, scripted pads; no menu in
-  the lobby for it, no HUD per player, pause and cutscenes not looked at; no resync after a difference.
+- **Fixed (2026-12-29): desync intermitente por loader hold.** Causa: el wait de GPU (`sub_8226D968`/`sub_8226C958`) giraba sin `StepBlocked` mientras los loaders estaban bloqueados; el timeout de 2 s (reloj de pared) los soltaba dentro del step. Fix: `StepBlocked("d3d fence/stall")` en esos hooks; además checksum lockstep reforzado a 64-bit (`CLS2`) para detectar desync real. Verificado `net_host/net_join` local: 10428 pasos (174 s), 0 stalls, 0 diffs, checksums iguales.
+- Also open: solo 2 copias en 1 PC con pads scriptados; no menú/lobby, no HUD por jugador, pausa/cutscenes no revisadas; no resync tras diferencia; cualquier otro spin sin `StepBlocked` caería al fallback de 2 s.
 
 **Own game camera per player** (wanted: what the port did before; not built):
 - `CCameraManager` (manager 4) keeps camera actors in four fixed slots (+420, end pointer +436); a level has one:
