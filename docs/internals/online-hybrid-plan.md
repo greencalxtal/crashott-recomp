@@ -1,110 +1,98 @@
-# Online co-op: hybrid plan (lockstep replacement)
+# Online co-op: predictive plan (lockstep replacement)
 
-Goal: online co-op that feels like same-screen couch co-op, with each player using their own camera. Up to 4 players in the future. Lockstep is kept only as diagnostic/experiment, not the main path.
+Goal: online co-op that feels like same-screen couch co-op, with each player using their own camera. Up to 4 players. No visible input latency for the local player. Lockstep is diagnostic only.
 
-## Non-negotiables
+## Non-negotiables (as requested)
 
-- No visible divergence of Crash positions/poses/actions between machines. What one player sees is the same world state as others (same-screen couch co-op feel).
+- No visible input latency: local Crash responds instantly.
+- Fully predictive feel (It Takes Two style).
+- No gameplay desync (same game outcome/state), and no obvious teleport/correction of Crashes.
 - Everyone stays in the same place on level change, challenge entry, or cinematic: teleport/warp all players to the same anchor.
-- Must tolerate imperfect network (latency/jitter/loss) and machine stalls better than lockstep.
-- Must not require bit-identical simulation across machines.
+- Must tolerate latency/jitter/loss/machine stalls better than lockstep.
+- Must not require bit-identical simulation.
 
-## Why not lockstep
+## Reality constraint (important)
 
-Lockstep gave identical sim but required full determinism. Measured failures: camera/cull/fade affected sim (fixed), D3D fence wait caused nondeterministic 2s loader release (fixed), and harsh lag/freeze still produced desyncs. It is too fragile for bad networks/machine stalls and for a closed recompiled engine.
+With network latency, two machines cannot show the exact same remote-character position at the same millisecond without delaying local input. The practical "couch co-op" solution is:
+- **Your Crash = instant local prediction** (zero input latency).
+- **Other Crashes = remote proxies** interpolated/smoothed from network state (small visual lag acceptable, no snapping).
+- **Shared world = host-authoritative** so gameplay state is consistent.
+
+This avoids gameplay desync while keeping controls instant. "No different positions" is enforced as: no persistent divergence, no teleport corrections, same authoritative world events/outcomes.
 
 ## Chosen model
 
-**Host-authoritative world + authoritative replicated player state + input sending.**
+**Predictive local player + host-authoritative shared world + replicated remote proxies.**
 
-- The host owns the "truth" for gameplay state.
-- Clients send inputs (buttons/stick/actions) with tick numbers.
-- Host applies inputs in tick order and simulates/advances gameplay.
-- Host broadcasts authoritative snapshots/events (player transforms/anim/state, enemies, mounts, props, triggers).
-- Clients render authoritative state (interpolated between snapshots for smooth display). No client-owned divergent Crash position.
-
-### Position rule (same-screen feel)
-
-To avoid different Crash positions, the displayed Crash transform is authoritative, not locally predicted physics. This means:
-- Local input is sent immediately; visible movement reflects host-applied result.
-- Input-to-motion latency is RTT/2 + buffer (needs tuning). LAN: small. Internet: visible but consistent.
-- Camera may remain locally responsive; the Crash itself must not diverge.
-
-(If later needed, prediction can be added only as camera/animation hinting, never as authoritative position.)
+- Each client owns its local Crash input/feel: apply input immediately.
+- Client sends inputs (tick stamped) to host.
+- Host runs authoritative world simulation (enemies, props, breakables, triggers, progression, combat arbitration).
+- Host broadcasts snapshots/events.
+- Remote Crashes are rendered from snapshot interpolation + dead-reckoning; corrections are smoothed.
+- Local Crash is reconciled only when host rejects an impossible state (rare); normal case no correction.
 
 ## Authority table
 
 | Entity / system | Owner | Replication |
 |---|---|---|
-| Local player input | owning client | reliable/timed input packets to host |
-| Crash player transform/anim/action state | host (after applying input) | snapshot delta, high priority |
-| Remote players (proxies) | host state | interpolated render only |
+| Local player input/feel | owning client | input packets to host (tick+seq) |
+| Local player immediate movement | owning client (predicted) | state sent to host; host validates |
+| Remote player visual | network proxy | interpolation/extrapolation from snapshots |
 | Enemies/NPC/AI | host | snapshot delta |
-| Mounts/titans/jacks | host arbitrates; rider provides input intent | reliable events + state snapshot |
-| Breakables/pickups/props | host | reliable spawn/despawn/change events + snapshot |
+| Mounts/titans/jacks | host arbitrates; rider input owner sends intent | reliable events + state snapshot |
+| Breakables/pickups/props | host | reliable events + snapshot |
 | Triggers/level progress/cutscenes | host | reliable events |
-| Zone/challenge transition | host | reliable event + teleport all players to anchor |
-| Pause/menu | host | reliable event (policy TBD) |
+| Zone/challenge transition | host | reliable event + teleport all players to same anchor |
+| Pause/menu | host | reliable event |
 
 ## Protocol
 
-- UDP transport (reuse `mp_net.cpp`).
-- Two channels:
-  - **Unreliable sequenced**: snapshots (latest wins), inputs (recent window resent).
-  - **Reliable ordered**: join/leave, zone change, spawn/despawn, jack/mount, cutscene, resync.
-- Every packet carries tick/seq/ack bitfield.
-- Snapshot rate target: 20-30 Hz; interpolation buffer 100-150 ms (tunable).
-- Input rate: every local tick (60 Hz) or bundled.
-- Max players: 4 (reserve IDs/slots now).
+- UDP (`mp_net.cpp`).
+- Unreliable sequenced: inputs (rolling window), snapshots (latest wins).
+- Reliable ordered: join/leave, zone/cinematic, spawn/despawn, jack/mount, pickups, resync.
+- Header: magic/version/channel/msg/slot/seq/ack/ackBits/tick.
+- 4 player slots reserved.
+- Snapshot 20-30 Hz, interp buffer 100-150 ms, input 60 Hz.
+- Quantize transforms to reduce bandwidth.
 
 ## Phases
 
-### Phase 0 — Foundation (first)
-1. Document current replication paths (`mp_net`, `mp_players`, `mp_stream`, `mp_actions`).
-2. Add protocol header/types: tick, seq, ack, reliable/unreliable channel, player slot IDs (0-3).
-3. Add host/client role model that does not depend on lockstep.
-4. Add net harness mode (reuses 2-process local test, lag/loss/freeze) measuring consistency/position error, not bit-identical sim.
+### Phase 0 — Foundation
+1. Freeze lockstep as diagnostic only.
+2. Authority table + protocol types (`mp_proto.h`) + channel/reliability.
+3. Net harness for lag/loss/freeze measuring correction count, position error, event consistency.
 
-### Phase 1 — Authoritative players (core)
-1. Client sends input packets (tick + buttons/stick).
-2. Host applies inputs to the correct player slot.
-3. Host broadcasts authoritative player states (pos/rot/anim/action/mount id).
-4. Clients render remote and local players from authoritative state (smoothed).
-5. Remove local divergent position ownership; no two different visible positions.
-6. Verify 2 players, then 4 slots.
+### Phase 1 — Instant local player, remote proxy
+1. Local Crash: apply input locally every tick (no wait).
+2. Send input packets with tick/seq.
+3. Receive remote player snapshots and render proxy with interpolation.
+4. Smooth correction for remote proxy only; no hard snap except teleport/resync.
+5. Keep camera local.
 
-### Phase 2 — World sync
-1. Host-owned enemy/NPC snapshot replication (priority/nearest).
-2. Breakables/pickups/props: reliable events + periodic state.
-3. Spawn/despawn IDs stable across machines.
-4. Zone/challenge/cinematic: host event + teleport everyone to same anchor.
+### Phase 2 — Host-authoritative shared world
+1. Host simulates/owns enemies, breakables, pickups, props.
+2. Replicate by priority/distance; stable entity IDs.
+3. Reliable events for spawns/despawns/state changes.
 
-### Phase 3 — Combat/mounts
-1. Jack/mount/dismount as reliable events with host arbitration.
-2. Stun/hit/damage events authoritative from host.
-3. Mount rider input forwarded; mount transform replicated.
+### Phase 3 — Combat/mounts/cutscenes
+1. Jack/mount/dismount reliable events, host arbitration.
+2. Hit/stun/damage host-authoritative.
+3. Zone change/cinematic: reliable event, teleport all to same anchor.
 
 ### Phase 4 — Robustness
-1. Full snapshot resync on join, desync signal, or zone load.
-2. Freeze/disconnect handling: timeout, pause/reconnect policy, resync.
-3. Metrics/log overlay: RTT, loss, jitter, correction count, snapshot bytes.
+1. Full resync snapshot on join/reconnect/zone load/desync signal.
+2. Freeze handling: timeout + reconnect/resync (no silent divergence).
+3. Metrics overlay/log.
 
 ### Phase 5 — Product
-1. Lobby/menu host+join.
-2. Per-player camera/HUD.
-3. 2 real PCs (Windows/Linux), bad-network tests.
+1. Lobby/menu, 4-player slots.
+2. Per-player HUD/camera polish.
+3. Real 2-PC tests.
 
-## Tests (every phase)
+## Immediate next steps
 
-- 2 local processes, simulated lag/jitter/loss/freeze (extend `tools/lockstep_test.py`).
-- Assertions: no position divergence beyond interpolation epsilon; same zone/progress/events.
-- Scenarios: walk/fight, jack titan, breakables, zone change, cinematic, 5s freeze, 10% loss.
-- Later: 3-4 players.
-
-## Immediate next implementation steps
-
-1. Write this plan in repo (done).
-2. Add/extend net test harness for "position error" reporting mode.
-3. Introduce protocol structs/channel IDs in `runtime/online/`.
-4. Prototype host-applied input + authoritative player transform broadcast for 2 players.
-5. Keep lockstep code behind flag for diagnosis.
+1. Keep plan in repo (done).
+2. Implement reliable/unreliable channel layer over `mp_net`.
+3. Implement local-input immediate apply path for slot owner.
+4. Implement snapshot encode/decode + proxy interpolation for remote Crashes.
+5. Add host arbitration hooks for world entities.
