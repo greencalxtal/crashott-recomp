@@ -141,6 +141,5 @@ This avoids gameplay desync while keeping controls instant. "No different positi
 - `mp_m3_host` + `mp_m3_client` (75-90 s fight, hybrid): 0 crashes. The digest shows the remaining divergences:
   seven host-only Collectables (`82016A6C`, drops from the host's kills) for about 6 s, one host-only Accessory
   (`8201662C`) early, and client-only Fodder removed by `ApplyRemovals`. It ends 439 = 439.
-- Still open: drops the host creates from kills, which the client does not create at the same time (sub_821A7590
-  path), and accessories. Next step if drops must match: host-authoritative spawn events for drops, which needs
-  the spawn replay design in the Sonnet plan (sub_821363E8 with the same arguments on the client).
+- Drops are now created by the host only (`sub_82136848`, see multiplayer.md "Dropped items"). `sub_821A7590` is
+  `ObjectDropper` (falling logs and bombs), not the drop path. Still open: accessories.

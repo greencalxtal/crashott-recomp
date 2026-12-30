@@ -186,9 +186,9 @@ jugador está junto al otro en las dos pantallas.
 
 Todo probado en un solo PC, con dos o tres juegos a la vez. Queda pendiente:
 
-- **Objetos sueltos.** El punto 2 de 1.2 (solo el host crea los objetos soltados) no está hecho: cada PC sigue creando
-  los suyos, se emparejan y se borra lo que sobra. En algunas pasadas un objeto queda en una sola pantalla: el que solo
-  tiene el cliente se borra a los 3 s; el que solo tiene el host puede quedarse. El mojo no cambia (es el del host).
+- **Objetos sueltos.** Hecho: solo el host los crea, el cliente copia cada uno con el mismo nombre
+  (`CRASH_MP_DROPS=0` vuelve a lo anterior) y en cada PC solo recoge su propio jugador. El cliente los ve aparecer y
+  desaparecer con el retraso de la red. Sin probar: que los dos toquen a la vez un objeto de vida (gana el host).
 - **Cinemáticas de mitad de nivel.** Según el código llegan al cliente al repetir los objetivos, pero el cliente no
   espera a que terminen para seguir con el paso siguiente. Los vídeos no se envían. Sin probar.
 - **Con 3 o más jugadores**, el aviso de distancia del host lo decide el último cliente que habló.

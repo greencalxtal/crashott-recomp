@@ -40,6 +40,7 @@
 #include "mp_watch.h"
 #include "mp_actions.h"
 #include "mp_colors.h"
+#include "mp_drops.h"
 #include "mp_follow.h"
 #include "mp_hybrid.h"
 #include "mp_lobby.h"
@@ -1136,6 +1137,7 @@ namespace
                 {
                     n.gone |= 1u << slot;  // nothing more to send to it
                     n.playedHere[slot] = false;
+                    mp::drops::PlayerLeft(slot);
                     if (n.role == Role::Host)
                     {
                         mp::objectives::PlayerLeft(slot);
@@ -1348,9 +1350,22 @@ namespace
         if (n.role != Role::Client || size < 8)
             return;
         uint64_t name = (uint64_t(Get32(data)) << 32) | Get32(data + 4);
+        mp::drops::Gone(name);
         for (uint32_t actor : Actors())
             if (NameOf(actor) == name)
             {
+                uint32_t controller = LoadBE32(actor + 0x1C);
+                if (GuestPointer(controller) && LoadBE32(controller) == COLLECTABLE_VTABLE)
+                {
+                    // Gone at once. Only this machine's player collects here (mp_drops.cpp), and its flight is over
+                    // before the host could take the same item for it: one still flying was won by someone else.
+                    if (mp::drops::Enabled())
+                    {
+                        n.absentFor[name] = REMOVE_AFTER;
+                        n.pendingRemove.push_back(name);
+                    }
+                    return;
+                }
                 uint32_t d = FindDamageable(n, actor);
                 if (!d || LoadF(LoadBE32(d + DAMAGEABLE_HITPOINTS)) > 0)
                     return;  // still up here: the digests see to it
@@ -1444,6 +1459,8 @@ namespace
                 ReceivePickup(n, slot, data, size);
             else if (type == EVENT_GONE)
                 ReceiveGone(n, data, size);
+            else if (type == mp::drops::EVENT_DROP && n.role == Role::Client)
+                mp::drops::Receive(data, size);
             else if ((type == EVENT_STUN && size >= 12) || (type == EVENT_REACT && size >= 20))
             {
                 Net::Reaction r;
@@ -2324,7 +2341,7 @@ namespace
         }
         std::vector<const mp::hybrid::DigestEntry*> freeHost;  // the host's collectables no local actor has
         for (const auto& e : n.digest.entries)
-            if (e.kind == COLLECTABLE_VTABLE && !here.count(e.name))
+            if (e.kind == COLLECTABLE_VTABLE && !here.count(e.name) && !mp::drops::Knows(e.name))
                 freeHost.push_back(&e);
         if (locals.empty() || freeHost.empty())
             return;
@@ -2459,6 +2476,11 @@ namespace
                 examples.push_back({ 'P', name });
             }
         }
+        std::vector<uint64_t> lacking;
+        for (const Example& e : examples)
+            if (e.kind == 'H')
+                lacking.push_back(e.name);
+        mp::drops::Missing(lacking);
         for (const auto& [name, l] : local)
             if (!host.count(name))
             {
@@ -3861,6 +3883,7 @@ namespace mp
         n.level = LoadBE32(LEVEL_MANAGERS + LEVEL_INDEX) + 1;
         n.elsewhereSince = 0;
         mp::actions::Reset();
+        mp::drops::NewLevel(n.level);
         memset(n.lookDone, 0, sizeof(n.lookDone));
         memset(n.interests, 0, sizeof(n.interests));
         memset(n.lastSnap, 0, sizeof(n.lastSnap));
@@ -3921,6 +3944,7 @@ namespace mp
             for (uint32_t i = 0; i < mp::MAX_PLAYERS; ++i)
                 Events(i).Reset(), mp::actions::PlayerLeft(i);
             mp::objectives::SessionChanged();
+            mp::drops::SessionReset();
             n.hostHad.clear();
             g_alias.clear();
             n.gone = 0;
@@ -4240,6 +4264,30 @@ static void TraceNpcs(Net& n)
     }
 }
 
+namespace
+{
+    mp::drops::Link DropsLink(Net& n)
+    {
+        mp::drops::Link link;
+        link.host = n.role == Role::Host;
+        link.client = n.role == Role::Client;
+        link.players = n.players;
+        link.mySlot = n.slot;
+        link.level = n.level;
+        link.elsewhere = link.client && Elsewhere(n, n.hostLevel);
+        {
+            std::lock_guard<std::mutex> lock(n.padMutex);
+            for (uint32_t slot = 0; slot < mp::MAX_PLAYERS && slot < 32; ++slot)
+                if (n.remoteInPlay[slot])
+                    link.inPlay |= 1u << slot;
+        }
+        link.actors = &Actors;
+        link.name = &NameOf;
+        link.playerActor = &PlayerActor;
+        return link;
+    }
+}
+
 // CActorManager::vf10: the actors' update; on a client the host's transforms go in right after it.
 PPC_FUNC(sub_82092668)
 {
@@ -4258,6 +4306,8 @@ PPC_FUNC(sub_82092668)
         FollowPlayers(N()), FollowRiders(N());
     if (N().role == Role::Client)
         ApplyRemovals(ctx, base, N());
+    if (mp::InLevel())
+        mp::drops::Tick(ctx, base, DropsLink(N()));
 }
 
 // CAIManager::vf10 / CObjectiveManager::vf10: skipped on a client with CRASH_MP_SUPPRESS, once its
@@ -4456,6 +4506,7 @@ namespace mp::net
             if (LoadBE32(controller) != FODDER_VTABLE && LoadBE32(controller) != COLLECTABLE_VTABLE)
                 return;
             uint64_t name = NameOf(actor);
+            mp::drops::Gone(name);
             uint8_t data[8];
             for (int i = 0; i < 8; ++i)
                 data[i] = uint8_t(name >> (56 - i * 8));
@@ -4474,6 +4525,7 @@ namespace mp::net
         if (dx * dx + dy * dy + dz * dz > PICKUP_REACH * PICKUP_REACH)
             return;
         uint64_t name = NameOf(actor);
+        mp::drops::PickedUp(name);
         uint8_t data[8];
         for (int i = 0; i < 8; ++i)
             data[i] = uint8_t(name >> (56 - i * 8));

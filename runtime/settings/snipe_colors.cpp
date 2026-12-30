@@ -56,6 +56,7 @@
 #include "../kernel/kernel.h"
 #include "../kernel/memory.h"
 #include "../platform/image.h"
+#include "../online/mp_drops.h"
 
 #include <algorithm>
 #include <atomic>
@@ -518,7 +519,9 @@ PPC_FUNC(sub_821363E8)
             ctx.r3.u64 = g_blueTemplateName;
         }
     }
+    uint32_t templateName = ctx.r3.u32, matrix = ctx.r6.u32;
     __imp__sub_821363E8(ctx, base);
+    mp::drops::Created(base, templateName, matrix, ctx.r3.u32);
 }
 
 // Tests: CRASH_FORCE_SKIN_VARIANT=<n> after the game's own pick (r3 = the character drawable).

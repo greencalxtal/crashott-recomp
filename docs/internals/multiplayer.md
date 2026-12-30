@@ -18,6 +18,7 @@ opened from the main menu's MULTIPLAYER** ("Lobby" below); with it off no hook c
 | `CRASH_MP_SLOT=<n>` | client: its player, 1-7 (default 1; UDP port + slot); the host is 0 |
 | `CRASH_MP_SNAP=<units>` | client: a player further than this from the host's record is put back through its physics (default 1.0) |
 | `CRASH_MP_MAX_DISTANCE=<units>` | client: a player further than this from the host for 10 s is brought back beside the host; back within the limit minus 10 units cancels the countdown (default 120, 0 turns it off) |
+| `CRASH_MP_DROPS=0` | each machine drops its own mojo and items again; by default only the host creates them and the clients copy them (same on every machine) |
 | `CRASH_MP_CHARACTER_SMOOTH=0` | client, tests: draw enemies where the host's records put them, without smoothing between records |
 | `CRASH_MP_CHARACTER_FOLLOW=1` | client, tests: the enemies' physics moves to the host's place every frame (measured worse: off) |
 | `CRASH_MP_CHARACTER_LATE=0` | client, tests: enemies are not placed again after the physics step (the picture then shows the client's own AI) |
@@ -870,3 +871,14 @@ machine is slower).
 | M2 client input drives a Crash on the host | **first slice done** (the host's native P2 on the client's pad, both players on foot from the start, physics teleports, above); input mirroring for animation and local prediction, above); players 3-4 as native Crashes on their own controllers, 4 machines, above; left: snap against time-aligned records over real latency | 1-2 weeks left |
 | M3 combat / enemies / level change, up to 4 | **first slice done** (same enemies on both machines, host hitpoints and deaths, above); fight-tree node sync (animation), spawn/despawn and death events, jacking titans (titan = host actor ridden by a puppet), objectives/cinematics/level change as host events, death/respawn per player | 5-8 weeks |
 | M4 lobby, colour select, internet | **first slice done** (MULTIPLAYER menu, LAN list, code, password, kick, options, "Lobby" above); colour select done ("Colours"); left: protocol versioning / reliability layer, STUN hole punching + TURN relay on a small VPS, reconnect | 3-4 weeks (+ VPS) |
+
+## Dropped items
+
+Loose items from enemies and breakables (mojo, health, extra life, free jack, multiplier) all come out of
+`CSpawnerBehaviour`'s spawn loop, `sub_82136848`. Only the host runs it (`runtime/online/mp_drops.cpp`): it sends each
+item (`EVENT_DROP`: template, name, place, direction, speed, collector). A client zeroes the collectable counts of its
+own spawners and makes the host's item with `sub_821363E8`, giving it the host's name, so pickups and removals match by
+name. A player that enters the level gets what lies around; an item the host's digest still has and the client lost is
+made again. Level items and objective spawns are not drops and are left alone.
+On a client only its own player collects (the touch, message 9/4 in `sub_8210CB70`, is ignored for the other players'
+copies); what the host's players take goes away when the host says it is gone.
