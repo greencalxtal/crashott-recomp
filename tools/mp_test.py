@@ -80,6 +80,12 @@ DONE_RE = re.compile(r"done steps=(\d+) failed=(\d+)")
 # The runtime's own lines, one per interval (the counters start over after each).
 PACING_RE = re.compile(r"present pacing: (\d+) frames, avg ([\d.]+) ms, max ([\d.]+) ms, (\d+) over 50 ms")
 CORRECTIONS_RE = re.compile(r"characters up to ([\d.]+) off before the write, (\d+) moved")
+# A dropped item's reward: the client logs "took" when its own player's flight of it finished (possibly twice for the
+# same name); the host logs "won by player n" (1 = host, 2 = client) for a dropped item only. Level items have no
+# "won by" line (the host logs "of player n: taken" for them), so they never count here.
+TOOK_RE = re.compile(r"\[mp\]\[pickup\] took ([0-9A-Fa-f]{16})\b")
+WON_RE = re.compile(r"\[mp\]\[drop\] ([0-9A-Fa-f]{16}) won by player (\d+)")
+CLIENT_PLAYER = 2
 
 
 # ------------------------------------------------------------------------------------------------ scenarios
@@ -330,6 +336,17 @@ def compare_checkpoint(name, host, client):
     return out
 
 
+def double_rewards(host_text, client_text):
+    """[(item, [players the host says won it])] for each item the client logged as taken while the host's log says
+    another player won it (n != 2). Names are compared case-insensitively; one entry per name."""
+    took = {name.upper() for name in TOOK_RE.findall(client_text)}
+    won = {}
+    for name, player in WON_RE.findall(host_text):
+        won.setdefault(name.upper(), set()).add(int(player))
+    return [(name, sorted(won[name] - {CLIENT_PLAYER})) for name in sorted(took & set(won))
+            if won[name] - {CLIENT_PLAYER}]
+
+
 def compare_objectives(host_path, client_path):
     """(failed, output of tools/objective_compare.py). Neither log having steps is not a mismatch."""
     if not objective_compare.parse(host_path) and not objective_compare.parse(client_path):
@@ -376,12 +393,12 @@ def analyse(name, host_path, client_path, errors=(), loads=None, states=None, op
         for when, load in zip(("start", "end"), loads):
             if load is not None and load > 2 * cpus:  # two games and the runner are part of the load
                 result["unreliable"].append(f"load {load:.1f} at the {when} with {cpus} CPUs")
-    logs = {}
+    logs, texts = {}, {}
     for side, path in (("host", host_path), ("client", client_path))[:1 if options.get("solo") else 2]:
         if path is None or not Path(path).is_file():
             result["fails"].append(f"{side}: no log")
             continue
-        text = Path(path).read_text(encoding="utf-8", errors="replace")
+        text = texts[side] = Path(path).read_text(encoding="utf-8", errors="replace")
         log = logs[side] = parse_log(text)
         metrics = result["metrics"][side] = parse_metrics(text)
         # A side run under 60 FPS on purpose (--fps-host / --fps-client) takes that long by design.
@@ -423,13 +440,17 @@ def analyse(name, host_path, client_path, errors=(), loads=None, states=None, op
             result["warns"] += [f"checkpoint {cp['name']}: {w}" for w in cp["warns"]]
         if not host and not client:
             result["warns"].append("no checkpoints in either log")
+        for name, players in double_rewards(texts["host"], texts["client"]):
+            result["fails"].append(f"double reward: item {name} won by player {', '.join(map(str, players))} "
+                                   "and also taken by the client")
         failed, result["objectives"] = compare_objectives(host_path, client_path)
         if failed and options.get("reloads"):
             result["warns"].append("objective steps differ: the scenario reloads the client's level, which runs them again")
         elif failed:
             result["fails"].append("objective steps differ (tools/objective_compare.py)")
     if options.get("controls"):
-        result["fails"] = list(errors) + [f for f in result["fails"] if " step " in f or "log" in f or "done line" in f]
+        result["fails"] = list(errors) + [f for f in result["fails"] if " step " in f or "log" in f or "done line" in f
+                                          or f.startswith("double reward")]
     if states is not None:
         absent = [side for side in ("host", "client") if not states.get(side)]
         if absent:

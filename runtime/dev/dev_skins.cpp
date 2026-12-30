@@ -512,6 +512,7 @@ PPC_FUNC(sub_8224E068)
 PPC_FUNC(sub_8224FAD8)
 {
     mp::skins::LevelUnload(ctx, base);
+    mp::LevelUnloading();             // online: what goes now is not news for the others
     __imp__sub_8224FAD8(ctx, base);
     g_inLevel = false;
 }

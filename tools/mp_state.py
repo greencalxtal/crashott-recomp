@@ -506,9 +506,10 @@ def accessories(p):
             if not (mine and its and there and p.usable(mine) and p.usable(its)) or math.dist(its.pos, there.pos) > L["accessory_near"]:
                 continue  # knocked off on the host too
             here = local_offset(row, mine)
-            off = min(math.dist(here, local_offset(r, o)) for r in p.host.window(name, row.t - p.delay, row.t + 50)
-                      if (o := p.host.at(owner, r.t)))
-            samples.append((row.t, off > L["accessory"], off))
+            off = min((math.dist(here, local_offset(r, o)) for r in p.host.window(name, row.t - p.delay, row.t + 50)
+                       if (o := p.host.at(owner, r.t))), default=None)
+            if off is not None:  # None: the host had not seen the owner yet at any of those moments
+                samples.append((row.t, off > L["accessory"], off))
         for a, b, worst in lasting(samples, L["seat_ms"]):
             p.add("accessory", "fail", p.client.rows[name][0], a, b, worst, L["accessory"],
                   f"on the client up to {worst:.2f} off its place on its owner {owner} for {(b - a) / 1000:.1f} s")

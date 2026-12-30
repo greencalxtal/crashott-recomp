@@ -11,6 +11,7 @@
 #include "../cpu/ppc_registers.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -19,6 +20,7 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -486,6 +488,17 @@ namespace
             mp::watch::SetFault(Word(c, 2));  // "fault client <name>": the tests of the tests
             return Status::Ok;
         }
+        if (verb == "stall")
+        {
+            // "stall <host|client> S": this machine's game thread stops for S seconds, as a hang looks to the player.
+            // Only the side named runs it (HostStep sends "stall client" to the client, refuses "stall all").
+            float seconds = std::clamp(Number(c, 2, 1.0f), 0.0f, 25.0f);  // the host waits 30 s for the client's answer
+            mp::watch::Mark("stall " + std::to_string(seconds));
+            Log("[mp][test] stall %.1f s", seconds);
+            std::this_thread::sleep_for(std::chrono::duration<float>(seconds));
+            Log("[mp][test] stall over");
+            return Status::Ok;
+        }
         if (verb == "approach" || verb == "engage")
         {
             // Walks to the nearest enemy as a player would, on the stick, and stands by it or (engage) hits it.
@@ -527,7 +540,7 @@ namespace
     bool IsAction(const std::string& verb)
     {
         for (const char* v : { "approach", "engage", "fault", "teleport", "goto", "hit", "stun", "jack", "level", "killall", "collect", "press", "stick",
-                               "lua", "shot" })
+                               "lua", "shot", "stall" })
             if (verb == v)
                 return true;
         return false;
@@ -768,6 +781,11 @@ namespace
                 Log("[mp][test] auto \"%s\" %s %s", s.sub.command.text.c_str(), Name(status), s.sub.detail.c_str());
             }
             return Status::Running;
+        }
+        if (verb == "stall" && Word(c, 1) != "host" && Word(c, 1) != "client")
+        {
+            run.detail = "stall needs host or client";  // one side at a time: a freeze of both is "wait" plus a level
+            return Status::Failed;
         }
         if (IsAction(verb))
         {

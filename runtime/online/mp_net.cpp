@@ -1138,6 +1138,8 @@ namespace
                     n.gone |= 1u << slot;  // nothing more to send to it
                     n.playedHere[slot] = false;
                     mp::drops::PlayerLeft(slot);
+                    // Its pending pickups go too: the host would bring the item to a player who is not there (cases 11, 12).
+                    std::erase_if(n.pickups, [slot](const Net::Pickup& p) { return p.slot == slot; });
                     if (n.role == Role::Host)
                     {
                         mp::objectives::PlayerLeft(slot);
@@ -1383,6 +1385,20 @@ namespace
         n.pickups.push_back({ name, now + PICKUP_WAIT_MS, now + PICKUP_FOR_MS, slot });
     }
 
+    // An item goes to the place `at` (a player's transform), half a unit above it: through its physics, else its transform.
+    void MoveOnto(PPCContext& ctx, uint8_t* base, Net& n, uint32_t actor, uint32_t at)
+    {
+        float x = LoadF(at + 48), y = LoadF(at + 52) + 0.5f, z = LoadF(at + 56);
+        if (uint32_t physics = FindPhysics(n, actor))
+            TeleportPhysics(ctx, base, physics, x, y, z);
+        else if (uint32_t xf = LoadBE32(actor + 44); GuestPointer(xf))
+        {
+            StoreF(xf + 48, x);
+            StoreF(xf + 52, y);
+            StoreF(xf + 56, z);
+        }
+    }
+
     // Host: an item a client's player took and this machine's copy of that player did not is brought to it, so the
     // game gives it to that player here too (the objectives that count it are this machine's).
     void ApplyPickups(PPCContext& ctx, uint8_t* base, Net& n)
@@ -1409,15 +1425,7 @@ namespace
                         !found ? "taken" : "still here, given up");
                 return true;
             }
-            float x = LoadF(at + 48), y = LoadF(at + 52) + 0.5f, z = LoadF(at + 56);
-            if (uint32_t physics = FindPhysics(n, found))
-                TeleportPhysics(ctx, base, physics, x, y, z);
-            else if (uint32_t xf = LoadBE32(found + 44); GuestPointer(xf))
-            {
-                StoreF(xf + 48, x);
-                StoreF(xf + 52, y);
-                StoreF(xf + 56, z);
-            }
+            MoveOnto(ctx, base, n, found, at);
             if (mp::Trace())
                 Log("[mp][pickup] %016llX brought to player %u", (unsigned long long)p.name, p.slot + 1);
             p.due = now + PICKUP_RETRY_MS;
@@ -1461,6 +1469,16 @@ namespace
                 ReceiveGone(n, data, size);
             else if (type == mp::drops::EVENT_DROP && n.role == Role::Client)
                 mp::drops::Receive(data, size);
+            else if (type == mp::drops::EVENT_CLAIM)
+            {
+                if (n.role == Role::Host)
+                    mp::drops::ReceiveClaim(slot, data, size);
+            }
+            else if (type == mp::drops::EVENT_TAKEN)
+            {
+                if (n.role == Role::Client)
+                    mp::drops::ReceiveTaken(data, size);
+            }
             else if ((type == EVENT_STUN && size >= 12) || (type == EVENT_REACT && size >= 20))
             {
                 Net::Reaction r;
@@ -1849,6 +1867,7 @@ namespace
     // Installed before the objectives' first update of each level (the counts start again) and checked
     // again every 2 s (a script that defines the function again). CRASH_MP_SPAWN_NAMES=0 (tests): the game's names.
     uint32_t g_levelSerial = 0;
+    bool g_unloading = false;  // between a level's unload and the next load: its deletions are not sent
 
     void SpawnNames(PPCContext& ctx, uint8_t* base)
     {
@@ -3864,6 +3883,7 @@ namespace mp
         n.digest.ready = false;  // a digest of the last level is not this one's
         n.motion.clear();
         n.lastHit.clear();
+        n.pickups.clear();  // a pickup of the last level is not this one's (cases 11, 12)
         n.reactions.clear();
         std::fill(std::begin(n.playedHere), std::end(n.playedHere), false);
         mp::tether::Reset();
@@ -3891,11 +3911,16 @@ namespace mp
         Log("[mp] net: level up as %s, player %u of %u", n.role == Role::Host ? "host" : "client", n.slot + 1, n.players);
     }
 
+    void LevelUnloading() { g_unloading = true; }
+
     void LevelLoaded()
     {
+        g_unloading = false;
         g_levelSerial++;
         N().hostHad.clear();
+        N().pickups.clear();  // the last level's pending pickups (cases 11, 12)
         g_alias.clear();
+        mp::drops::Reloaded();  // cases 5, 6: the drop table starts again
         objectives::LevelLoaded();
         test::LevelLoaded();
     }
@@ -4266,6 +4291,32 @@ static void TraceNpcs(Net& n)
 
 namespace
 {
+    // Client: a drop goes onto a player's place (its touch counts there), and a drop that lost its race is cut from
+    // its flight the way a collectable the host lacks is (ApplyRemovals, which sends nothing when it deletes it).
+    bool BringDrop(PPCContext& ctx, uint8_t* base, uint64_t name, uint32_t index)
+    {
+        uint32_t found = 0;
+        for (uint32_t actor : Actors())
+            if (NameOf(actor) == name)
+            {
+                found = actor;
+                break;
+            }
+        uint32_t player = PlayerActor(index);
+        uint32_t at = player ? LoadBE32(player + 44) : 0;
+        if (!found || !GuestPointer(at))
+            return false;
+        MoveOnto(ctx, base, N(), found, at);
+        return true;
+    }
+
+    void RemoveDrop(uint64_t name)
+    {
+        Net& n = N();
+        n.absentFor[name] = REMOVE_AFTER;
+        n.pendingRemove.push_back(name);
+    }
+
     mp::drops::Link DropsLink(Net& n)
     {
         mp::drops::Link link;
@@ -4284,6 +4335,8 @@ namespace
         link.actors = &Actors;
         link.name = &NameOf;
         link.playerActor = &PlayerActor;
+        link.bring = &BringDrop;
+        link.remove = &RemoveDrop;
         return link;
     }
 }
@@ -4507,6 +4560,8 @@ namespace mp::net
                 return;
             uint64_t name = NameOf(actor);
             mp::drops::Gone(name);
+            if (g_unloading)
+                return;  // arriving late, it could take a level item of the new load with the same name
             uint8_t data[8];
             for (int i = 0; i < 8; ++i)
                 data[i] = uint8_t(name >> (56 - i * 8));
@@ -4525,6 +4580,8 @@ namespace mp::net
         if (dx * dx + dy * dy + dz * dz > PICKUP_REACH * PICKUP_REACH)
             return;
         uint64_t name = NameOf(actor);
+        if (mp::drops::NotMine(name))
+            return;
         mp::drops::PickedUp(name);
         uint8_t data[8];
         for (int i = 0; i < 8; ++i)

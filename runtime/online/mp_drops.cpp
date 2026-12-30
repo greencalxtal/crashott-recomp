@@ -1,5 +1,6 @@
 #include "mp_drops.h"
 #include "mp.h"
+#include "mp_actions.h"
 #include "../diagnostics.h"
 #include "../kernel/memory.h"
 
@@ -63,6 +64,16 @@ namespace
     std::unordered_set<uint64_t> g_taken;         // client: its own player took them
     std::unordered_map<uint64_t, uint32_t> g_missing;
     uint32_t g_sentTo = 0;                        // host: slots that got what lies around in this level
+    bool g_hostCreates = false;                   // client: the host said it makes the drops (EVENT_DROP of 1 byte)
+    // The touch that counts for a drop: its winner's slot, kept after the drop is gone (a late claim is still answered).
+    std::unordered_map<uint64_t, uint32_t> g_winner;
+    std::unordered_set<uint64_t> g_claimed;       // client: drops this machine's player touched first (EVENT_CLAIM sent)
+    std::unordered_set<uint64_t> g_dropNames;     // client: every drop of this level, also once it is gone
+    std::unordered_set<uint64_t> g_pendingTaken;  // client: drops with a word from the host still to act on
+    std::unordered_map<uint64_t, uint64_t> g_wonAt;  // host: when, so a pickup that never completes frees the item
+    constexpr uint64_t WIN_HOLDS_MS = 6000;          // longer than the host takes to give a claimed item (mp_net.cpp)
+    // Claims and takes as they arrive (name, slot or winner), taken by Tick.
+    std::vector<std::pair<uint64_t, uint32_t>> g_claimsIn, g_takenIn;
 
     bool GuestPointer(uint32_t p) { return (p >= 0x40000000 && p < 0x7F000000) || (p >= 0xA0000000 && p < 0xC0000000); }
 
@@ -219,6 +230,8 @@ namespace
 
         uint32_t collector =
             d.collector == NOBODY ? 0 : g_link.playerActor(LocalIndex(g_link.mySlot, d.collector));
+        if (collector && d.collector == g_link.mySlot)
+            g_claimed.insert(d.name);  // it flies to this machine's player by itself
         if (collector)
         {
             call = ctx;
@@ -240,6 +253,128 @@ namespace
                 d.pos[0], d.pos[1], d.pos[2]);
         return true;
     }
+
+    void PutName(uint8_t* p, uint64_t name)
+    {
+        Put32(p, uint32_t(name >> 32));
+        Put32(p + 4, uint32_t(name));
+    }
+
+    uint64_t GetName(const uint8_t* p) { return uint64_t(Get32(p)) << 32 | Get32(p + 4); }
+
+    // The slot of a game player index (LocalIndex's inverse).
+    uint32_t SlotOf(uint32_t mine, uint32_t index) { return index == 0 ? mine : index - 1 < mine ? index - 1 : index; }
+
+    // The game player index of a toucher (this machine's player is 0), -1 if it is none of the players.
+    int PlayerIndex(uint32_t toucher)
+    {
+        for (uint32_t i = 0; i < g_link.players && i < mp::MAX_PLAYERS; ++i)
+            if (g_link.playerActor(i) == toucher)
+                return int(i);
+        return mp::actions::RiderOf(toucher);
+    }
+
+    // Host: its word on a drop, to every client (a claimant that lost is told by ApplyClaims).
+    void SendTaken(uint32_t slot, uint64_t name, uint32_t winner)
+    {
+        uint8_t data[9];
+        PutName(data, name);
+        data[8] = uint8_t(winner);
+        mp::net::SendEvent(slot, mp::drops::EVENT_TAKEN, data, sizeof(data));
+    }
+
+    void SetWinner(uint64_t name, uint32_t slot)
+    {
+        g_winner[name] = slot;
+        g_wonAt[name] = mp::NowMs();
+        for (uint32_t k = 1; k < g_link.players && k < mp::MAX_PLAYERS; ++k)
+            SendTaken(k, name, slot);
+        if (mp::Trace())
+            Log("[mp][drop] %016llX won by player %u", (unsigned long long)name, slot + 1);
+    }
+
+    // Host: the winner of a drop, dropped once its time is over (the item is still here: nobody got it).
+    void Expire(uint64_t name, uint32_t asker)
+    {
+        auto won = g_winner.find(name);
+        if (won != g_winner.end() && won->second != asker && mp::NowMs() - g_wonAt[name] > WIN_HOLDS_MS)
+            g_winner.erase(won);
+    }
+
+    // Host: the first claim wins; a later claim from another player is answered with the winner.
+    void ApplyClaims(const std::vector<std::pair<uint64_t, uint32_t>>& claims)
+    {
+        for (const auto& [name, slot] : claims)
+        {
+            Expire(name, slot);
+            auto won = g_winner.find(name);
+            if (won == g_winner.end())
+                SetWinner(name, slot);
+            else if (won->second != slot)
+                SendTaken(slot, name, won->second);
+        }
+    }
+
+    // Client: the host's word on a drop this machine may have touched. The winner's copy gets the item (its touch
+    // counts there); a claimant that lost cuts its flight at once. A drop not made here yet waits for it.
+    void ApplyTakes(PPCContext& ctx, uint8_t* base)
+    {
+        std::vector<uint64_t> names(g_pendingTaken.begin(), g_pendingTaken.end());
+        for (uint64_t name : names)
+        {
+            auto won = g_winner.find(name);
+            if (won == g_winner.end())
+            {
+                g_pendingTaken.erase(name);
+                continue;
+            }
+            uint32_t winner = won->second;
+            bool claimed = g_claimed.count(name) != 0;
+            if (!FindActor(name))
+            {
+                auto queued = std::find_if(g_queue.begin(), g_queue.end(),
+                                           [&](const Queued& q) { return q.drop.name == name; });
+                if (queued == g_queue.end())
+                {
+                    g_pendingTaken.erase(name);  // gone already
+                    continue;
+                }
+                if (winner != g_link.mySlot)
+                {
+                    std::erase_if(g_queue, [&](const Queued& q) { return q.drop.name == name; });
+                    g_pendingTaken.erase(name);  // another player won it before it was made here
+                }
+                continue;
+            }
+            bool done;
+            if (winner == g_link.mySlot)
+                done = claimed || g_link.bring(ctx, base, name, 0);
+            else if (claimed)
+            {
+                mp::drops::Gone(name);
+                g_claimed.erase(name);  // NotMine: its removal is not a pickup
+                g_link.remove(name);
+                if (mp::Trace())
+                    Log("[mp][drop] %016llX cancelled: player %u was first", (unsigned long long)name, winner + 1);
+                done = true;
+            }
+            else
+                done = g_link.bring(ctx, base, name, LocalIndex(g_link.mySlot, winner));
+            if (done)
+                g_pendingTaken.erase(name);
+        }
+    }
+
+    void ForgetWinners()
+    {
+        g_winner.clear();
+        g_claimed.clear();
+        g_pendingTaken.clear();
+        g_dropNames.clear();
+        g_wonAt.clear();
+        g_claimsIn.clear();
+        g_takenIn.clear();
+    }
 }
 
 namespace mp::drops
@@ -258,19 +393,32 @@ namespace mp::drops
         g_link = link;
         if (!Enabled() || !link.actors)
             return;
+        std::vector<std::pair<uint64_t, uint32_t>> claims, taken;
+        claims.swap(g_claimsIn);
+        taken.swap(g_takenIn);
+        for (const auto& [name, winner] : taken)
+        {
+            g_winner[name] = winner;
+            g_pendingTaken.insert(name);
+        }
         if (link.host)
         {
-            // Who just came into this level gets what lies around (at rest, where it is now).
+            ApplyClaims(claims);
+            // Who just came into this level is told that the host makes the drops (1 byte: the client stops making
+            // its own), then gets what lies around (at rest, where it is now). A slot is served only once it could be.
+            g_sentTo &= link.inPlay;  // who left the level is served again when it comes back
             uint32_t fresh = link.inPlay & ~g_sentTo;
             if (!fresh)
                 return;
             std::vector<uint32_t> actors = link.actors();
             if (actors.empty())
-                return;
+                return;  // not ready: next frame (a player in the level is an actor)
             for (uint32_t slot = 1; slot < link.players && slot < MAX_PLAYERS; ++slot)
             {
                 if (!(fresh & (1u << slot)))
                     continue;
+                uint8_t announce = 1;
+                mp::net::SendEvent(slot, EVENT_DROP, &announce, 1);
                 for (uint32_t actor : actors)
                 {
                     auto it = g_live.find(link.name(actor));
@@ -283,11 +431,11 @@ namespace mp::drops
                     d.speed = 0;
                     SendTo(slot, d);
                 }
+                g_sentTo |= 1u << slot;
             }
-            g_sentTo |= fresh;
             return;
         }
-        if (!link.client || g_queue.empty())
+        if (!link.client)
             return;
         uint64_t now = mp::NowMs();
         uint32_t made = 0;
@@ -308,11 +456,20 @@ namespace mp::drops
             Log("[mp][drop] could not make %s %016llX", q.drop.tmpl.c_str(), (unsigned long long)q.drop.name);
             return true;
         });
+        if (!g_pendingTaken.empty() && !link.actors().empty())
+            ApplyTakes(ctx, base);
     }
 
     void Receive(const uint8_t* data, size_t size)
     {
-        if (!Enabled() || size <= HEAD || size > HEAD + TEMPLATE_MAX)
+        if (!Enabled())
+            return;
+        if (size == 1)  // the host makes the drops from now on
+        {
+            g_hostCreates = true;
+            return;
+        }
+        if (size <= HEAD || size > HEAD + TEMPLATE_MAX)
             return;
         Drop d;
         d.level = Get32(data);
@@ -328,7 +485,22 @@ namespace mp::drops
         if (g_taken.count(d.name))
             return;
         g_live[d.name] = d;
+        g_dropNames.insert(d.name);
         g_queue.push_back({ d, mp::NowMs(), 0 });
+    }
+
+    void ReceiveClaim(uint32_t slot, const uint8_t* data, size_t size)
+    {
+        if (!Enabled() || size < 8)
+            return;
+        g_claimsIn.push_back({ GetName(data), slot });
+    }
+
+    void ReceiveTaken(const uint8_t* data, size_t size)
+    {
+        if (!Enabled() || size < 9)
+            return;
+        g_takenIn.push_back({ GetName(data), data[8] });
     }
 
     void Created(uint8_t* base, uint32_t templateName, uint32_t matrix, uint32_t actor)
@@ -365,6 +537,9 @@ namespace mp::drops
 
     bool Knows(uint64_t name) { return g_live.count(name) != 0; }
 
+    // Not by g_live: the game deletes a removed item later, when the host's word has already taken it off.
+    bool NotMine(uint64_t name) { return g_dropNames.count(name) != 0 && !g_claimed.count(name); }
+
     void Missing(const std::vector<uint64_t>& names)
     {
         std::unordered_map<uint64_t, uint32_t> still;
@@ -380,6 +555,8 @@ namespace mp::drops
                 Drop d = it->second;
                 d.speed = 0;
                 g_queue.push_back({ d, mp::NowMs(), 0 });
+                g_winner.erase(name);  // still on the host: whoever was said to have it did not get it
+                g_claimed.erase(name);
                 if (mp::Trace())
                     Log("[mp][drop] %016llX is missing here: made again", (unsigned long long)name);
                 count = 0;
@@ -396,6 +573,16 @@ namespace mp::drops
         g_taken.clear();
         g_missing.clear();
         g_sentTo = 0;
+        ForgetWinners();
+    }
+
+    void Reloaded()
+    {
+        g_live.clear();
+        g_missing.clear();
+        g_taken.clear();
+        g_sentTo = 0;  // g_queue stays: its entries are for the level being loaded
+        ForgetWinners();
     }
 
     void PlayerLeft(uint32_t slot)
@@ -411,6 +598,8 @@ namespace mp::drops
         g_taken.clear();
         g_missing.clear();
         g_sentTo = 0;
+        g_hostCreates = false;
+        ForgetWinners();
         g_link = {};
     }
 }
@@ -432,9 +621,9 @@ PPC_FUNC(sub_82136848)
 {
     mp::net::Role role = mp::drops::Enabled() ? mp::net::GameRole() : mp::net::Role::None;
     uint32_t spawner = ctx.r3.u32;
-    if (role == mp::net::Role::Client && g_link.client && !g_link.elsewhere && GuestPointer(spawner))
+    if (role == mp::net::Role::Client && g_link.client && !g_link.elsewhere && g_hostCreates && GuestPointer(spawner))
     {
-        // The host's drops come by EVENT_DROP: this spawner's collectables are not rolled here.
+        // The host makes the drops and sends them by EVENT_DROP: this spawner's collectables are not rolled here.
         for (uint32_t i = 0; i < 3; ++i)
         {
             if (!PPC_LOAD_U32(spawner + 32 + i * 8) || int16_t(PPC_LOAD_U16(spawner + 38 + i * 8)) <= 0)
@@ -475,17 +664,48 @@ PPC_FUNC(sub_82136848)
 
 PPC_FUNC(sub_8210CB70)
 {
-    // Client: only this machine's player collects. A remote player's copy here stands a little off the host's and
-    // took items the host still had; what that player really takes goes away when the host says so.
-    uint32_t msg = ctx.r5.u32;
-    if (g_link.client && g_link.playerActor && msg && mp::drops::Enabled() &&
-        mp::net::GameRole() == mp::net::Role::Client && PPC_LOAD_U32(msg + 4) == 9 && PPC_LOAD_U32(msg + 36) == 4)
+    // A drop's touch counts for one player: the host says who (EVENT_TAKEN), and a client's own touch is claimed
+    // (EVENT_CLAIM). Level items count wherever they are touched.
+    uint32_t msg = ctx.r5.u32, item = ctx.r4.u32, behaviour = ctx.r3.u32;
+    bool touch = mp::drops::Enabled() && msg && PPC_LOAD_U32(msg + 4) == 9 && PPC_LOAD_U32(msg + 36) == 4;
+    uint32_t contact = touch ? PPC_LOAD_U32(msg + 40) : 0;  // on the game's stack
+    uint32_t toucher = contact ? PPC_LOAD_U32(contact + 112) : 0;
+    uint64_t name = GuestPointer(item) ? RawName(item) : 0;
+    int index = toucher && g_link.playerActor ? PlayerIndex(toucher) : -1;
+    bool drop = index >= 0 && name && mp::drops::Knows(name);
+    if (drop)
     {
-        uint32_t contact = PPC_LOAD_U32(msg + 40);  // on the game's stack
-        uint32_t toucher = contact ? PPC_LOAD_U32(contact + 112) : 0;
-        for (uint32_t i = 1; toucher && i < g_link.players && i < mp::MAX_PLAYERS; ++i)
-            if (toucher == g_link.playerActor(i))
-                return;
+        uint32_t slot = SlotOf(g_link.mySlot, uint32_t(index));
+        if (g_link.host)
+            Expire(name, slot);
+        auto won = g_winner.find(name);
+        bool has = won != g_winner.end();
+        // The host: a player other than the winner is ignored. A client: its own player only while it is the winner
+        // (or there is none), a remote one only when it is the winner.
+        bool allowed = g_link.host ? !has || won->second == slot : has ? won->second == slot : slot == g_link.mySlot;
+        if (!allowed)
+            return;
     }
+    else if (touch && index > 0 && g_link.client && mp::Trace())
+        Log("[mp][pickup] player %u takes a level item here", unsigned(index));
+
+    bool watch = drop && GuestPointer(behaviour);
+    uint32_t before = watch ? PPC_LOAD_U32(behaviour + 36) : 0;
     __imp__sub_8210CB70(ctx, base);
+    if (!watch || before || !PPC_LOAD_U32(behaviour + 36))
+        return;  // not a touch that was accepted
+    uint32_t slot = SlotOf(g_link.mySlot, uint32_t(index));
+    if (g_link.host)
+    {
+        if (!g_winner.count(name))
+            SetWinner(name, slot);
+    }
+    else if (slot == g_link.mySlot && g_claimed.insert(name).second)
+    {
+        uint8_t data[8];
+        PutName(data, name);
+        mp::net::SendEvent(0, mp::drops::EVENT_CLAIM, data, sizeof(data));
+        if (mp::Trace())
+            Log("[mp][drop] %016llX claimed", (unsigned long long)name);
+    }
 }

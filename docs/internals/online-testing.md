@@ -79,6 +79,13 @@ Reglas:
 | `powerup` | sin medir | Cada jugador coge una máscara dorada; las fotos `pair_*.png` enseñan si la otra pantalla muestra su poder (el detector no lo mira). |
 | `probe` | ~1 min | El banco está puesto: uno de cada cosa en las dos máquinas. |
 | `baseline` | ~1 min | El juego solo, sin online, en la misma pelea: de ahí salen los límites. |
+| `drops_shared` | sin medir | Objetos de nivel (mojo, máscara dorada) recogidos solo por el host y solo por el cliente; luego los objetos que sueltan los enemigos muertos, recogidos por los dos. Termina con punto de control. |
+| `drops_race` | sin medir | Los dos teletransportados sobre el mismo objeto a la vez (`both`), tres objetos uno tras otro. Solo uno lo recibe. Luego tres enemigos sueltan objetos y los dos van a por cada uno a la vez (`both collect`). |
+| `drops_restart` | sin medir | Los enemigos sueltan objetos que se quedan en el suelo; el host vuelve a cargar L1_E1 (`level host`). Lo del cliente tras la recarga debe coincidir. |
+| `drops_return` | sin medir | Los enemigos sueltan objetos; el cliente va a L2_E1 y vuelve a L1_E1 (`level client`). Debe ver lo mismo que el host. Requiere `levels=2`. |
+
+Los escenarios de objetos (`drops_*`) usan `Collectables:c_mojoL` y `Collectables:c_freeJack` (máscara dorada). No hay
+plantilla confirmada de vida extra en el repositorio: no se prueba.
 
 Los `.mpt` se generan con un script (`build/test_plan/gen.py`, fuera del repositorio); se pueden editar a mano.
 
@@ -110,6 +117,7 @@ Cada fallo sale en `report.md` con el detector, el instante y el actor. Los lím
 | `missing`, `late` | Está en un lado y no en el otro; muere a destiempo. Un objeto recogible (orbe, pickup) que solo está en un lado más de 1 s también salta: en vuelo llega en menos de 1 s y no cuenta. |
 | `hp`, `stun`, `visible`, `state`, `prop` | Vida, aturdimiento, visibilidad, estado u objetos del escenario distintos. |
 | `mojo` | El mojo total no coincide entre las dos máquinas durante más de 3 s. |
+| doble premio | En todo escenario con los dos registros: un objeto soltado que el host dice que ganó otro jugador (`[mp][drop] NOMBRE won by player n`, n ≠ 2) y que el cliente registró como recogido (`[mp][pickup] took NOMBRE`). Falla con `double reward: item NOMBRE won by player n and also taken by the client`. Los objetos de nivel no cuentan: no tienen línea `won by`. Un `took` repetido cuenta una vez. |
 
 Además: puntos de control (`checkpoint`), pasos de objetivos, un paso del guion fallido, `[crash]`, y los
 requisitos `# require:` (suspende si no llegó a pasar lo que la prueba dice probar, p. ej. segundos montado o
@@ -149,6 +157,7 @@ línea. `<quién>` es `host`, `client` o `all`; `<tipo>` es `enemy`, `titan`, `r
 | `lua <quién> <código>` | Lua del juego (ver `dev-tools.md`). Para crear cosas, mismo nombre en las dos. |
 | `level <quién> <nivel>` | Carga otro nivel. Después: `sleep`, `wait client`. |
 | `fault client <fallo>` | Solo en `controls`: el cliente enseña mal algo a propósito (`off` lo quita). |
+| `stall <host\|client> S` | Congela el hilo de juego de ese lado S segundos (máx. 25; el host espera 30 s la respuesta del cliente). El otro lado sigue. Solo uno de los dos, nunca `all`. |
 
 Solo se pueden crear enemigos cuyas plantillas estén cargadas en el nivel (en L1_E1: Chiratta y Spike); si no, el
 juego se cae. Lo creado con `lua` antes de que entre el cliente no se le replica.

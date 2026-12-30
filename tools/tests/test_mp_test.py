@@ -165,6 +165,37 @@ class Analyse(unittest.TestCase):
         self.assertEqual(result["status"], "PASS", result["fails"])
         self.assertIn("step host 1/9 client 4/9", "\n".join(result["warns"]))
 
+    def test_double_reward_function(self):
+        host = ("[mp][drop] 00000000000000aa won by player 1\n[mp][drop] 00000000000000BB won by player 2\n"
+                "[mp][drop] 00000000000000CC won by player 1\n[mp][drop] 00000000000000CC won by player 2\n")
+        client = ("[mp][pickup] took 00000000000000AA\n[mp][pickup] took 00000000000000BB\n"
+                  "[mp][pickup] took 00000000000000CC\n[mp][pickup] took 00000000000000DD\n")
+        self.assertEqual(mp_test.double_rewards(host, client), [("00000000000000AA", [1]),
+                                                               ("00000000000000CC", [1])])
+        self.assertEqual(mp_test.double_rewards(host, ""), [])
+        self.assertEqual(mp_test.double_rewards("", client), [])
+
+    def test_double_reward_fails(self):
+        result = self.pair(dict(extra=["[mp][drop] 00000000000000AA won by player 1"]),
+                           dict(extra=["[mp][pickup] took 00000000000000AA", "[mp][pickup] took 00000000000000AA"]))
+        self.assertFalse(result["passed"])
+        self.assertIn("double reward: item 00000000000000AA won by player 1 and also taken by the client",
+                      result["fails"])
+        self.assertEqual(sum(f.startswith("double reward") for f in result["fails"]), 1)
+
+    def test_no_double_reward(self):
+        # won by the client itself, a level item (no "won by" line) taken by the client, and a dropped item the
+        # host did not win taken by no one: none of them is a double reward
+        result = self.pair(dict(extra=["[mp][drop] 00000000000000AA won by player 2",
+                                       "[mp][pickup] 00000000000000BB of player 2: taken"]),
+                           dict(extra=["[mp][pickup] took 00000000000000AA", "[mp][pickup] took 00000000000000BB"]))
+        self.assertTrue(result["passed"], result["fails"])
+        self.assertFalse(any(f.startswith("double reward") for f in result["fails"]))
+
+    def test_double_reward_without_client_log(self):
+        result = self.run_logs(log("host", extra=["[mp][drop] 00000000000000AA won by player 1"]), "")
+        self.assertFalse(any(f.startswith("double reward") for f in result["fails"]))
+
     def test_metrics_and_unreliable(self):
         def pacing(frames, avg, top, over):
             return (f"[gpu] present pacing: {frames} frames, avg {avg} ms, max {top} ms, {over} over 50 ms; "

@@ -1,0 +1,25 @@
+# level: L1_E1
+# timeout: 240
+# client_delay: 8
+# description: the host drops items and leaves them on the ground; the client goes to L2_E1 and comes back to L1_E1: it must see the same items the host has
+# require: deaths=5 levels=2
+teleport host -57 -2 40
+wait client timeout 90
+together
+teleport all -58.5 -1 64
+lua all dev.objective("MpV", function(o) for i = 1, 5 do o:DO_SpawnEnemy("MpVGroup", "MpVEnemy" .. i, "Characters:Chiratta", "NIS_20", "", 20, false) end end)
+sleep 3
+lua host local s = objectManager:lookupObject(":Streamer") for i, v in ipairs({ {-60, -1, 72}, {-54, -1, 72}, {-57, -1, 70}, {-61, -1, 75}, {-54, -1, 69} }) do local n = "MpVEnemy" .. i local a = s:GetActorByName(n) or s:GetActorByName("ref_" .. n) if a then a.m_BehaviourController.m_PhysicsBehaviour:Teleport(tovector(v[1], v[2] + 0.5, v[3])) end end
+wait fodder >= 5 timeout 10
+killall host fodder
+sleep 4
+checkpoint before
+level client L2_E1
+sleep 25
+wait client timeout 60
+level client L1_E1
+sleep 25
+wait client timeout 60
+together
+observe 6 back
+checkpoint back

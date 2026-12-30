@@ -880,5 +880,18 @@ item (`EVENT_DROP`: template, name, place, direction, speed, collector). A clien
 own spawners and makes the host's item with `sub_821363E8`, giving it the host's name, so pickups and removals match by
 name. A player that enters the level gets what lies around; an item the host's digest still has and the client lost is
 made again. Level items and objective spawns are not drops and are left alone.
-On a client only its own player collects (the touch, message 9/4 in `sub_8210CB70`, is ignored for the other players'
-copies); what the host's players take goes away when the host says it is gone.
+
+The host announces itself (a 1-byte `EVENT_DROP`) to each player that enters the level; a client keeps making its own
+drops until it hears that, so a host with `CRASH_MP_DROPS=0` leaves the clients as they were. A level load clears the
+tables, and the host sends no removals while its level unloads.
+
+**Who gets a drop** (`EVENT_CLAIM`, `EVENT_TAKEN`). The reward comes when the item's flight to the player ends, 0.5 to
+1 s after the touch (`sub_8210CB70`, message 9/4), in the same step that deletes it. So the host has that long to decide:
+
+- A client that touches a drop sends a claim. The first touch or claim on the host wins; the host tells everyone.
+- A client that lost deletes its flying item before the reward. One that never touched it moves the item onto the
+  winner's copy, whose touch is the only remote one that counts.
+- A claim that never completes stops holding the item after 6 s.
+
+Level items are not assigned: every player's copy collects them on every machine, so two players who touch the same
+golden mask at once both get it.
