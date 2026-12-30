@@ -99,7 +99,7 @@ This avoids gameplay desync while keeping controls instant. "No different positi
 
 ## Status: world digest (phase 2 diagnostics)
 
-- `CRASH_MP_DIGEST_MS` (default 2000, 0 = off, hybrid only): the host sends every actor's name, hitpoints, class
+- `CRASH_MP_DIGEST_MS` (default 1000, 0 = off, hybrid only): the host sends every actor's name, hitpoints, class
   (controller vtable) and position as `Msg::WorldDigest` (chunks of 32, unreliable). A client compares it with
   its own actors (`CompareDigest`, mp_net.cpp) and logs `[mp][world] digest ...`. A difference seen on two
   digests in a row is "persistent" and is the only one named.

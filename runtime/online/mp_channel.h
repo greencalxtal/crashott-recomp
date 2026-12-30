@@ -19,6 +19,9 @@ namespace mp::channel
     constexpr size_t MAX_PACKET = 1200;
     constexpr uint32_t RESEND_MS = 120;
     constexpr int RESEND_LIMIT = 64;
+    // Packets in a row that are too far behind to be tracked before the other end is taken to have restarted its
+    // numbering (a new session on that link): the numbering starts again from the next packet. At 60 a second, ~1 s.
+    constexpr uint32_t RESTART_RUN = 64;
 
     struct Header
     {
@@ -53,6 +56,7 @@ namespace mp::channel
         uint32_t remoteSeq = 0;
         bool hasRemote = false;
         uint32_t ackBits = 0;  // bit i set => remoteSeq-1-i received
+        uint32_t staleRun = 0;  // packets in a row too far behind remoteSeq (see RESTART_RUN)
 
         std::deque<Pending> reliable;  // unacked reliable packets
 

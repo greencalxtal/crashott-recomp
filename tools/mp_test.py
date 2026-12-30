@@ -3,10 +3,13 @@
 
     python3 tools/mp_test.py --list
     python3 tools/mp_test.py NAME... | --all [--exe EXE] [--lag MS] [--jitter MS] [--loss PCT] [--out DIR]
+                             [--fps-host N] [--fps-client N] [--env K=V] [--env-host K=V] [--env-client K=V]
     python3 tools/mp_test.py --compare HOST_LOG CLIENT_LOG [--out DIR]
 
 A scenario is a text file: header lines "# level: L1_E1", "# timeout: 200" (seconds, host), "# client_delay: 12",
-"# description: ...", then the commands the in-game director runs (not interpreted here). The logs of both games,
+"# description: ...", "# env: KEY=VALUE ..." (both games), then the commands the in-game director runs (not interpreted
+here). --fps-host / --fps-client set the frame limit of one game (else its profile's, config/run.toml); the report's
+table gives the limit each side ran at. --env-host / --env-client give one game a variable. The logs of both games,
 report.md and report.json go into --out (default build/mp_tests/<timestamp>). A scenario is "UNRELIABLE (machine
 loaded)" when a game's average frame took more than 20 ms or the 1-minute load passed twice the CPU count: its differences
 are listed all the same. Exit code 0 only if every scenario passed. One pair of games at a time.
@@ -89,7 +92,7 @@ def read_scenario(path):
             continue
         if not line.startswith("#"):
             break
-        m = re.match(r"#\s*(level|timeout|client_delay|description|require|solo|controls)\s*:\s*(.*)$", line)
+        m = re.match(r"#\s*(level|timeout|client_delay|description|require|solo|controls|env|invincible)\s*:\s*(.*)$", line)
         if m:
             header[m.group(1)] = m.group(2).strip()
     try:
@@ -101,6 +104,7 @@ def read_scenario(path):
             "client_delay": delay, "description": header.get("description", ""),
             "require": header.get("require", ""), "solo": header.get("solo", "") == "yes",
             "controls": header.get("controls", "") == "yes",
+            "invincible": header.get("invincible", "") != "no",  # "# invincible: no": players can die
             "env": header.get("env", "").split(),  # "# env: KEY=VALUE ..." on both machines
             "reloads": any(line.startswith("level client") for line in path.read_text(encoding="utf-8", errors="replace").splitlines())}
 
@@ -304,13 +308,15 @@ def compare_checkpoint(name, host, client):
         if a["onfoot"] != b["onfoot"]:
             out["warns"].append(f"player {slot}: onfoot host {a['onfoot']} client {b['onfoot']}")
 
+    # The mojo total must be the same on both machines: a difference fails (the stats line's copy of it too).
     if host["mojo"] != client["mojo"]:
         mojo = ["none" if cp["mojo"] is None else f"{cp['mojo']:g}" for cp in (host, client)]
         out["fails"].append(f"mojo host {mojo[0]} client {mojo[1]}")
     ours, theirs = host.get("stats", {}), client.get("stats", {})
     for stat in sorted(set(ours) | set(theirs), key=int):
         if ours.get(stat, "0") != theirs.get(stat, "0"):
-            out["warns"].append(f"stat {stat}: host {ours.get(stat, '0')} client {theirs.get(stat, '0')}")
+            text = f"stat {stat}: host {ours.get(stat, '0')} client {theirs.get(stat, '0')}"
+            out["fails" if stat == mp_state.STAT_MOJO else "warns"].append(text)
     for key in sorted(set(host["objectives"]) | set(client["objectives"])):
         a, b = host["objectives"].get(key), client["objectives"].get(key)
         if a != b:
@@ -363,6 +369,7 @@ def analyse(name, host_path, client_path, errors=(), loads=None, states=None, op
               "warns": [], "failed_steps": [], "checkpoints": [], "objectives": "", "metrics": {},
               "load": None, "state": "", "findings": [], "missing": [], "pictures": []}
     options = options or {}
+    result["fps"] = dict(options.get("fps", {}))  # the frame limit each side ran at (report.md)
     if loads:
         cpus = os.cpu_count() or 1
         result["load"] = {"start": loads[0], "end": loads[1], "cpus": cpus}
@@ -377,7 +384,10 @@ def analyse(name, host_path, client_path, errors=(), loads=None, states=None, op
         text = Path(path).read_text(encoding="utf-8", errors="replace")
         log = logs[side] = parse_log(text)
         metrics = result["metrics"][side] = parse_metrics(text)
-        if metrics["avg_ms"] is not None and metrics["avg_ms"] > MAX_AVG_FRAME_MS:
+        # A side run under 60 FPS on purpose (--fps-host / --fps-client) takes that long by design.
+        fps = (options or {}).get("fps", {}).get(side)
+        limit = max(MAX_AVG_FRAME_MS, 1000 / fps + 4) if fps else MAX_AVG_FRAME_MS
+        if metrics["avg_ms"] is not None and metrics["avg_ms"] > limit:
             result["unreliable"].append(f"{side}: average frame {metrics['avg_ms']:.1f} ms")
         waits = Counter(re.findall(r"\[test\] (wait id=\w+ step=\d+)", text)).most_common(1)
         if waits and waits[0][1] >= STUCK_WAITS:  # the level was not played beyond there
@@ -456,13 +466,13 @@ def report_markdown(results):
                  f"{cp['drift_mean']:.2f}", f"{cp['player_drift_max']:.2f}", cp["hp_diffs"]]
                 for cp in r["checkpoints"]] or [["-"] * 8]
         lines += ["| " + " | ".join(cell(v) for v in head + row) + " |" for row in rows]
-    lines += ["", "| scenario | side | frames | avg ms | max ms | over 50 ms | characters moved | max off "
-                  "| load at start | load at end |", "|---|---|---|---|---|---|---|---|---|---|"]
+    lines += ["", "| scenario | side | fps limit | frames | avg ms | max ms | over 50 ms | characters moved | max off "
+                  "| load at start | load at end |", "|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in results:
         load = r["load"] or {}
         for side, m in r["metrics"].items():
-            row = [r["scenario"], side, m["frames"], shown(m["avg_ms"]), shown(m["max_ms"]), shown(m["over_50"]),
-                   shown(m["moved"]), shown(m["max_off"]), shown(load.get("start")), shown(load.get("end"))]
+            row = [r["scenario"], side, shown(r.get("fps", {}).get(side)), m["frames"], shown(m["avg_ms"]), shown(m["max_ms"]),
+                   shown(m["over_50"]), shown(m["moved"]), shown(m["max_off"]), shown(load.get("start")), shown(load.get("end"))]
             lines.append("| " + " | ".join(cell(v) for v in row) + " |")
     for r in results:
         if not (r["fails"] or r["warns"] or r["unreliable"] or r["state"] or r["missing"]):
@@ -547,18 +557,45 @@ def stacked_windows():
     return {}
 
 
+def side_of_profile(profile):
+    return profile.rsplit("_", 1)[-1]  # "mp_test_host" -> "host"
+
+
+def profile_fps(profile):
+    """The frame limit the profile sets itself (config/run.toml); None when it sets none or cannot be read."""
+    try:
+        import tomllib
+        data = tomllib.loads((ROOT / "config" / "run.toml").read_text(encoding="utf-8"))
+        return data["profiles"][profile].get("fps_limit")
+    except (ImportError, OSError, KeyError, ValueError, AttributeError):
+        return None
+
+
+def frame_limit(options, profile):
+    """The frame limit a side really runs at: --fps-host / --fps-client, else the profile's own."""
+    given = options.fps_host if side_of_profile(profile) == "host" else options.fps_client
+    return given if given is not None else profile_fps(profile)
+
+
 def start(profile, scenario, timeout, options, output):
     command = [sys.executable, str(RUN_GAME), profile, "--no-build", "--exe", options.exe]
+    side = side_of_profile(profile)
     values = {"boot": f"level:{scenario['level']}", "timeout": timeout,
               "env.CRASH_MP_TEST": scenario["path"], "env.CRASH_MP_OBJECTIVE_PROBE": 1}
+    if not scenario.get("invincible", True):
+        values["dev_invincible"] = "false"
     for key, value in (("LAG", options.lag), ("JITTER", options.jitter), ("LOSS", options.loss)):
         if value is not None:
             values[f"env.CRASH_MP_{key}"] = value
-    placement = stacked_windows().get(profile.rsplit("_", 1)[-1])
+    given = options.fps_host if side == "host" else options.fps_client
+    if given is not None:  # otherwise the profile's own limit (config/run.toml) stands
+        values["fps_limit"] = given
+    placement = stacked_windows().get(side)
     if placement:
         values["env.CRASH_RESTART_WINDOW"] = placement
         values["env.SDL_VIDEO_DRIVER"] = "x11"  # a Wayland window cannot choose its place
-    for pair in scenario.get("env", []) + options.env:
+    one_side = options.env_host if side == "host" else options.env_client
+    for pair in scenario.get("env", []) + options.env + one_side:
         key, _, value = pair.partition("=")
         values[f"env.{key}"] = value
     for key, value in values.items():
@@ -672,7 +709,8 @@ def run_scenario(scenario, options, out):
         states["client"] = states.get("host")  # itself: only the detectors of one machine run
     result = analyse(scenario["name"], logs["host"], logs.get("client"), errors, loads, states,
                      {"lag": (options.lag or 0) + (options.jitter or 0), "require": scenario["require"],
-                      "solo": scenario["solo"], "controls": scenario["controls"], "reloads": scenario.get("reloads")})
+                      "solo": scenario["solo"], "controls": scenario["controls"], "reloads": scenario.get("reloads"),
+                      "fps": {side: frame_limit(options, profile) for side, profile in profiles.items()}})
     result["pictures"] = side_by_side(folder, runs)
     return result
 
@@ -695,6 +733,23 @@ def interrupt(*_):
     raise KeyboardInterrupt
 
 
+def key_value(text):
+    key, sep, value = text.partition("=")
+    if not sep or not key.strip():
+        raise argparse.ArgumentTypeError(f"expected KEY=VALUE, got {text!r}")
+    return text
+
+
+def positive(text):
+    try:
+        value = int(text)
+    except ValueError:
+        value = 0
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"expected a whole number of frames per second, got {text!r}")
+    return value
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Runs the online test scenarios of tests/online/*.mpt.")
     parser.add_argument("names", nargs="*", metavar="NAME", help="scenarios to run")
@@ -704,8 +759,14 @@ def main(argv=None):
     parser.add_argument("--lag", type=int, metavar="MS", help="one-way delay of received packets")
     parser.add_argument("--jitter", type=int, metavar="MS", help="extra random delay, up to MS")
     parser.add_argument("--loss", type=int, metavar="PCT", help="percentage of packets dropped")
-    parser.add_argument("--env", action="append", default=[], metavar="KEY=VALUE",
+    parser.add_argument("--env", action="append", default=[], type=key_value, metavar="KEY=VALUE",
                         help="a variable for both games (A/B runs): the shell's CRASH_* never reach them")
+    parser.add_argument("--env-host", action="append", default=[], type=key_value, metavar="KEY=VALUE",
+                        help="a variable for the host's game only (repeatable)")
+    parser.add_argument("--env-client", action="append", default=[], type=key_value, metavar="KEY=VALUE",
+                        help="a variable for the client's game only (repeatable)")
+    parser.add_argument("--fps-host", type=positive, metavar="N", help="frame limit of the host's game (default: its profile's)")
+    parser.add_argument("--fps-client", type=positive, metavar="N", help="frame limit of the client's game (default: its profile's)")
     parser.add_argument("--state", nargs=2, metavar=("HOST", "CLIENT"), help="with --compare: their state_*.tsv[.gz]")
     parser.add_argument("--out", metavar="DIR", help="output folder (default: build/mp_tests/<timestamp>)")
     parser.add_argument("--compare", nargs=2, metavar=("HOST_LOG", "CLIENT_LOG"), help="only analyse two logs")

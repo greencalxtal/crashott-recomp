@@ -44,8 +44,10 @@ namespace mp::hybrid
     };
 
     // Per-peer state (indexed by remote slot). Slot 0 is reserved for "the host" from a client perspective.
+    // One PeerState is one link: its channel (sequence, ack) is the only numbering on that link. The host uses
+    // Peer(slot) for everything it sends to that player (never State()); a client uses State() for its single link.
     PeerState& Peer(uint32_t slot);
-    PeerState& State(); // primary peer (slot 0)
+    PeerState& State(); // the client's link to the host (slot 0)
 
     // Encode/decode hybrid payloads.
     std::vector<uint8_t> EncodeInputBundle(uint8_t slot, uint32_t tick, const mp::proto::InputSample* samples, size_t count);

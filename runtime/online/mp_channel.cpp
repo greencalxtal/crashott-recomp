@@ -172,12 +172,14 @@ namespace mp::channel
 
         if (h.seq == remoteSeq)
         {
+            staleRun = 0;
             duplicates++;
             return false; // duplicate: ack already processed above, drop payload
         }
 
         if (h.seq > remoteSeq)
         {
+            staleRun = 0;
             uint32_t shift = h.seq - remoteSeq;
             if (shift >= 32)
                 ackBits = 0;
@@ -194,9 +196,18 @@ namespace mp::channel
         uint32_t delta = remoteSeq - h.seq;
         if (delta > 32)
         {
-            droppedStale++;
-            return false;
+            if (++staleRun < RESTART_RUN)
+            {
+                droppedStale++;
+                return false;
+            }
+            // The other end counts from 1 again (a new session on this link): its numbering is taken from here.
+            staleRun = 0;
+            remoteSeq = h.seq;
+            ackBits = 0;
+            return true;
         }
+        staleRun = 0;
         uint32_t bit = 1u << (delta - 1);
         if (ackBits & bit)
         {

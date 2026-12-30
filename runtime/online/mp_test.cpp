@@ -27,8 +27,11 @@ namespace
 {
     using mp::testapi::Actor;
 
-    // Times are counted in frames of the game (about 60 a second), not in wall-clock time.
+    // Times are virtual ticks of 60 a second, derived from the clock (mp::GameMs), so they stay right at any frame
+    // rate (30, 60, 120). A tick can be skipped or repeated between two calls: "exact tick" checks use Passed().
     constexpr uint64_t FPS = 60;
+    constexpr uint64_t PULSE = 4;       // a one-frame input pulse: lasts two game frames even at 30 frames a second
+    constexpr uint64_t kNever = ~uint64_t(0);
     constexpr uint64_t SETTLE = 90;     // before a checkpoint: the two worlds catch up with the last action
     constexpr uint64_t EXIT_AFTER = 3 * FPS;
 
@@ -98,11 +101,19 @@ namespace
         return at == std::string::npos ? std::string() : text.substr(text.find_first_not_of(" \t", at));
     }
 
+    // Whether a multiple of period was passed between the tick of the previous call (prev, kNever at the first) and
+    // now. Fires once per multiple at any frame rate, and never twice within one tick.
+    bool Passed(uint64_t prev, uint64_t now, uint64_t period)
+    {
+        return prev == kNever || now / period != prev / period;
+    }
+
     // One running command: where it is and what it remembers.
     struct Run
     {
         Command command;
         uint64_t started = 0;
+        uint64_t lastAge = kNever;  // the age at the previous call (Passed)
         int phase = 0;
         uint64_t target = 0;  // the raw name of the actor being collected
         uint32_t id = 0;      // the client's answer awaited
@@ -112,6 +123,7 @@ namespace
     struct State
     {
         uint64_t frame = 0;
+        uint64_t zeroMs = 0;  // the clock at the first tick
         bool loaded = false;
         std::vector<Command> script;
         std::string scenario;
@@ -318,6 +330,8 @@ namespace
         const Command& c = run.command;
         const std::string& verb = Word(c, 0);
         uint64_t age = s.frame - run.started;
+        const uint64_t prev = run.lastAge;
+        run.lastAge = age;
         if (verb == "teleport")
         {
             // "all": the client's player lands beside the host's.
@@ -358,7 +372,7 @@ namespace
                 return Status::Ok;
             if (age > 6 * FPS)
                 return Status::Failed;
-            if (age % FPS == 0 || run.phase == 0)
+            if (Passed(prev, age, FPS) || run.phase == 0)
             {
                 Actor a;
                 // Within a fight's reach: a pickup farther off may be a secret that drops whoever goes to it.
@@ -410,14 +424,14 @@ namespace
             const float reach = 2.6f, dx = side % 4 == 0 ? reach : side % 4 == 1 ? -reach : 0,
                         dz = side % 4 == 2 ? reach : side % 4 == 3 ? -reach : 0;
             float own[3];
-            if (beat == 0)
+            if (Passed(prev, age, 3 * FPS))
                 Move(ctx, base, a.pos[0] + dx, a.pos[1] + 0.3f, a.pos[2] + dz);
             else if (beat > 10 && OwnPosition(ctx, base, own))
             {
                 float wx = a.pos[0] - own[0], wz = a.pos[2] - own[2], far = std::sqrt(wx * wx + wz * wz), lx, ly;
                 if (far > 0.1f && (beat < 20 || far > 2.2f) && mp::testapi::StickTo(wx / far, wz / far, lx, ly))
-                    s.lx = int16_t(lx * 32767), s.ly = int16_t(ly * 32767), s.stickUntil = s.frame + 2;
-                if (beat % (FPS / 2) == 0)
+                    s.lx = int16_t(lx * 32767), s.ly = int16_t(ly * 32767), s.stickUntil = s.frame + PULSE;
+                if (Passed(prev, age, FPS / 2))
                     s.buttons = Button(stunned ? "B" : "X"), s.buttonsUntil = s.frame + FPS / 10;
             }
             return Status::Running;
@@ -463,7 +477,7 @@ namespace
             uint64_t count = uint64_t(Number(c, 2, 1)), every = std::max<uint64_t>(uint64_t(Number(c, 3, 1)), 1);
             if (age >= count * every)
                 return Status::Ok;
-            if (age % every == 0)
+            if (Passed(prev, age, every))
                 input::RequestShot();
             return Status::Running;
         }
@@ -487,8 +501,8 @@ namespace
             float dx = a.pos[0] - own[0], dz = a.pos[2] - own[2], d = std::sqrt(dx * dx + dz * dz);
             bool fight = verb == "engage";
             if (d > (fight ? 1.5f : 4.0f) && mp::testapi::StickTo(dx / d, dz / d, lx, ly))
-                s.lx = int16_t(lx * 32767), s.ly = int16_t(ly * 32767), s.stickUntil = s.frame + 2;
-            if (fight && d < 2.5f && age % 24 == 0)
+                s.lx = int16_t(lx * 32767), s.ly = int16_t(ly * 32767), s.stickUntil = s.frame + PULSE;
+            if (Passed(prev, age, 24) && fight && d < 2.5f)
                 s.buttons = Button("X"), s.buttonsUntil = s.frame + 6;
             run.detail = std::to_string(d);
             return Status::Running;
@@ -893,7 +907,10 @@ namespace mp::test
         if (!Active() || mp::net::GameRole() == mp::net::Role::None)
             return;
         State& s = S();
-        s.frame++;
+        const uint64_t now = mp::GameMs();
+        if (!s.zeroMs)
+            s.zeroMs = now;
+        s.frame = (now - s.zeroMs) * FPS / 1000;  // virtual ticks from the first one, whatever the frame rate
         if (s.exitAt && s.frame >= s.exitAt)
         {
             // The run is over: the log is what matters, not a shutdown.

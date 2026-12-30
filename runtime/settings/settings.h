@@ -136,7 +136,7 @@ namespace settings
         AudioOutput audioOutput = AudioOutput::Stereo;
         WindowMode window = WindowMode::Borderless;
         bool vsync = false;  // off = as before (Present without waiting for the vblank)
-        int fpsLimit = 30;   // 30 (the original), 60, 120 or 0 = no limit (gpu::SetFrameLimit)
+        int fpsLimit = 60;   // 30 (the original), 60, 120 or 0 = no limit (gpu::SetFrameLimit)
 #if defined(__ANDROID__)
         int renderHeight = 540;  // a phone's GPU: 0.75x the game's lines (docs/internals/android_port.md)
 #else

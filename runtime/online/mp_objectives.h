@@ -31,6 +31,9 @@ namespace mp::objectives
     // Once per frame on the game thread: sends what is new.
     void Tick();
 
+    // Host: the player (game index) is knocked out right now. Defined in mp_players.cpp.
+    bool ResetHeld(uint32_t index);
+
     // For the test director (mp_test.h). Steps executed here so far; logs where every objective is (checkpoints).
     uint64_t StepsRun();
     void Dump(const char* checkpoint);

@@ -14,6 +14,7 @@ import mp_state as ms  # noqa: E402
 
 FODDER, STRONG, CRASH, GLASSES = "82017D5C", "82017E5C", "82016BD4", "8201662C"
 E1, E2, G1, T1 = ("%016X" % n for n in (0xE1, 0xE2, 0x61, 0x71))
+G2 = "%016X" % 0x62  # glasses that only one machine has
 SECONDS, LAG = 40, 80
 IDLE, WALK, SIT, STOMP = 10, 11, 20, 30
 
@@ -201,6 +202,40 @@ class Detectors(unittest.TestCase):
 
     def test_mojo(self):
         self.caught("mojo", lambda t, n, i: 90 if n == "mojo" and t > 10 else i)
+
+    def run_extra(self, host_extra="", client_extra=""):
+        """A healthy pair with extra rows on either side (a collectable, say)."""
+        with tempfile.TemporaryDirectory() as folder:
+            h, c = Path(folder, "h.tsv"), Path(folder, "c.tsv")
+            h.write_text(rows("host") + host_extra)
+            c.write_text(rows("client") + client_extra)
+            return ms.analyse(ms.read_state(h, "host"), ms.read_state(c, "client"))
+
+    def test_collectable_dropped_fails(self):
+        """An orb on the host only for 3 s, never on the client: a failure (it used to be a warning)."""
+        pair = self.run_extra(host_extra=pickup(range(5000, 8000, 100)))
+        self.assertIn("missing", self.failed(pair), ms.text_report(pair))
+
+    def test_collectable_in_flight_passes(self):
+        """On the host only for 0.4 s, the client shows it after 0.3 s: still flying, not dropped."""
+        pair = self.run_extra(host_extra=pickup(range(5000, 5400, 100)))
+        self.assertNotIn("missing", self.failed(pair), ms.text_report(pair))
+        late = self.run_extra(host_extra=pickup(range(5000, 8000, 100)), client_extra=pickup(range(5300, 8000, 100)))
+        self.assertNotIn("missing", self.failed(late), ms.text_report(late))
+
+    def test_accessory_only_on_one_side_warns(self):
+        """Glasses on the host only for 3 s: a warning, as before (a collectable is the one that fails)."""
+        glasses = "".join(f"A {t} {G2} 8201662C - 0.5 1.0 0.0 0.5 1.0 0.0 0.0 0 0 0.10 0 10 -1 31 - -1\n"
+                          for t in range(5000, 8000, 100))
+        pair = self.run_extra(host_extra=glasses)
+        self.assertNotIn("missing", self.failed(pair), ms.text_report(pair))
+        self.assertTrue(any(f.detector == "missing" and f.level == "warn" for f in pair.found), ms.text_report(pair))
+
+
+def pickup(times, name="00000000000000C1"):
+    """Rows of a collectable (an orb) at those moments in ms, near the players."""
+    return "".join(f"A {t} {name} 82016A6C - 0.500 1.000 0.000 0.500 1.000 0.000 0.0 0 0 0.10 0 10 -1 31 - -1\n"
+                   for t in times)
 
 
 if __name__ == "__main__":

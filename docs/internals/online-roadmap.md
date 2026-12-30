@@ -7,9 +7,14 @@ Cómo se comprueba cada cambio: [online-testing.md](online-testing.md). Cómo fu
 | Fase | Qué | Estado |
 |---|---|---|
 | 0 | Enemigos, titanes y objetos iguales en las dos pantallas; batería de pruebas | Hecha (v1.11.0-online.1), probada en un solo PC |
-| 1 | Prueba con dos ordenadores reales | Siguiente |
-| 2 | Distancia máxima entre jugadores y cuenta atrás para volver | Pendiente |
-| 3 | Cinemáticas: las ven los dos | Inicio de nivel hecho; las de mitad de nivel, sin comprobar |
+| 1 | Prueba con dos ordenadores reales | Primera ronda hecha el 30 de diciembre; fallos abajo |
+| 1.0 | Pruebas que reproduzcan los fallos de la prueba real | Implementada, probada en un PC |
+| 1.1 | Arreglos pequeños: mensajes, reinicio al morir, pausa; 60 FPS por defecto | Implementada, probada en un PC |
+| 1.2 | Enemigos, objetos soltados y mojo | Implementada, probada en un PC; a veces un objeto suelto queda distinto |
+| 1.3 | Power-up visible y movimiento del otro jugador | Implementada, probada en un PC |
+| 1b | El jugador 2 no aparece hasta que ha cargado de verdad | Implementada, probada en un PC (volver a entrar, sin probar) |
+| 2 | Distancia máxima entre jugadores y cuenta atrás para volver | Implementada, probada en un PC |
+| 3 | Cinemáticas: las ven los dos | Inicio de nivel probado; mitad de nivel solo leído en el código |
 
 ## Fase 1: dos ordenadores reales
 
@@ -28,6 +33,96 @@ Si algo falla: anotar la hora y qué se veía (mejor un vídeo de cada pantalla)
 
 Trabajo de esta fase: que `tools/mp_state.py` compare registros de dos PC (hoy da por hecho un mismo reloj), para
 poder grabar una partida real con `CRASH_MP_WATCH=1` y pasarle los mismos detectores.
+
+### Primera ronda (30 de diciembre)
+
+Host a 120 FPS, cliente en un portátil a 30 FPS (el valor por defecto). Registros de los dos en
+`build/logs_2pc_20261230/`. Sin trazas, así que parte sale solo de leer el código.
+
+| Fallo | Causa | Visto en |
+|---|---|---|
+| El cliente ignora al host durante ratos | El host usa dos contadores de secuencia (mandos por `hybrid::State()`, fotos y resúmenes por `Peer(slot)`); el cliente acepta los dos en uno y descarta el que va por detrás | Registros y código |
+| Objetos soltados duplicados | Cada PC suelta los suyos; el nombre lleva la posición donde cae su cadáver | Registros |
+| Los golpes del host no se ven en el cliente | Tras golpear, el cliente ignora 700 ms la vida y el estado que manda el host | Código |
+| Mojo distinto | El cliente solo sube su total; lo duplicado cuenta dos veces | Código |
+| Teletransporte en bucle al morir | El host repite el reinicio en cada fotograma y el cliente, más lento, lo ejecuta con retraso | Registros (4 reinicios) y código |
+| La pausa no responde en el host | Tras «Reanudar» (salida 1103, pasa por el nodo 630) se espera 45 s al cliente como si cargara un nivel. Antes de la primera espera hay tres pulsaciones sin explicar | Registros y código |
+| La pierna azul no se ve en el otro | No se envía. Parece freejack (`sub_821529A0`, 12 s); la máscara es además un objeto de cada PC | Código |
+
+Las pruebas no lo vieron: 60 contra 60 FPS, jugadores invencibles, sin pausa, y los objetos que solo están en una
+pantalla solo avisan. Además `tools/mp_test.py` no lee la línea `# env:` de los escenarios.
+
+Regla para todo lo que sigue: nada depende de los FPS de cada PC, los eventos se envían una vez con un número y las
+duraciones van en milisegundos. El mojo es uno para los dos: el total del host.
+
+### 1.0 Pruebas
+
+- `mp_test.py`: FPS por lado (`--fps-host`, `--fps-client`) y arreglar `# env:`. Sobre todo 60/60 y 120/60; una sola
+  pasada a 30.
+- Las esperas del director (`mp_test.cpp`) en milisegundos, no en fotogramas.
+- Registro corto siempre activo en los dos: mojo, objetos creados y recogidos, KO, nodo y salida de los menús, Start,
+  huecos en los resúmenes.
+- Cada prueba nueva tiene que fallar antes de arreglar nada.
+
+### 1.1 Arreglos pequeños
+
+1. Un solo contador de secuencia por enlace; envío de mandos limitado por tiempo. Prueba: sin huecos de más de 5 s en
+   los resúmenes con el host moviéndose.
+2. Un solo KO por muerte, con número; el cliente ignora los repetidos. Prueba `fall.mpt` sin invencibilidad.
+3. En el nodo 630 esperar solo si se viene de cargar un nivel, no de la pausa. Prueba `pause.mpt`: «Reanudar» y
+   Start, de vuelta en menos de 1 s y se puede volver a pausar. Apuntar el motivo de las pulsaciones sin efecto.
+4. **60 FPS por defecto** (`fpsLimit` en `runtime/settings/settings.h`), también para un solo jugador; actualizar el
+   README. Quien ya tenga `fps_limit = 30` guardado en `settings.toml` se queda en 30 hasta que lo cambie en opciones.
+
+### 1.2 Enemigos, objetos y mojo
+
+1. Cada golpe del cliente lleva número; el host devuelve el último aplicado y el cliente mantiene su predicción solo
+   hasta entonces. La muerte que diga el host manda.
+2. El host es el único que crea objetos soltados; envía identificador, plantilla, sitio y velocidad. Recoger es una
+   petición por identificador. No tocar los objetos puestos por el nivel.
+3. El total de mojo es el del host, hacia arriba y hacia abajo; lo que recoja el cliente suma ahí. Comprobar las
+   mejoras que se desbloquean por mojo.
+
+Prueba `shared_fight.mpt`: los dos pegan a los mismos enemigos, también con retraso y pérdidas. Falla si la vida o el
+estado difieren tras 500 ms, un objeto está en un solo lado tras 1 s o el mojo difiere tras 2 s.
+
+Riesgo: en el cliente, un objeto soltado aparece con el retraso de la red.
+
+### 1.3 Power-up y movimiento
+
+- Enviar el power-up activo y el tiempo que le queda; la otra máquina lo aplica a la copia.
+- Los jugadores ajenos se mueven con un solo sistema (`mp_follow`); el suavizado usa tiempo real.
+
+Build nueva para probar en dos PC tras 1.1 y otra tras 1.3. En la prueba: primera pelea pegando los dos al mismo
+enemigo, máscara dorada en cada lado, caída del jugador 2, pausa cerrada de las dos formas y un titán (sin probar en
+dos PC).
+
+## Fase 1b: el jugador 2 aparece solo cuando ha cargado
+
+### Lo que pasa hoy
+
+Cuando el host empieza el nivel, el muñeco del jugador 2 ya está ahí aunque el cliente siga cargando.
+
+### Lo que se quiere
+
+El muñeco **no existe en pantalla** hasta que el cliente está jugando de verdad. Entonces aparece junto al host.
+
+### Cómo
+
+Ya existe la forma de sacar a un jugador del nivel y volver a mostrarlo (`mp::RemovePlayer` / `mp::RestorePlayer`,
+hoy solo para quien abandona la sesión):
+
+1. Al empezar un nivel, el host oculta al jugador de cada cliente que aún no está jugando: no se ve, no choca,
+   no recibe golpes, los enemigos no le atacan y no cuenta como KO.
+2. Con el primer paquete del cliente que dice que está jugando, el host lo muestra junto a su jugador.
+3. Lo mismo al volver a entrar y en cada cambio de nivel.
+
+Por comprobar al hacerlo: que la cinemática inicial (que espera a los clientes como mucho 45 s) no dependa del
+muñeco, y que los objetivos o teletransportes que esperan a dos jugadores no se queden atascados mientras está
+oculto.
+
+Prueba: un escenario en el que el cliente entra tarde; antes de que entre, el host solo tiene un jugador visible;
+después, los dos, juntos, en las dos pantallas.
 
 ## Fase 2: distancia máxima entre jugadores
 
@@ -86,6 +181,20 @@ jugador está junto al otro en las dos pantallas.
 3. Arreglar lo que salga: que el host avise de qué cinemática empieza y el cliente la lance aunque no la haya
    disparado.
 4. Escenario de prueba sin saltar cinemáticas que falle si una máquina ve una y la otra no.
+
+## Dónde quedó (30 de diciembre, tras la segunda ronda)
+
+Todo probado en un solo PC, con dos o tres juegos a la vez. Queda pendiente:
+
+- **Objetos sueltos.** El punto 2 de 1.2 (solo el host crea los objetos soltados) no está hecho: cada PC sigue creando
+  los suyos, se emparejan y se borra lo que sobra. En algunas pasadas un objeto queda en una sola pantalla: el que solo
+  tiene el cliente se borra a los 3 s; el que solo tiene el host puede quedarse. El mojo no cambia (es el del host).
+- **Cinemáticas de mitad de nivel.** Según el código llegan al cliente al repetir los objetivos, pero el cliente no
+  espera a que terminen para seguir con el paso siguiente. Los vídeos no se envían. Sin probar.
+- **Con 3 o más jugadores**, el aviso de distancia del host lo decide el último cliente que habló.
+- **Sin probar:** dos PC reales, Windows (aquí no hay compilador), volver a entrar a media partida, titanes distintos
+  de Spike y jefes.
+- Las tres pulsaciones de pausa sin efecto de la primera ronda siguen sin explicación; ahora quedan en el registro.
 
 ## Fallos conocidos (sin fase asignada)
 

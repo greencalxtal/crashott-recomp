@@ -1,0 +1,20 @@
+# level: L1_E1
+# timeout: 90
+# client_delay: 8
+# env: CRASH_MP_MAX_DISTANCE=30
+# description: the client goes farther than the maximum distance: a short trip back cancels the countdown, a long one brings it back beside the host
+teleport host -58.5 -1 64
+wait client timeout 90
+together
+sleep 7
+teleport client -57 -2 20
+sleep 1.5
+teleport client -56.5 -1 64
+sleep 4
+together
+checkpoint cancelled
+sleep 1
+teleport client -57 -2 20
+sleep 14
+together
+checkpoint returned

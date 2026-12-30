@@ -144,7 +144,33 @@ namespace
         return call.r3.u32;
     }
 
-    // The game's own loop (sub_822009A0), recording each step it executes.
+    bool IsRequirement(uint8_t* base, uint32_t step)
+    {
+        uint32_t check = Method(base, step, 1);
+        return check >= REQUIREMENT_FIRST && check < REQUIREMENT_END;
+    }
+
+    // CActionResetPlayer: its vtable's slot 1 is vf01 (0x8220DB10), whose first run is sub_8220D830 (the knock-out).
+    constexpr uint32_t RESET_VF01 = 0x8220DB10, RESET_RUN = 0x8220D830;
+    bool IsResetStep(uint8_t* base, uint32_t step)
+    {
+        for (uint32_t slot : { 1u, 2u })
+        {
+            uint32_t target = Method(base, step, slot);
+            if (target == RESET_VF01 || target == RESET_RUN)
+                return true;
+        }
+        return false;
+    }
+
+    // Host: the player's reset (CActionResetPlayer) that was recorded for this objective, and that player's knock-out
+    // is still on. The reset runs every frame while the player is down; the first round is the one that is recorded.
+    std::unordered_map<uint64_t, uint32_t> g_resetRecorded;  // objective -> the player index + 1 of its recorded reset
+
+    // The game's own loop (sub_822009A0), recording each step it executes. The steps of one call (one round, from
+    // its first step to the restart or the wait that blocks) are recorded together when the call ends. A round that
+    // resets a player whose knock-out is still on is not recorded (the first one was): a death is one knock-out on
+    // the client, however many frames the host spent in it. The reset still runs here, as the game runs it.
     void HostUpdate(PPCContext& ctx, uint8_t* base)
     {
         uint32_t objective = ctx.r3.u32;
@@ -152,33 +178,55 @@ namespace
         uint64_t name = PPC_LOAD_U64(objective + NAME);
         PPC_STORE_U8(objective + FLAGS, PPC_LOAD_U8(objective + FLAGS) | RUNNING);
         uint32_t current = Load(base, objective + CURRENT);
+        std::vector<Step> round;
+        bool roundActs = false, repeat = false;
+        auto record = [&] { g_log.insert(g_log.end(), round.begin(), round.end()); };
         while (current != Load(base, objective + END))
         {
             uint32_t step = Load(base, current);
+            if (!repeat && IsResetStep(base, step))
+            {
+                uint32_t player = Load(base, step + 4);  // the action's player index (as sub_8220D830 reads it)
+                auto recorded = g_resetRecorded.find(name);
+                if (recorded != g_resetRecorded.end() && recorded->second == player + 1 && mp::objectives::ResetHeld(player))
+                {
+                    repeat = true;
+                    if (!roundActs)
+                        round.clear();  // only waits so far: the whole round is a repeat
+                    if (Probe())
+                        Log("[mp][objective] host: reset of player %u repeated while knocked out, round not recorded", player + 1);
+                }
+                else if (!repeat)
+                    g_resetRecorded[name] = player + 1;
+            }
             if (CallStep(ctx, base, step, 1, objective, dt) != 1)
             {
                 if (g_force != name)
                 {
                     PPC_STORE_U32(objective + CURRENT, current);
+                    record();
                     return;
                 }
                 g_force = 0;  // a test satisfies this wait
             }
             uint32_t index = (current - Load(base, objective + BEGIN)) / 4;
             CallStep(ctx, base, step, 2, objective, dt);
-            g_log.push_back({ name, uint16_t(index) });
+            if (!repeat)
+            {
+                round.push_back({ name, uint16_t(index) });
+                if (!IsRequirement(base, step))
+                    roundActs = true;
+            }
             LogRun(name, index);
             if (!(PPC_LOAD_U8(objective + FLAGS) & RUNNING))
+            {
+                record();
                 return;  // restarted: the restart set the current step
+            }
             current += 4;
         }
         PPC_STORE_U32(objective + CURRENT, Load(base, objective + END));
-    }
-
-    bool IsRequirement(uint8_t* base, uint32_t step)
-    {
-        uint32_t check = Method(base, step, 1);
-        return check >= REQUIREMENT_FIRST && check < REQUIREMENT_END;
+        record();
     }
 
     // CActionStatePropMessage (+4 the prop's name) says nothing to a prop that is not up yet, and never again. The host
@@ -326,6 +374,7 @@ namespace mp::objectives
         g_queue.clear();
         g_polledDone.clear();
         g_actionWait.clear();
+        g_resetRecorded.clear();
         g_following = false;
         g_local = false;
         g_needReady = true;

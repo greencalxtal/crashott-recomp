@@ -8,6 +8,7 @@
 #include "mp.h"
 #include "mp_colors.h"
 #include "mp_lobby.h"
+#include "mp_tether.h"
 #include "../diagnostics.h"
 #include "../dev/dev_tools.h"
 #include "../gpu/overlay.h"
@@ -159,6 +160,10 @@ namespace mp::menu
         std::atomic<uint64_t> g_hostGoAt{ 0 };
         int g_levelPick = -1;  // the level shown on the lobby's LEVEL row (an index of the game's levels)
         bool g_cutsceneHold = false;  // game thread: at a cutscene's start (lobby::HoldAtCutscene) since the last other node
+        // Game thread: a level is running (gameplay, node 638, since its load). Its pause and other in-level menus
+        // return to the level through node 630 (InGame, RESUME): that is not a load to wait for. Cleared where a level
+        // ends (the end screens' exits, the leaving nodes, the HUB, the main menu) and where a level is started.
+        bool g_levelRunning = false;
         std::atomic<bool> g_pickerHost{ false };
         void OpenPicker(bool host);
         std::atomic<uint32_t> g_node{ UINT32_MAX };
@@ -1575,6 +1580,8 @@ namespace mp::menu
                 return false;
             }
             uint16_t buttons = input::MenuButtons();
+            if ((buttons & ~g_previousButtons) & XINPUT_GAMEPAD_START)
+                Log("[mp] menu: START seen by the menu: %s", g_open ? "the open screen gets it" : g_releasing ? "ignored: a screen is closing" : g_closing ? "ignored: a screen is closing" : "no screen open (the game gets it)");
             if (!g_open)
             {
                 uint16_t pressed = Pressed(buttons) | ((panel && g_panelShown) || (picker && g_pickerShown) ? MouseButtons() : 0);
@@ -1731,6 +1738,23 @@ namespace mp::menu
     {
         uint32_t previous = g_node.exchange(node);
         lobby::State state = lobby::GetState();
+        if (node == NODE_GAME_RUNNING)
+            g_levelRunning = true;
+        else if (node == NODE_HUB || node == NODE_MAIN_MENU || node == NODE_NEW_GAME_FADE || node == NODE_LEAVING_LEVEL ||
+                 node == NODE_LEAVING_LEVEL_NO_SAVE || exit == EXIT_SAVE_AND_EXIT || exit == EXIT_EXIT_NO_SAVE ||
+                 exit == EXIT_HUB_WITHOUT_SAVING || exit == EXIT_CONTINUE_NO_SAVE || std::find(std::begin(SAVE_EXITS), std::end(SAVE_EXITS), exit) != std::end(SAVE_EXITS))
+            g_levelRunning = false;
+        // Always on, on changes only: the frontend's node and exit during a session (the playtest logs).
+        if (state == lobby::State::Hosting || state == lobby::State::Joined)
+        {
+            static uint32_t loggedNode = UINT32_MAX;
+            static int32_t loggedExit = -2;
+            if (node != loggedNode || exit != loggedExit)
+            {
+                loggedNode = node, loggedExit = exit;
+                Log("[mp] menu: frontend node %u exit %d (level running %d)", node, exit, int(g_levelRunning));
+            }
+        }
         // Host: NEW / LOAD GAME leave the options screen through the main menu's own exits.
         if (node == NODE_OPTIONS && !g_open && g_forceExit >= 0)
         {
@@ -1762,10 +1786,15 @@ namespace mp::menu
         // Client in a level: START opens its own menu over the game instead of the game's pause.
         if (g_clientInLevel && state == lobby::State::Joined && node == NODE_GAME_RUNNING && exit == EXIT_PAUSE)
         {
+            const char* why = g_open ? "ignored: a menu is open" : g_releasing ? "ignored: a menu is closing"
+                              : g_leaving != Leaving::None ? "ignored: leaving the level" : "the client's menu over the game";
+            Log("[mp] menu: START in the level: %s", why);
             if (!g_open && !g_releasing && g_leaving == Leaving::None)
                 g_levelMenuRequested = true;
             return -1;
         }
+        if (node == NODE_GAME_RUNNING && exit == EXIT_PAUSE && (state == lobby::State::Hosting || state == lobby::State::Joined))
+            Log("[mp] menu: START in the game: the game's pause (exit %d)", exit);
         // The host back at the main menu after its HUB: the session closes (the clients go to theirs).
         if (state == lobby::State::Hosting)
         {
@@ -1900,6 +1929,7 @@ namespace mp::menu
                     PPCContext call = ctx;
                     call.r3.u64 = tree;
                     call.r4.s64 = go;
+                    g_levelRunning = false;  // a level starts: its load is waited for at node 630
                     sub_820F5D58(call, base);
                     return EXIT_SKIP_TO_LEVEL;
                 }
@@ -1915,7 +1945,11 @@ namespace mp::menu
             Log("[mp] menu: node %u exit %d", node, exit);
         if (state == lobby::State::Hosting || state == lobby::State::Joined)
         {
-            bool load = node == NODE_IN_GAME && exit >= 0;
+            // The level's start: InGame once a level is loaded, not InGame back from its pause (RESUME 1103).
+            bool resume = node == NODE_IN_GAME && exit >= 0 && g_levelRunning;
+            bool load = node == NODE_IN_GAME && exit >= 0 && !g_levelRunning;
+            if (resume)
+                Log("[mp] menu: back in the level from its menu (node %u exit %d): no level start to wait for", node, exit);
             bool cutscene = (node == NODE_GAME_RUNNING || node == NODE_CINEMATICS) && exit >= FIRST_CUTSCENE_EXIT &&
                             exit <= LAST_CUTSCENE_EXIT;
             if (load || cutscene)
@@ -1946,6 +1980,7 @@ namespace mp::menu
                 g_leaving = Leaving::None;
                 g_quitLevel = false;
                 lobby::TakeHostLeftLevel();  // an older one
+                g_levelRunning = false;      // a level starts: its load is waited for at node 630
                 Log("[mp] menu: following the host into level %d (StartLevel + SkipToLevel from node %u)", level, node);
                 return EXIT_SKIP_TO_LEVEL;
             }
@@ -1957,7 +1992,10 @@ namespace mp::menu
     {
         g_drawing = true;
         if (!Update() || !width || !height)
+        {
+            tether::DrawHud(width, height);  // the distance notice, over the game (mp_tether.h)
             return;
+        }
         Render(int(width), int(height));
         uint64_t now = plat::TickCountMs();
         float t = 1.0f;
@@ -1967,7 +2005,10 @@ namespace mp::menu
             t = (float(now - g_openedAt) - OPEN_DELAY_MS) / FADE_IN_MS;
         t = std::clamp(t, 0.0f, 1.0f);
         if (t <= 0.0f)
+        {
+            tether::DrawHud(width, height);
             return;
+        }
         float eased = 1.0f - (1.0f - t) * (1.0f - t);
         const uint32_t* pixels = g_pixels.data();
         uint64_t version = g_version;
@@ -1991,12 +2032,14 @@ PPC_FUNC(sub_820F8918)
 {
     mp::lobby::State state = mp::lobby::GetState();
     bool session = state == mp::lobby::State::Hosting || state == mp::lobby::State::Joined;
-    if (ctx.r4.u8 && session && mp::menu::g_node == mp::menu::NODE_GAME_RUNNING)
+    if (ctx.r4.u8 && session)
     {
-        static int logged;
-        if (logged++ < 3)
-            Log("[mp] menu: PauseGame(true) skipped: the session goes on");
-        return;
+        // Every pause request in a session (START's pause is one): skipped here, or let through to the game.
+        bool skipped = mp::menu::g_node == mp::menu::NODE_GAME_RUNNING;
+        Log("[mp] menu: PauseGame(true) at frontend node %u: %s", mp::menu::g_node.load(),
+            skipped ? "skipped: the session goes on" : "let through to the game");
+        if (skipped)
+            return;
     }
     __imp__sub_820F8918(ctx, base);
 }

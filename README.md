@@ -63,7 +63,8 @@ The result is in `dist/`. To make the installer: `python tools/build.py package`
 
 ## Playing
 
-Start `CrashLauncher`. The defaults match the console (1280x720, 30 fps, extras off).
+Start `CrashLauncher`. The defaults match the console (1280x720, extras off), except the frame rate, which is 60 fps (the console ran at 30;
+Options > video).
 
 | Key | Action |
 |---|---|

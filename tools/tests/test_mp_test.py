@@ -121,6 +121,14 @@ class Analyse(unittest.TestCase):
     def test_mojo_is_shared(self):
         self.assert_fail(self.pair({"mojo": 1}, {"mojo": 2}), "mojo host 1 client 2")
 
+    def test_mojo_stats_line_fails(self):
+        # The "cp <name> stats" line carries the mojo as stat 21: a difference there fails too, the other stats only warn.
+        self.assert_fail(self.pair({"extra": ["[mp][test] cp c1 stats 21=50"]},
+                                   {"extra": ["[mp][test] cp c1 stats 21=40"]}), "stat 21: host 50 client 40")
+        result = self.pair({"extra": ["[mp][test] cp c1 stats 21=50 5=1"]}, {"extra": ["[mp][test] cp c1 stats 21=50 5=2"]})
+        self.assertTrue(result["passed"], result["fails"])
+        self.assertIn("stat 5: host 1 client 2", "\n".join(result["warns"]))
+
     def test_checkpoint_missing_and_repeated(self):
         self.assert_fail(self.pair({}, {"cp": None}), "missing on the client")
         late = ["[lua] [mp][test] cp c1 stat mojo=7.0"]
@@ -183,7 +191,7 @@ class Analyse(unittest.TestCase):
         self.assertNotIn("load", " ".join(calm["unreliable"]))
         text = mp_test.report_markdown([busy])
         self.assertIn("| fight | UNRELIABLE (machine loaded) |", text)
-        self.assertIn("| fight | host | 400 | 3.00 | 64.00 | 3 | - | - | 1.00 | 8.50 |", text)
+        self.assertIn("| fight | host | - | 400 | 3.00 | 64.00 | 3 | - | - | 1.00 | 8.50 |", text)
 
     def test_autoplay_stuck(self):
         result = self.run_logs(log(extra=["[mp][test] wait id=6DE1 step=0 check=0 try=0"] * mp_test.STUCK_WAITS), log("client"))
@@ -294,6 +302,42 @@ class Launch(unittest.TestCase):
         code, result = self.run_one(header="# controls: yes\n")
         self.assertEqual((code, result["status"]), (1, mp_test.NOT_EXERCISED))
         self.assertIn("control lift did not run", result["missing"])
+
+    def test_env_header(self):
+        path = self.scenarios / "fight.mpt"
+        path.write_text("# env: CRASH_A=1 CRASH_B=two\n" + path.read_text())
+        self.assertEqual(mp_test.read_scenario(path)["env"], ["CRASH_A=1", "CRASH_B=two"])
+
+    def test_fps_and_env_per_side(self):
+        code, result = self.run_one("--fps-host", "30", "--fps-client", "45", "--env-host", "CRASH_H=1",
+                                    "--env-client", "CRASH_C=2", "--env", "CRASH_BOTH=3", header="# env: CRASH_SCN=4\n")
+        self.assertEqual(result["fps"], {"host": 30, "client": 45})
+        args = {role: (self.runs / f"20260101-000000_mp_test_{role}" / "args").read_text().splitlines() for role in ("host", "client")}
+        self.assertIn("fps_limit=30", args["host"])
+        self.assertIn("fps_limit=45", args["client"])
+        self.assertNotIn("fps_limit=45", args["host"])
+        self.assertNotIn("fps_limit=30", args["client"])
+        for role, own in (("host", "CRASH_H=1"), ("client", "CRASH_C=2")):
+            other = "CRASH_C=2" if role == "host" else "CRASH_H=1"
+            self.assertIn(f"env.{own}", args[role])
+            self.assertNotIn(f"env.{other}", args[role])
+            for shared in ("CRASH_BOTH=3", "CRASH_SCN=4"):
+                self.assertIn(f"env.{shared}", args[role])
+        text = (self.dir / "out" / "report.md").read_text()
+        self.assertIn("| fight | host | 30 |", text)
+        self.assertIn("| fight | client | 45 |", text)
+
+    def test_fps_default_is_the_profiles(self):
+        code, result = self.run_one()
+        self.assertEqual(result["fps"], {"host": mp_test.profile_fps("mp_test_host"),
+                                         "client": mp_test.profile_fps("mp_test_client")})
+        args = (self.runs / "20260101-000000_mp_test_host" / "args").read_text().splitlines()
+        self.assertFalse(any(a.startswith("fps_limit=") for a in args))
+
+    def test_bad_env_and_fps_rejected(self):
+        for bad in (["--env-host", "NOVALUE"], ["--env-client", "=1"], ["--fps-host", "0"], ["--fps-client", "fast"]):
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                mp_test.main(["fight", *bad])
 
     def test_not_exercised(self):
         code, result = self.run_one(header="# require: moving_enemies=5\n")

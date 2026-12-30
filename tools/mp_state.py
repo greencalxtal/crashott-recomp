@@ -56,7 +56,8 @@ L = {
     "anim_ms": 1000, "anim_share": 0.15,
     "treadmill_ms": 1500,  # the game alone does it for 1 s (the baseline scenario)
     "yaw": 60.0, "yaw_ms": 1000,
-    "late_ms": 700, "hp_ms": 1500, "gone_ms": 2500, "visible_ms": 1000, "state_ms": 2500, "stat_ms": 3000,
+    "late_ms": 700, "hp_ms": 1500, "gone_ms": 2500, "loose_ms": 1000,  # a collectable on one machine only: about 1 s to arrive
+    "visible_ms": 1000, "state_ms": 2500, "stat_ms": 3000,
     "target_ms": 1500,
 }
 
@@ -610,11 +611,15 @@ def pooled(row):
 
 def life(p):
     """On both, with the same hitpoints, stun, visibility and target, and dying at the same time."""
-    grace = p.delay + L["gone_ms"]
     for name in sorted(set(p.host.rows) | set(p.client.rows)):
         kind = (p.host.rows.get(name) or p.client.rows.get(name))[0].kind
         if kind == PROJECTILE:
             continue  # thrown by each machine on its own
+        # A collectable (an orb, a pickup) must be on the other machine within about a second of being on this one,
+        # flying included: a dropped one fails. Anything else gets the longer grace of gone_ms.
+        loose = kind == COLLECTABLE
+        hold = L["loose_ms"] if loose else L["gone_ms"]
+        grace = p.delay + hold
         for side, other in ((p.host, p.client), (p.client, p.host)):
             samples = []
             for row in side.rows.get(name, ()):
@@ -622,13 +627,13 @@ def life(p):
                         (row.name.startswith("P") or watched(p, row)):
                     there = other.rows.get(name) and any(other.at(name, row.t + d) for d in (-grace, 0, grace))
                     samples.append((row.t, not there, 1.0))
-            level = "warn" if kind in (COLLECTABLE, ACCESSORY) else "fail"
+            level = "warn" if kind == ACCESSORY else "fail"
             # Never on the other one: but not for a thing that came and went (the host takes away what a client
             # made by itself within a moment).
-            never = samples and all(s[1] for s in samples) and samples[-1][0] - samples[0][0] >= L["gone_ms"]
-            if never or lasting(samples, L["gone_ms"], SILENT):
+            never = samples and all(s[1] for s in samples) and samples[-1][0] - samples[0][0] >= hold
+            if never or lasting(samples, hold, SILENT):
                 bad = [s[0] for s in samples if s[1]]
-                p.add("missing", level, side.rows[name][0], bad[0], bad[-1], (bad[-1] - bad[0]) / 1000, L["gone_ms"] / 1000, f"only on the {side.role}")
+                p.add("missing", level, side.rows[name][0], bad[0], bad[-1], (bad[-1] - bad[0]) / 1000, hold / 1000, f"only on the {side.role}")
     fields = (("hp", "hp_ms", "fail", lambda a, b: a.hp >= 0 and b.hp >= 0 and abs(a.hp - b.hp) > 0.5),
               ("stun", "state_ms", "fail", lambda a, b: (a.flags ^ b.flags) & STUNNED),
               ("visible", "visible_ms", "fail", lambda a, b: a.flags & b.flags & HAS_RENDER and (a.flags ^ b.flags) & VISIBLE),

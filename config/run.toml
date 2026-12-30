@@ -1690,7 +1690,24 @@ input = [
     ["@cinematic"], [4, "SHOT"], [5, "B", 1.5], [7, "SHOT"],
     ["@cinematic_done"], [2, "SHOT"], [3, "LS", 0, 1, 2.0], [6, "SHOT"], [12, "SHOT"],
 ]
-expect = { exit = ["timeout"], events = ["hub", "cinematic", "cinematic_skipped"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[lobby\] level .* started with 3 player', 'after the cutscene: player'] }
+expect = { exit = ["timeout"], events = ["hub", "cinematic", "cinematic_skipped"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[lobby\] level .* started with 3 player', 'player 2 \(Crash \w+\) on foot'] }
+
+[profiles.mp_pause_host]
+description = "Pause in a lobby session, with mp_cine_c1 and mp_cine_c2: after the opening cutscene the host pauses and picks RESUME GAME twice; it must be playing again at once, never waiting for the others at node 630"
+test = false
+timeout = 150
+fps_limit = 60
+audio = false
+userdata_mode = "copy"
+skip_intros = true
+env = { CRASH_MP_NAME = "HOST", CRASH_MP_TRACE = "1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_MENU_AUTOPILOT = "96:A:2000,96:Y:1500,105:A+:1500,154:A+:1500,165:DOWN:1500,165:A:1000,320:A+:1000", CRASH_RESTART_WINDOW = "0,0,1920,1080" }
+input = [
+    ["@main_menu"], [2, "DOWN"], [2.5, "DOWN"], [3.5, "A"], [5.5, "A"], [7, "A"],
+    ["@hub"], [2, "SHOT"], [18, "SHOT"], [19, "A"],
+    ["@cinematic"], [4, "SHOT"], [5, "B", 1.5], [7, "SHOT"],
+    ["@cinematic_done"], [2, "SHOT"], [5, "START"], [7, "SHOT"], [8, "A"], [11, "SHOT"], [12, "START"], [14, "SHOT"], [15, "A"], [18, "SHOT"], [19, "LS", 0, 1, 2.0], [23, "SHOT"],
+]
+expect = { exit = ["timeout"], events = ["hub", "cinematic", "cinematic_skipped"], log_absent = ['\[fatal\]', '\[crash\]', 'cutscene 630: not everybody came'], log_contains = ['\[lobby\] level .* started with 3 player', 'player 2 \(Crash \w+\) on foot'] }
 
 [profiles.mp_sair_host]
 description = "Host through the lobby with mp_cine_c1 and mp_cine_c2 (like mp_cine_host): after the cutscene, pause > leave the level saving, and the mojo tally's CONTINUE is clicked on the hint (like a touch): the host used to crash there"

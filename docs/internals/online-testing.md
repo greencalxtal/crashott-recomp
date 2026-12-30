@@ -31,7 +31,20 @@ python3 tools/mp_test.py quick
 python3 tools/mp_test.py quick --lag 80 --jitter 30 --loss 5
 python3 tools/mp_test.py full
 python3 tools/mp_test.py controls
+python3 tools/mp_test.py quick --fps-host 60 --fps-client 30
+python3 tools/mp_test.py quick --env-client CRASH_DEV_ONE_HIT_TITANS=1
 ```
+
+Opciones del lanzador (`tools/mp_test.py`):
+
+| Opción | Efecto |
+|---|---|
+| `--fps-host N` / `--fps-client N` | Límite de imágenes por segundo de la ventana del host o del cliente (`fps_limit` de `run_game.py`). Sin ella, el que fija su perfil en `config/run.toml` (`mp_test_host` y `mp_test_client`, 60). El informe dice a cuántos fps corrió cada lado, en la columna «fps limit». |
+| `--env CLAVE=VALOR` | Variable para los dos juegos (repetible). |
+| `--env-host CLAVE=VALOR` / `--env-client CLAVE=VALOR` | Variable solo para el juego del host o solo para el del cliente (repetible). |
+
+Un valor sin `=` o un fps que no sea un entero positivo se rechaza antes de lanzar nada. La cabecera `# env:` del
+escenario pone variables en los dos juegos, igual que `--env`.
 
 Cada pasada deja `build/mp_tests/<fecha>/` (o `--out DIR`): `report.md`, `report.json` y, por escenario, `host.log`,
 `client.log`, `state_*.tsv.gz` y capturas lado a lado. Para volver a analizar sin lanzar el juego:
@@ -47,7 +60,10 @@ Reglas:
 - **PC sin otras cargas pesadas.** Con el equipo ahogado el resultado sale `UNRELIABLE` y no vale.
 - Con un monitor vertical, el lanzador apila las ventanas en él: host arriba, cliente abajo.
 - Las pruebas llevan al jugador invencible. Las `CRASH_*` del shell **no** llegan al juego: usar `--env CLAVE=VALOR`,
-  o la cabecera `# env:` del escenario.
+  `--env-host` / `--env-client`, o la cabecera `# env:` del escenario.
+- Un PC distinto del de desarrollo va a otro ritmo: si el cliente de prueba va más lento, fijar los dos lados con
+  `--fps-host` y `--fps-client` (p. ej. 60 y 60) antes de comparar pausas o movimientos, y anotar el dato en el
+  informe.
 - Para recompilar mientras corre una batería, copiar antes el ejecutable y pasar `--exe build/<copia>`.
 
 ## Escenarios
@@ -57,6 +73,10 @@ Reglas:
 | `quick` | ~2 min 15 s | Aparecer junto al host; moverse y usar los botones a la vez; enemigos con accesorios; separarse y volver; pelea; mojo; rompibles y recogida; puerta; dos titanes, uno por jugador: montar, andar, atacar y bajarse; cambio de nivel. Con `CRASH_DEV_ONE_HIT_TITANS=1`. |
 | `full` | ~4 min | Lo que `quick` no: el cliente entra con la pelea empezada, se va lejos, un titán con el otro a pie, titán muerto con el jugador encima, dos cambios de nivel (uno solo pedido al cliente). |
 | `controls` | ~2 min | Prueba de los detectores: el cliente enseña a propósito cada fallo (congelar, elevar, temblar, girar, accesorios sueltos, retrasar, mal asiento, mala animación, hacer desaparecer, aparecer lejos) y todos tienen que saltar. |
+| `fall` | sin medir | Un jugador del host muere una vez: exactamente un KO en cada lado y todos vuelven a jugar. Sin invencibilidad (`# invincible: no`). |
+| `shared_fight` | sin medir | Los dos golpean los mismos enemigos a la vez: misma vida, muertes, objetos y mojo en los dos. |
+| `distance` | ~30 s de juego (calculado, sin medir) | Distancia máxima (`# env: CRASH_MP_MAX_DISTANCE=30`): una vuelta rápida cancela la cuenta atrás; una ausencia de 14 s devuelve al cliente junto al host. |
+| `powerup` | sin medir | Cada jugador coge una máscara dorada; las fotos `pair_*.png` enseñan si la otra pantalla muestra su poder (el detector no lo mira). |
 | `probe` | ~1 min | El banco está puesto: uno de cada cosa en las dos máquinas. |
 | `baseline` | ~1 min | El juego solo, sin online, en la misma pelea: de ahí salen los límites. |
 
@@ -87,12 +107,17 @@ Cada fallo sale en `report.md` con el detector, el instante y el actor. Los lím
 | `accessory` | Gafas o casco fuera de su sitio en quien los lleva. |
 | `ride`, `seat` | Montado en una máquina y no en la otra, o mal sentado. |
 | `anim` | Hace movimientos que su máquina no está haciendo. |
-| `missing`, `late` | Está en un lado y no en el otro; muere a destiempo. |
-| `hp`, `stun`, `visible`, `state`, `prop`, `mojo` | Vida, aturdimiento, visibilidad, estado, objetos del escenario o mojo distintos. |
+| `missing`, `late` | Está en un lado y no en el otro; muere a destiempo. Un objeto recogible (orbe, pickup) que solo está en un lado más de 1 s también salta: en vuelo llega en menos de 1 s y no cuenta. |
+| `hp`, `stun`, `visible`, `state`, `prop` | Vida, aturdimiento, visibilidad, estado u objetos del escenario distintos. |
+| `mojo` | El mojo total no coincide entre las dos máquinas durante más de 3 s. |
 
 Además: puntos de control (`checkpoint`), pasos de objetivos, un paso del guion fallido, `[crash]`, y los
 requisitos `# require:` (suspende si no llegó a pasar lo que la prueba dice probar, p. ej. segundos montado o
 enemigos en movimiento).
+
+En los puntos de control (`cp NOMBRE ...` del registro del director): el mojo total (`stat mojo=`, y el 21 de la
+línea `stats`) distinto en las dos máquinas falla; un objeto en una sola máquina falla si sigue ahí en dos puntos
+de control seguidos (un punto suelto puede ser un objeto en vuelo y solo avisa); los demás contadores solo avisan.
 
 Lo que no cuenta, a propósito: los 3 primeros segundos del cliente (el juego lo lleva junto al host), lo que está a
 más de 60 unidades de los jugadores (la reserva de enemigos y objetos fuera del mapa) y, en los escenarios que
@@ -101,7 +126,8 @@ recargan el nivel solo en el cliente, los pasos de objetivos que repite.
 ## Escribir un escenario
 
 Fichero de texto en `tests/online/`. Cabecera: `# level:`, `# timeout:` (segundos del host), `# client_delay:`,
-`# description:`, y opcionales `# require:`, `# env:`, `# solo: yes`, `# controls: yes`. Después, un comando por
+`# description:`, y opcionales `# require:`, `# env: CLAVE=VALOR ...` (en los dos juegos), `# solo: yes`,
+`# controls: yes`, `# invincible: no` (los jugadores pueden morir; por defecto son invencibles). Después, un comando por
 línea. `<quién>` es `host`, `client` o `all`; `<tipo>` es `enemy`, `titan`, `ridden`, `fodder`, `boss`, `pickup`,
 `breakable` o `interactable`.
 

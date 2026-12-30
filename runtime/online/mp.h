@@ -108,7 +108,10 @@ namespace mp
     void CinematicDone();
     // A player who left the session: hidden, without collision nor AI target, out of play (on every machine).
     void RemovePlayer(PPCContext& ctx, uint8_t* base, uint32_t index);
-    void RestorePlayer(PPCContext& ctx, uint8_t* base, uint32_t index);  // its seat was taken again
+    void RestorePlayer(PPCContext& ctx, uint8_t* base, uint32_t index);  // its seat was taken again: back, hidden until it plays
+    // A remote player not playing in this level yet is hidden (false) and shown beside player 1 once it plays (true).
+    // Idempotent: call every frame from the host's level loop. Player 1 is always present.
+    void SetPlayerPresent(PPCContext& ctx, uint8_t* base, uint32_t index, bool present);
     // Online (or more than two players): nobody enters another player's backpack.
     bool NoBackpack();
 

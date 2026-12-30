@@ -17,6 +17,7 @@ opened from the main menu's MULTIPLAYER** ("Lobby" below); with it off no hook c
 | `CRASH_MP_PLAYERS=<n>` | 2-8 players (the game's own limit is 4, 5-8 are experimental: "8 players" below); with more than 2, players 3-8 are spawned on every machine |
 | `CRASH_MP_SLOT=<n>` | client: its player, 1-7 (default 1; UDP port + slot); the host is 0 |
 | `CRASH_MP_SNAP=<units>` | client: a player further than this from the host's record is put back through its physics (default 1.0) |
+| `CRASH_MP_MAX_DISTANCE=<units>` | client: a player further than this from the host for 10 s is brought back beside the host; back within the limit minus 10 units cancels the countdown (default 120, 0 turns it off) |
 | `CRASH_MP_CHARACTER_SMOOTH=0` | client, tests: draw enemies where the host's records put them, without smoothing between records |
 | `CRASH_MP_CHARACTER_FOLLOW=1` | client, tests: the enemies' physics moves to the host's place every frame (measured worse: off) |
 | `CRASH_MP_CHARACTER_LATE=0` | client, tests: enemies are not placed again after the physics step (the picture then shows the client's own AI) |

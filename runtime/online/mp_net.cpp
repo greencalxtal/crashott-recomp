@@ -44,6 +44,8 @@
 #include "mp_hybrid.h"
 #include "mp_lobby.h"
 #include "mp_nat.h"
+#include "mp_powerup.h"
+#include "mp_tether.h"
 #include "../diagnostics.h"
 #include "../dev/dev_tools.h"
 #include "../kernel/xinput_types.h"
@@ -151,12 +153,13 @@ namespace
     // A client's pickup: told to the host (EVENT_PICKUP, u64 name), which waits PICKUP_WAIT_MS for its own copy of
     // that player to take it and then brings the item to the player, for PICKUP_FOR_MS.
     constexpr uint8_t EVENT_PICKUP = 16;
-    // u32 amount: mojo this machine's player collected. The game counts it only for the machine's own player (a
-    // remote player's copy takes the orb and adds nothing), so each increment is added on the others too: client to
-    // host, host to the other clients.
+    // Retired (was: u32 amount per increment). The mojo count is the host's alone: every source of it also happens
+    // on the host (a client's hits and pickups are applied there), so the increments are not sent any more.
     constexpr uint8_t EVENT_MOJO = 17;
-    constexpr uint8_t EVENT_MOJO_TOTAL = 21;  // host -> client, every MOJO_TOTAL_MS: u32 its mojo
-    constexpr uint64_t MOJO_TOTAL_MS = 2000;
+    // host -> client: u32 its mojo total. Sent when it changes (at most every MOJO_SAY_MS) and every MOJO_TOTAL_MS.
+    // A client sets its total to it, up or down, and adds none of its own (sub_82248F88).
+    constexpr uint8_t EVENT_MOJO_TOTAL = 21;
+    constexpr uint64_t MOJO_SAY_MS = 100, MOJO_TOTAL_MS = 2000;
     constexpr uint32_t STATS_MANAGER = 16, STAT_MOJO = 21, STATS = 93;
     // u64 name: an enemy's body is gone on the host. A client's corpse of it goes at once (its drops come then).
     constexpr uint8_t EVENT_GONE = 18;
@@ -317,7 +320,7 @@ namespace
         int hz = 30;
         bool suppressAi = false, suppressObjectives = false;
         uint32_t sequence = 0;
-        uint64_t lastSend = 0, lastFull = 0, lastStats = 0;
+        uint64_t lastSend = 0, lastFull = 0, lastStats = 0, lastSyncCheck = 0;
         // host: what was last sent per actor; stats
         std::unordered_map<uint64_t, Record> sent;
         std::unordered_map<uint64_t, uint64_t> changedAt;  // when each last changed: sent every time for a while after
@@ -341,11 +344,15 @@ namespace
         // M2: the client's pad on the host / sent by the client
         std::mutex padMutex;  // the pads and the clients' addresses (the input thread reads them)
         XINPUT_GAMEPAD remotePad[mp::MAX_PLAYERS]{};  // by slot
+        // by slot: the buttons pressed in any pad received since RemotePad last read them (a tap that starts and
+        // ends between two frames is still a press; remotePad only keeps the newest)
+        uint16_t remotePress[mp::MAX_PLAYERS]{};
         float remoteForward[mp::MAX_PLAYERS][2]{};    // by slot: the sender's camera forward (x, z) its stick was read with
         // by slot: where the sender's player was when it sent its pad (its machine moves it: the others
         // correct their copy to it, CorrectRemotePlayers), and whether it was in play
         float remotePos[mp::MAX_PLAYERS][3]{};
         bool remoteInPlay[mp::MAX_PLAYERS]{};
+        bool playedHere[mp::MAX_PLAYERS]{};  // host: seen playing in this level (until it ends)
         uint64_t remotePosAt[mp::MAX_PLAYERS]{};
         // the game thread's view of player 1 for the input reads (LocalPad, Leash): where it is, in play,
         // and the way away from the others when it is past the leash (0, 0 within it)
@@ -358,6 +365,8 @@ namespace
         uint64_t remotePadAt[mp::MAX_PLAYERS]{}, padSequence[mp::MAX_PLAYERS]{}, padPackets = 0;
         XINPUT_GAMEPAD lastSentPad{};
         uint64_t lastPadSend = 0, sentPadSequence = 0;
+        uint16_t localPress = 0;    // buttons pressed since the last send (kept until one goes out)
+        uint16_t lastPollButtons = 0;  // the buttons at the last poll (press = down now, not down before)
         float snap = 1.0f;  // a remote player's position error corrected through the physics
         uint32_t lookDone[mp::MAX_PLAYERS] = {};  // the players' drawables whose colour was set (by local index)
         uint64_t lastSnap[mp::MAX_PLAYERS] = {};  // client: last correction of each player (by local index)
@@ -442,6 +451,10 @@ namespace
         // the digest being received (its chunks by index), the last complete one, and the names that differed on
         // the last comparison (a difference seen twice in a row is reported as persistent: a transient is not).
         uint64_t lastDigest = 0, digests = 0, digestsPersistent = 0;
+        // Client: when the last complete digest was accepted (or the level was entered), and whether the log has
+        // already said that none came for DIGEST_STALL_MS.
+        uint64_t digestAt = 0;
+        bool digestStalled = false;
         struct Digest
         {
             uint32_t tick = 0;
@@ -463,11 +476,13 @@ namespace
             uint32_t slot = 0;
         };
         std::vector<Pickup> pickups;  // host
-        uint32_t mojo = 0;            // collected on the others, to add here
-        uint32_t hostMojo = 0;        // client: the host's total, as it last said it
-        uint32_t mojoWanted = 0;      // and the one before: what this machine should have by now
+        uint32_t mojoSent = 0;        // host: the total it last said
         uint64_t mojoTotalAt = 0;     // host: when it last said it
+        uint32_t hostMojo = 0;        // client: the host's total, as it last said it
+        bool hostMojoKnown = false;   // client: a total came from the host in this level (none is lowered before)
         std::unordered_set<uint64_t> hostHad;  // client: items the host's digests have listed
+        uint32_t levelDigests = 0;    // client: world digests compared in this level
+        std::unordered_map<uint64_t, uint32_t> movedFor;  // client: digests in a row a collectable was off the host's place
         std::atomic<bool> newSession{ false };  // SetRole (any thread); the game thread starts the streams again
         uint32_t gone = 0;                      // host: slots whose player left (bits)
     };
@@ -856,7 +871,20 @@ namespace
     }
 
     constexpr uint64_t BROKEN_HOLD_MS = 1500, ZERO_WAIT_MS = 400;
-    constexpr uint64_t PREDICTED_MS = 700;  // a client's own hit: its hitpoints win over the host's records this long
+    // A client's own hit: the host's higher hitpoints (its echo of before the hit) are held back for this long. It is
+    // the measured round trip to the host plus PREDICTED_PAD_MS, within [PREDICTED_MIN_MS, PREDICTED_MS] (the
+    // lobby's ping, 0.5 s; PREDICTED_FALLBACK_MS when there is none yet).
+    constexpr uint64_t PREDICTED_MS = 700, PREDICTED_MIN_MS = 150, PREDICTED_PAD_MS = 100, PREDICTED_FALLBACK_MS = 250;
+    uint64_t PredictWindowMs()
+    {
+        uint32_t rtt = 0;
+        for (const mp::lobby::Player& p : mp::lobby::Players())
+            if (p.me)
+                rtt = p.pingMs;
+        if (!rtt)
+            return PREDICTED_FALLBACK_MS;
+        return std::clamp<uint64_t>(uint64_t(rtt) + PREDICTED_PAD_MS, PREDICTED_MIN_MS, PREDICTED_MS);
+    }
 
     // A hit that came from another machine, the way the game's hit handler ends one (ApplyEnemyHit,
     // sub_82113470): the hitpoints, then at 0 the damage result (kind 4) to the actor. A breakable takes it as
@@ -941,9 +969,6 @@ namespace
     // The host's hitpoints for an actor it mirrors: its hits (and the deaths they bring) land here too.
     void ApplyHitpoints(PPCContext& ctx, uint8_t* base, Net& n, uint32_t actor, const Record& r, uint64_t name, bool player = false)
     {
-        if (!player)
-            if (auto it = n.predictedUntil.find(name); it != n.predictedUntil.end() && mp::NowMs() < it->second)
-                return;  // this player's own hit: the host's record of it is on its way
         uint32_t damageable = r.hitpoints < 0 ? 0 : FindDamageable(n, actor);
         if (!damageable)
             return;
@@ -957,6 +982,11 @@ namespace
         }
         if (local < 0 || std::abs(local - wanted) <= 0.01f)
             return;
+        // This machine's own hit: a higher host value is still the one from before it (ignored for the window). A lower
+        // one is the host having our hit or more, so it lands at once, death included.
+        if (!player && wanted > local)
+            if (auto it = n.predictedUntil.find(name); it != n.predictedUntil.end() && mp::NowMs() < it->second)
+                return;
         if (!player && wanted <= 0)
         {
             // The host's STAGE packet lands it first; the records' 0 only when that packet was lost (seen
@@ -1105,6 +1135,7 @@ namespace
                 if (slot < 32 && !(n.gone & (1u << slot)))
                 {
                     n.gone |= 1u << slot;  // nothing more to send to it
+                    n.playedHere[slot] = false;
                     if (n.role == Role::Host)
                     {
                         mp::objectives::PlayerLeft(slot);
@@ -1114,6 +1145,8 @@ namespace
                     // Whoever takes this seat counts its packets from 1 again.
                     std::lock_guard<std::mutex> lock(n.padMutex);
                     n.padSequence[slot] = 0;
+                    // And its link starts from sequence 1 too: the old client's numbers would drop the new one's.
+                    mp::hybrid::Peer(slot).channel = mp::channel::Peer{};
                     n.hitsDone[slot].clear();
                     n.remotePad[slot] = {};
                     n.remoteInPlay[slot] = n.riding[slot] = false;
@@ -1125,6 +1158,9 @@ namespace
             else
             {
                 mp::RestorePlayer(ctx, base, i);
+                // Only the host holds a rejoined player back until it plays (GatePlayers); a client shows it at once.
+                if (n.role != Role::Host)
+                    mp::SetPlayerPresent(ctx, base, i, true);
                 if (slot < 32)
                     n.gone &= ~(1u << slot);
             }
@@ -1261,59 +1297,49 @@ namespace
         return GuestPointer(call.r3.u32) ? call.r3.u32 : 0;
     }
 
-    void SendMojo(Net& n, uint32_t amount, uint32_t except)
-    {
-        uint8_t data[4] = {uint8_t(amount >> 24), uint8_t(amount >> 16), uint8_t(amount >> 8), uint8_t(amount)};
-        if (n.role == Role::Client)
-            mp::net::SendEvent(0, EVENT_MOJO, data, sizeof(data));
-        else
-            for (uint32_t k = 1; k < n.players; ++k)
-                if (k != except)
-                    mp::net::SendEvent(k, EVENT_MOJO, data, sizeof(data));
-    }
-
-    void ReceiveMojo(Net& n, uint32_t slot, const uint8_t* data, size_t size)
-    {
-        if (size < 4)
-            return;
-        uint32_t amount = Get32(data);
-        if (amount > 100000)
-            return;
-        n.mojo += amount;
-        if (mp::Trace())
-            Log("[mp][mojo] +%u from slot %u", amount, slot + 1);
-        if (n.role == Role::Host)
-            SendMojo(n, amount, slot);
-    }
-
+    // The mojo count is the host's. The host says its total when it changes (at most every MOJO_SAY_MS) and every
+    // MOJO_TOTAL_MS. A client sets its total to it: up through the game's own increment (its unlocks run), down by
+    // writing the stat. Until the first total of the level came from the host the client counts as it always did.
     void ApplyMojo(PPCContext& ctx, uint8_t* base, Net& n)
     {
+        if (n.role == Role::None || !mp::InLevel())
+            return;
         uint64_t now = mp::NowMs();
-        bool tell = n.role == Role::Host && mp::InLevel() && now - n.mojoTotalAt >= MOJO_TOTAL_MS;
-        uint32_t stats = n.mojo || n.mojoWanted || tell ? StatsManager(ctx, base) : 0;
+        uint32_t stats = StatsManager(ctx, base);
         if (!stats)
             return;
         uint32_t total = LoadBE32(stats + 4 * (114 + STAT_MOJO));
-        uint32_t add = n.mojo;
-        n.mojo = 0;
-        if (n.mojoWanted > total + add)
-            add = n.mojoWanted - total;
-        n.mojoWanted = 0;
-        if (add)
+        if (n.role == Role::Host)
+        {
+            bool changed = total != n.mojoSent;
+            if ((changed && now - n.mojoTotalAt >= MOJO_SAY_MS) || now - n.mojoTotalAt >= MOJO_TOTAL_MS)
+            {
+                n.mojoSent = total;
+                n.mojoTotalAt = now;
+                uint8_t data[4];
+                Put32(data, total);
+                for (uint32_t k = 1; k < n.players && k < mp::MAX_PLAYERS; ++k)
+                    mp::net::SendEvent(k, EVENT_MOJO_TOTAL, data, sizeof(data));
+            }
+            return;
+        }
+        if (!n.hostMojoKnown)
+            return;
+        if (n.hostMojo > total)
         {
             PPCContext call = ctx;
             call.r3.u64 = stats;
             call.r4.u64 = STAT_MOJO;
-            call.r5.u64 = add;
+            call.r5.u64 = n.hostMojo - total;
             __imp__sub_82248F88(call, base);
+            if (mp::Trace())
+                Log("[mp][mojo] %u -> %u (host)", total, n.hostMojo);
         }
-        if (tell)
+        else if (n.hostMojo < total)
         {
-            n.mojoTotalAt = now;
-            uint8_t data[4];
-            Put32(data, total + add);
-            for (uint32_t k = 1; k < n.players && k < mp::MAX_PLAYERS; ++k)
-                mp::net::SendEvent(k, EVENT_MOJO_TOTAL, data, sizeof(data));
+            StoreBE32(stats + 4 * (114 + STAT_MOJO), n.hostMojo);
+            if (mp::Trace())
+                Log("[mp][mojo] %u -> %u (host)", total, n.hostMojo);
         }
     }
 
@@ -1391,6 +1417,15 @@ namespace
         return streams[slot];
     }
 
+    mp::powerup::Route PowerupRoute(const Net& n)
+    {
+        mp::powerup::Route r;
+        r.mySlot = n.slot;
+        r.players = n.players;
+        r.host = n.role == Role::Host;
+        return r;
+    }
+
     bool ReceiveEvents(Net& n, const uint8_t* buffer, int got, const sockaddr_in& from)
     {
         if (!mp::events::IsPacket(buffer, size_t(got)))
@@ -1424,17 +1459,21 @@ namespace
                     n.reactions.push_back(r);
             }
             else if (type == EVENT_MOJO)
-                ReceiveMojo(n, slot, data, size);
+            {
+                // Retired: an old machine's increment is not added (the host's total is the count).
+            }
             else if (type == EVENT_MOJO_TOTAL && size >= 4)
             {
-                // A client that came in late, or missed an amount, never had those: raised to the host's total of
-                // the last time (by now what was collected before that has arrived too).
                 if (n.role == Role::Client && slot == 0)
                 {
-                    n.mojoWanted = n.hostMojo;
                     n.hostMojo = Get32(data);
+                    n.hostMojoKnown = true;
                 }
             }
+            else if (type == mp::powerup::EVENT_POWERUP)
+                mp::powerup::Receive(PowerupRoute(n), slot, data, size);
+            else if (type == mp::tether::EVENT_TETHER)
+                mp::tether::OnEvent(slot, type, data, size);
             else if (type >= mp::test::EVENT_HELLO)
                 mp::test::OnEvent(slot, type, data, size);
             else
@@ -1541,6 +1580,7 @@ namespace
             n.padSequence[slot] = sequence;
             uint16_t before = n.remotePad[slot].wButtons;
             memcpy(&n.remotePad[slot], buffer + 12, sizeof(XINPUT_GAMEPAD));
+            n.remotePress[slot] |= uint16_t(n.remotePad[slot].wButtons & ~before);
             for (int i = 0; i < 2; ++i)
             {
                 uint32_t bits = Get32(buffer + 12 + sizeof(XINPUT_GAMEPAD) + i * 4);
@@ -1691,6 +1731,7 @@ namespace
                             if (slot < n.players && slot != n.slot)
                             {
                                 std::lock_guard<std::mutex> lock(n.padMutex);
+                                n.remotePress[slot] |= uint16_t(s.buttons & ~n.remotePad[slot].wButtons);
                                 n.remotePad[slot].wButtons = s.buttons;
                                 n.remotePad[slot].sThumbLX = s.lx;
                                 n.remotePad[slot].sThumbLY = s.ly;
@@ -1884,9 +1925,7 @@ namespace
     {
         if (!mp::hybrid::Enabled())
             return;
-        mp::hybrid::PeerState& ps = mp::hybrid::State();
-        ps.active = true;
-
+        // Sent per player below (Peer(slot) of each link), never on State(): that is the client's link to the host.
         std::vector<mp::proto::PlayerState> states;
         states.reserve(n.players);
         for (uint32_t slot = 0; slot < n.players && slot < mp::MAX_PLAYERS; ++slot)
@@ -1950,8 +1989,9 @@ namespace
         sendPerPeer(mp::proto::Channel::Unreliable, mp::proto::Msg::Snapshot, payload);
 
         // Riders-style periodic sync check (desync signal). Cheap hash over key player state.
-        if ((n.frames % 60u) == 0u)
+        if (uint64_t syncNow = mp::NowMs(); syncNow - n.lastSyncCheck >= 1000)
         {
+            n.lastSyncCheck = syncNow;  // once a second, as the 60 Hz frame count gave at 60 FPS
             uint32_t hash = mp::hybrid::HashPlayers(states.data(), states.size());
             std::vector<uint8_t> sp = mp::hybrid::EncodeSyncCheck(uint32_t(n.frames), hash);
             sendPerPeer(mp::proto::Channel::Unreliable, mp::proto::Msg::SyncCheck, sp);
@@ -1960,12 +2000,12 @@ namespace
         mp::hybrid::MaybeLogMetrics(mp::hybrid::Peer(0), mp::NowMs());
     }
 
-    // CRASH_MP_DIGEST_MS: how often the host sends its world digest (default 2000; 0 = off). Hybrid only.
+    // CRASH_MP_DIGEST_MS: how often the host sends its world digest (default 1000; 0 = off). Hybrid only.
     uint64_t DigestMs()
     {
         static const uint64_t ms = [] {
             const char* e = getenv("CRASH_MP_DIGEST_MS");
-            return e && *e ? uint64_t(strtoull(e, nullptr, 10)) : uint64_t(2000);
+            return e && *e ? uint64_t(strtoull(e, nullptr, 10)) : uint64_t(1000);
         }();
         return ms;
     }
@@ -2013,6 +2053,44 @@ namespace
                 if (!wire.empty())
                     SendToSlot(n, peer, wire.data(), wire.size());
             }
+        }
+    }
+
+    // The host hides a remote player until its machine plays in this level, then keeps it for the rest of the
+    // level. Lobby sessions only (the CRASH_MP_ROLE tests gate nobody).
+    void GatePlayers(PPCContext& ctx, uint8_t* base, Net& n)
+    {
+        if (mp::lobby::GetState() != mp::lobby::State::Hosting)
+            return;
+        std::vector<mp::lobby::Player> roster = mp::lobby::Players();
+        for (uint32_t i = 1; i < n.players && i < mp::MAX_PLAYERS; ++i)
+        {
+            uint32_t slot = SlotOf(n.slot, i);
+            if (slot >= mp::MAX_PLAYERS ||
+                std::none_of(roster.begin(), roster.end(), [slot](const mp::lobby::Player& p) { return p.slot == slot && !p.me; }))
+                continue;
+            if (n.remoteInPlay[slot] && mp::NowMs() - n.remotePosAt[slot] < 1000)
+                n.playedHere[slot] = true;
+            mp::SetPlayerPresent(ctx, base, i, n.playedHere[slot]);
+        }
+    }
+
+    // Client: too far from the host's player for too long, it is brought back beside it (mp_tether.h).
+    void KeepTogether(PPCContext& ctx, uint8_t* base, Net& n)
+    {
+        uint32_t me = PlayerActor(0), host = PlayerActor(LocalIndex(n.slot, 0));
+        auto at = [](uint32_t actor, float out[3]) {
+            uint32_t xf = actor ? LoadBE32(actor + 44) : 0;
+            if (!GuestPointer(xf))
+                return false;
+            out[0] = LoadF(xf + 48), out[1] = LoadF(xf + 52), out[2] = LoadF(xf + 56);
+            return true;
+        };
+        float there[3], mine[3], target[3];
+        if (at(host, there) && at(me, mine) && mp::tether::Tick(0, there, mine))
+        {
+            mp::tether::Target(there, target);
+            TeleportPlayer(ctx, base, me, target[0], target[1], target[2]);
         }
     }
 
@@ -2144,6 +2222,12 @@ namespace
         for (const auto& p : n.digest.parts)
             n.digest.entries.insert(n.digest.entries.end(), p.begin(), p.end());
         n.digest.ready = true;
+        n.digestAt = mp::NowMs();
+        if (n.digestStalled)
+        {
+            n.digestStalled = false;
+            Log("[mp][world] world digests from the host are back (tick %u)", tick);
+        }
     }
 
     // Client: the same enemy under another number (each machine's spawners count their own). The host's name is
@@ -2205,6 +2289,113 @@ namespace
         }
     }
 
+    // Client: the collectables that fly out of dead enemies come from a pool, and each machine picks other members and
+    // scatters them: the host's names are not here and ours are not there. A local collectable the host does not have
+    // is given the name of a host collectable this machine does not have, nearest first (greedy over all the pairs
+    // within PAIR_COLLECTABLE_REACH), as PairCharacters does for characters: its pickups and removals then use the
+    // host's name. A level's own items have the same name on both machines and need no pairing.
+    constexpr float PAIR_COLLECTABLE_REACH = 60.0f, COLLECTABLE_MOVE = 0.75f;
+    constexpr uint32_t COLLECTABLE_MOVED_AFTER = 2, COLLECTABLE_ABSENT_AFTER = 3;
+
+    uint32_t ControllerKind(uint32_t actor)
+    {
+        uint32_t controller = LoadBE32(actor + 0x1C);
+        return GuestPointer(controller) ? LoadBE32(controller) : 0;
+    }
+
+    void PairCollectables(PPCContext& ctx, uint8_t* base, Net& n)
+    {
+        std::unordered_set<uint64_t> hostNames, here;  // the host's names; every name on this machine (aliases included)
+        for (const auto& e : n.digest.entries)
+            hostNames.insert(e.name);
+        struct Free
+        {
+            uint64_t raw;
+            mp::hybrid::DigestEntry e;
+        };
+        std::vector<Free> locals;
+        for (uint32_t actor : Actors())
+        {
+            uint64_t name = NameOf(actor);
+            here.insert(name);
+            mp::hybrid::DigestEntry e;
+            if (ControllerKind(actor) == COLLECTABLE_VTABLE && !hostNames.count(name) && DigestOf(ctx, base, actor, e))
+                locals.push_back({ RawName(actor), e });
+        }
+        std::vector<const mp::hybrid::DigestEntry*> freeHost;  // the host's collectables no local actor has
+        for (const auto& e : n.digest.entries)
+            if (e.kind == COLLECTABLE_VTABLE && !here.count(e.name))
+                freeHost.push_back(&e);
+        if (locals.empty() || freeHost.empty())
+            return;
+        struct Cand
+        {
+            float d;
+            size_t i, j;
+        };
+        std::vector<Cand> cands;
+        const float reach = PAIR_COLLECTABLE_REACH * PAIR_COLLECTABLE_REACH;
+        for (size_t i = 0; i < locals.size(); ++i)
+            for (size_t j = 0; j < freeHost.size(); ++j)
+            {
+                float dx = locals[i].e.pos[0] - freeHost[j]->pos[0], dy = locals[i].e.pos[1] - freeHost[j]->pos[1],
+                      dz = locals[i].e.pos[2] - freeHost[j]->pos[2];
+                if (float d = dx * dx + dy * dy + dz * dz; d < reach)
+                    cands.push_back({ d, i, j });
+            }
+        std::stable_sort(cands.begin(), cands.end(), [](const Cand& a, const Cand& b) { return a.d < b.d; });
+        std::vector<bool> usedLocal(locals.size()), usedHost(freeHost.size());
+        for (const Cand& c : cands)
+        {
+            if (usedLocal[c.i] || usedHost[c.j])
+                continue;
+            usedLocal[c.i] = usedHost[c.j] = true;
+            g_alias[locals[c.i].raw] = freeHost[c.j]->name;
+            n.absentFor.erase(locals[c.i].raw);
+            if (mp::Trace())
+                Log("[mp][pair] local collectable %016llX is the host's %016llX", (unsigned long long)locals[c.i].raw,
+                    (unsigned long long)freeHost[c.j]->name);
+        }
+    }
+
+    // Client: a collectable (paired, or of the same name) is off the host's place by more than COLLECTABLE_MOVE for
+    // COLLECTABLE_MOVED_AFTER digests in a row: it is taken to the host's place (through its physics, as ApplyPickups
+    // does for the pickups).
+    void MoveCollectables(PPCContext& ctx, uint8_t* base, Net& n, const std::unordered_map<uint64_t, mp::hybrid::DigestEntry>& host,
+                          const std::unordered_map<uint64_t, mp::hybrid::DigestEntry>& local)
+    {
+        for (const auto& [name, h] : host)
+        {
+            auto it = local.find(name);
+            if (h.kind != COLLECTABLE_VTABLE || it == local.end())
+            {
+                n.movedFor.erase(name);
+                continue;
+            }
+            float dx = h.pos[0] - it->second.pos[0], dy = h.pos[1] - it->second.pos[1], dz = h.pos[2] - it->second.pos[2];
+            if (dx * dx + dy * dy + dz * dz <= COLLECTABLE_MOVE * COLLECTABLE_MOVE)
+            {
+                n.movedFor.erase(name);
+                continue;
+            }
+            if (++n.movedFor[name] < COLLECTABLE_MOVED_AFTER)
+                continue;
+            n.movedFor.erase(name);
+            for (uint32_t actor : Actors())
+                if (NameOf(actor) == name)
+                {
+                    if (uint32_t physics = FindPhysics(n, actor))
+                        TeleportPhysics(ctx, base, physics, h.pos[0], h.pos[1], h.pos[2]);
+                    else if (uint32_t xf = LoadBE32(actor + 44); GuestPointer(xf))
+                        for (int c = 0; c < 3; ++c)
+                            StoreF(xf + 48 + c * 4, h.pos[c]);
+                    if (mp::Trace())
+                        Log("[mp][pair] collectable %016llX moved to the host's place", (unsigned long long)name);
+                    break;
+                }
+        }
+    }
+
     // Client: the host's digest against this machine's actors. A name only one side has, or whose hitpoints
     // differ (players excluded: each machine keeps its own), is a mismatch; one seen on two digests in a row is
     // persistent and gets logged with its numbers. Run on the game thread, in the level.
@@ -2219,9 +2410,13 @@ namespace
             n.absentFor.clear();
             n.pendingRemove.clear();
             n.hostHad.clear();
+            n.movedFor.clear();
             return;
         }
+        // The first digest of a level only counts: nothing is removed on it (it may be the last level's).
+        bool settled = ++n.levelDigests > 1;
         PairCharacters(ctx, base, n);
+        PairCollectables(ctx, base, n);
         std::unordered_map<uint64_t, mp::hybrid::DigestEntry> host;
         for (const auto& e : n.digest.entries)
             host[e.name] = e;
@@ -2271,28 +2466,37 @@ namespace
                 now.insert(name);
                 examples.push_back({ 'L', name });
             }
-        // A Collectable or Fodder this machine has and the host does not, in two digests in a row: removed here
-        // (ApplyRemovals). A name that is back on the host starts over.
-        // An item only this machine ever had (a drop it named its own way) stays for its player to take.
+        // A Fodder this machine has and the host does not, in two digests in a row: removed here (ApplyRemovals). A
+        // breakable only the host's hits had (in hostHad) likewise. A collectable the host does not have (and could
+        // not be paired) goes after COLLECTABLE_ABSENT_AFTER digests in a row, also when this machine only ever had it:
+        // a pool drop this machine picked the wrong way would otherwise stay as a duplicate. A name that is back on the
+        // host starts over.
         for (const auto& [name, h] : host)
             if (h.kind == COLLECTABLE_VTABLE || h.kind == BREAKABLE_VTABLE)
                 n.hostHad.insert(name);
         for (const auto& [name, l] : local)
         {
-            bool removable = (l.kind == FODDER_VTABLE ||
-                              ((l.kind == COLLECTABLE_VTABLE || l.kind == BREAKABLE_VTABLE) && n.hostHad.count(name))) &&
-                             !host.count(name);
+            bool collectable = l.kind == COLLECTABLE_VTABLE;
+            bool removable = !host.count(name) && (l.kind == FODDER_VTABLE || collectable ||
+                                                   (l.kind == BREAKABLE_VTABLE && n.hostHad.count(name)));
             if (!removable)
             {
                 n.absentFor.erase(name);
                 continue;
             }
+            uint32_t absent = ++n.absentFor[name];
+            if (collectable)
+            {
+                if (absent >= COLLECTABLE_ABSENT_AFTER && settled)
+                    n.pendingRemove.push_back(name);
+                continue;
+            }
             // Two digests in a row: an enemy dies as the game kills it (drops and counts included); what is
             // still here REMOVE_AFTER digests later (or cannot be hit) is deleted.
-            uint32_t absent = ++n.absentFor[name];
             if (absent == 2 || absent >= REMOVE_AFTER)
                 n.pendingRemove.push_back(name);
         }
+        MoveCollectables(ctx, base, n, host, local);
         std::unordered_set<uint64_t> previous = std::move(n.lastMismatch);
         n.lastMismatch = now;
         size_t persistent = 0;
@@ -2709,7 +2913,7 @@ namespace
             n.brokenAt[name] = mp::NowMs();
             // The breakable takes its stage from the 0 a moment later: the records' 1 written first left it a
             // stage behind (its last stage never came, and a crash's hit broke it there).
-            n.predictedUntil[name] = mp::NowMs() + PREDICTED_MS;
+            n.predictedUntil[name] = mp::NowMs() + PredictWindowMs();
             n.applyingHitpoints = true;
             // As a player's blow (a death with no damager drops nothing), or as the titan's that did it there.
             auto titan = stage.titan ? n.local.find(stage.titan) : n.local.end();
@@ -3074,7 +3278,7 @@ namespace mp
         {
             actions::Free(actor);  // it flinches here at once
             uint64_t name = NameOf(actor), now = NowMs();
-            n.predictedUntil[name] = now + PREDICTED_MS;
+            n.predictedUntil[name] = now + PredictWindowMs();
             float hitpoints = LoadF(LoadBE32(damageable + DAMAGEABLE_HITPOINTS));
             if (hitpoints > 0 && hitpoints + float(delta) <= 0)
                 n.brokenAt[name] = now;  // the host's 0 for it then is this break
@@ -3134,6 +3338,11 @@ namespace mp
     void CorrectRemotePlayers(PPCContext& ctx, uint8_t* base, Net& n)
     {
         uint64_t now = mp::NowMs();
+        // Real time since the last call (the smoothing is per second, so a 30 or 120 FPS machine moves the same).
+        // Clamped to 0..0.1 s: a stall (a load, a menu) does not jump the copy.
+        static uint64_t correctedAt = 0;
+        float frameSeconds = correctedAt && now > correctedAt ? std::clamp(float(now - correctedAt) / 1000.0f, 0.0f, 0.1f) : 0.0f;
+        correctedAt = now;
         if (cutscenes::CutscenePlaying() || now < n.quietUntil)
             return;
         for (uint32_t slot = 0; slot < n.players && slot < MAX_PLAYERS; ++slot)
@@ -3166,7 +3375,7 @@ namespace mp
                         buf.pos[2] = LoadF(xform + 56);
                         buf.hasPose = true;
                     }
-                    buf.SmoothToward(sampled, 1.0f / 60.0f, false);
+                    buf.SmoothToward(sampled, frameSeconds, false);
                     want[0] = buf.pos[0];
                     want[1] = buf.pos[1];
                     want[2] = buf.pos[2];
@@ -3360,17 +3569,29 @@ namespace mp
         XINPUT_GAMEPAD pad = *static_cast<const XINPUT_GAMEPAD*>(padBytes);
         pad.wButtons &= ~(0x0010 | 0x0020);
         uint64_t now = NowMs();
-        if (!poll || (!memcmp(&pad, &n.lastSentPad, sizeof(pad)) && now - n.lastPadSend < 30))
+        // A press is kept from poll to poll until a pad goes out, so a tap shorter than the send interval is not lost.
+        n.localPress |= uint16_t(pad.wButtons & ~n.lastPollButtons);
+        n.lastPollButtons = pad.wButtons;
+        if (!poll)
             return;
-        if (Trace() && pad.wButtons != n.lastSentPad.wButtons)
-            Log("[mp] pad out t=%llu buttons %04X", (unsigned long long)now, pad.wButtons);
-        n.lastSentPad = pad;
+        XINPUT_GAMEPAD out = pad;
+        out.wButtons |= n.localPress;
+        // A change goes out at most every PAD_INTERVAL_MS (60 a second); a pad that is still the same is repeated
+        // every 30 ms.
+        constexpr uint64_t PAD_INTERVAL_MS = 16;
+        bool pending = n.localPress != 0 || memcmp(&pad, &n.lastSentPad, sizeof(pad)) != 0;
+        if (now - n.lastPadSend < (pending ? PAD_INTERVAL_MS : 30))
+            return;
+        if (Trace() && out.wButtons != n.lastSentPad.wButtons)
+            Log("[mp] pad out t=%llu buttons %04X", (unsigned long long)now, out.wButtons);
+        n.lastSentPad = out;
         n.lastPadSend = now;
+        n.localPress = 0;
         std::vector<uint8_t> packet;
         Put32(packet, INPUT_MAGIC);
         Put32(packet, n.slot);
         Put32(packet, uint32_t(++n.sentPadSequence));
-        const uint8_t* raw = reinterpret_cast<const uint8_t*>(&pad);
+        const uint8_t* raw = reinterpret_cast<const uint8_t*>(&out);
         packet.insert(packet.end(), raw, raw + sizeof(pad));
         float forward[2] = {0, 0};
         CameraForward(forward[0], forward[1]);
@@ -3404,22 +3625,46 @@ namespace mp
         // Hybrid model (plan step 3/phase 1.2): tick-stamped input bundle over the reliable/unreliable channel.
         if (mp::hybrid::Enabled())
         {
-            mp::hybrid::PeerState& ps = mp::hybrid::State();
-            ps.active = true;
             mp::proto::InputSample sample{};
             sample.tick = uint32_t(n.sentPadSequence);
-            sample.buttons = pad.wButtons;
-            sample.lx = pad.sThumbLX;
-            sample.ly = pad.sThumbLY;
-            sample.rx = pad.sThumbRX;
-            sample.ry = pad.sThumbRY;
+            sample.buttons = out.wButtons;
+            sample.lx = out.sThumbLX;
+            sample.ly = out.sThumbLY;
+            sample.rx = out.sThumbRX;
+            sample.ry = out.sThumbRY;
             std::vector<uint8_t> payload = mp::hybrid::EncodeInputBundle(uint8_t(n.slot), sample.tick, &sample, 1);
-            std::vector<uint8_t> wire = mp::hybrid::BuildPacket(ps, mp::proto::Channel::Unreliable, mp::proto::Msg::Input,
-                                                                uint8_t(n.slot), sample.tick, payload, now);
-            if (!wire.empty())
+            // One sequence/ack state per link: the host numbers each player's packets on that player's own link
+            // (Peer(slot)), a client has the single link to the host (State()).
+            if (n.role == Role::Host)
             {
-                SendToPeers(n, wire.data(), wire.size());
-                ps.metrics.inputsSent++;
+                for (uint32_t k = 1; k < n.players; ++k)
+                {
+                    if (k == n.slot)
+                        continue;
+                    mp::hybrid::PeerState& ps = mp::hybrid::Peer(k);
+                    ps.active = true;
+                    std::vector<uint8_t> wire = mp::hybrid::BuildPacket(ps, mp::proto::Channel::Unreliable,
+                                                                        mp::proto::Msg::Input, uint8_t(n.slot),
+                                                                        sample.tick, payload, now);
+                    if (!wire.empty())
+                    {
+                        SendToSlot(n, k, wire.data(), wire.size());
+                        ps.metrics.inputsSent++;
+                    }
+                }
+            }
+            else
+            {
+                mp::hybrid::PeerState& ps = mp::hybrid::State();
+                ps.active = true;
+                std::vector<uint8_t> wire = mp::hybrid::BuildPacket(ps, mp::proto::Channel::Unreliable,
+                                                                    mp::proto::Msg::Input, uint8_t(n.slot),
+                                                                    sample.tick, payload, now);
+                if (!wire.empty())
+                {
+                    SendToPeers(n, wire.data(), wire.size());
+                    ps.metrics.inputsSent++;
+                }
             }
         }
     }
@@ -3460,11 +3705,21 @@ namespace mp
         // A menu over the level here (this machine's pause, a tutorial): the frontend takes any controller's
         // buttons, so the remote players' stay off it (their Crashes stand until it closes).
         if (input::pc::InMenus())
+        {
+            // Presses made meanwhile (a remote player closing its own menu) are not played back when this one closes.
+            std::lock_guard<std::mutex> lock(n.padMutex);
+            if (slot < mp::MAX_PLAYERS)
+                n.remotePress[slot] = 0;
             return true;
+        }
         {
             std::lock_guard<std::mutex> lock(n.padMutex);
             if (n.remotePadAt[slot] && NowMs() - n.remotePadAt[slot] <= 2000)
+            {
                 memcpy(pad, &n.remotePad[slot], sizeof(XINPUT_GAMEPAD));
+                game.wButtons |= n.remotePress[slot];  // presses that came and went since the last frame
+            }
+            n.remotePress[slot] = 0;
             // The left stick as the sender meant it in the world: from its camera's axes to this one's.
             float fx = n.remoteForward[slot][0], fz = n.remoteForward[slot][1], gx = 0, gz = 0;
             bool camera = CameraForward(gx, gz);
@@ -3579,9 +3834,17 @@ namespace mp
         n.physics.clear();
         n.characterSnapAt.clear();
         n.shown.clear();
+        n.mojoSent = 0;
+        n.mojoTotalAt = 0;
+        n.hostMojoKnown = false;
+        n.levelDigests = 0;
+        n.movedFor.clear();
+        n.digest.ready = false;  // a digest of the last level is not this one's
         n.motion.clear();
         n.lastHit.clear();
         n.reactions.clear();
+        std::fill(std::begin(n.playedHere), std::end(n.playedHere), false);
+        mp::tether::Reset();
         mp::actions::Reaction = mp::Reacted;
         n.changedAt.clear();
         n.joined = false;
@@ -3661,6 +3924,9 @@ namespace mp
             n.hostHad.clear();
             g_alias.clear();
             n.gone = 0;
+            n.hostMojoKnown = false;
+            n.mojoSent = 0;
+            n.mojoTotalAt = 0;
         }
         bool inLevel = InLevel();
         if (inLevel != n.wasInLevel)
@@ -3674,6 +3940,11 @@ namespace mp
             FixLooks(ctx, base, n, n.players);
             LocalCamera(ctx, base, n);
             DepartedPlayers(ctx, base, n);
+            if (n.role == Role::Host)
+                GatePlayers(ctx, base, n);
+            else
+                KeepTogether(ctx, base, n);
+            mp::powerup::Tick(ctx, base, PowerupRoute(n));
             UpdateLocalPlayer(ctx, base, n);
             Join(ctx, base, n);
             CorrectRemotePlayers(ctx, base, n);
@@ -3688,6 +3959,21 @@ namespace mp
             FollowHostLevel(ctx, base, n, inLevel);
             if (inLevel && mp::hybrid::Enabled() && DigestMs())
                 CompareDigest(ctx, base, n);
+            // No world digest accepted for DIGEST_STALL_MS during a level: logged once (always on), and again when they
+            // resume. The clock starts at the level's entry.
+            constexpr uint64_t DIGEST_STALL_MS = 5000;
+            uint64_t tickNow = mp::NowMs();
+            if (!inLevel || !mp::hybrid::Enabled() || !DigestMs())
+            {
+                n.digestAt = tickNow;
+                n.digestStalled = false;
+            }
+            else if (!n.digestStalled && tickNow - n.digestAt > DIGEST_STALL_MS)
+            {
+                n.digestStalled = true;
+                Log("[mp][world] no world digest from the host for %llu ms (last tick %u)",
+                    (unsigned long long)(tickNow - n.digestAt), n.digest.tick);
+            }
         }
         if (n.role != Role::None && inLevel)
         {
@@ -3716,7 +4002,8 @@ namespace mp
         // Hybrid channel maintenance: resend reliable packets, log metrics.
         if (mp::hybrid::Enabled() && n.role != Role::None)
         {
-            for (uint32_t peer = 0; peer < n.players; ++peer)
+            // The host's links are Peer(1..): Peer(0) is only the client's link to the host.
+            for (uint32_t peer = n.role == Role::Host ? 1u : 0u; peer < n.players; ++peer)
             {
                 mp::hybrid::PeerState& ps = mp::hybrid::Peer(peer);
                 if (!ps.active)
@@ -3741,17 +4028,17 @@ namespace mp
 PPC_FUNC(sub_82248F88)
 {
     uint32_t stat = ctx.r4.u32, amount = ctx.r5.u32;
-    __imp__sub_82248F88(ctx, base);
     if (stat == STAT_MOJO && amount && mp::Online())
     {
+        // The total is the host's: a client does not add its own amounts once the host's total is known (ApplyMojo
+        // sets it). Adding them first showed more than the host until the next correction.
         Net& n = N();
-        if (n.role != Role::None)
-        {
-            if (mp::Trace())
-                Log("[mp][mojo] +%u here", amount);
-            SendMojo(n, amount, n.slot);
-        }
+        if (mp::Trace())
+            Log("[mp][mojo] +%u here", amount);
+        if (n.role == Role::Client && n.hostMojoKnown)
+            return;
     }
+    __imp__sub_82248F88(ctx, base);
 }
 
 // The test director's view and actions (mp_test.h).
@@ -4165,7 +4452,8 @@ namespace mp::net
             return;
         if (n.role == ::Role::Host)
         {
-            if (LoadBE32(controller) != FODDER_VTABLE)
+            // An enemy or an item: the client drops its copy at once instead of waiting for the digests.
+            if (LoadBE32(controller) != FODDER_VTABLE && LoadBE32(controller) != COLLECTABLE_VTABLE)
                 return;
             uint64_t name = NameOf(actor);
             uint8_t data[8];
