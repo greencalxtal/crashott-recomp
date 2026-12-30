@@ -258,6 +258,8 @@ PPC_FUNC(sub_8211FD78)
 {
     if (dev::OneHitTitans() && ctx.f1.f64 < 0.0 && !t_resetStun)
         ctx.f1.f64 = -1.0e9;
+    if (ctx.f1.f64 < 0.0 && !t_resetStun)
+        ctx.f1.f64 = mp::Stun(ctx.r3.u32, ctx.f1.f64);
     __imp__sub_8211FD78(ctx, base);
 }
 

@@ -48,6 +48,7 @@
 extern "C" PPC_FUNC(__imp__sub_82250200);  // CStreamManager: resident set for room r4
 extern "C" PPC_FUNC(__imp__sub_8224ED20);  // CStreamManager::AddRoom(name)
 extern "C" PPC_FUNC(__imp__sub_82250510);  // CStreamManager::Update
+extern "C" PPC_FUNC(__imp__sub_82257BE8);  // room: is the camera near its hull
 extern "C" PPC_FUNC(__imp__sub_8224E760);  // CStreamManager: room change check (0 = keep the current room)
 PPC_EXTERN_FUNC(sub_8224EA30);             // sorted intersection (out, a, b)
 PPC_EXTERN_FUNC(sub_8224E968);             // sorted difference (out, a, b)
@@ -291,4 +292,45 @@ PPC_FUNC(sub_82250510)
     Log("[mp] stream state %u current %s resident [%s] loading [%s] unloading [%s]%s", LoadBE32(sm + 640),
         RoomName(LoadBE32(sm + 636)).c_str(), Names(ReadVector(LoadBE32(sm + 700))).c_str(),
         Names(ReadVector(sm + 652)).c_str(), Names(ReadVector(sm + 668)).c_str(), players.c_str());
+}
+
+// Which rooms the actors' update runs (sub_8224FC78): the current one, those near the camera (this) and those just
+// asked for. With the players apart, the room of a remote one stood still on every machine but its own: its enemies
+// never started, and the host sent them as they were spawned. Every room near a player is awake.
+// CRASH_MP_WAKE_ROOMS=0 (tests): the game's rule.
+PPC_FUNC(sub_82257BE8)
+{
+    uint32_t room = ctx.r3.u32;
+    __imp__sub_82257BE8(ctx, base);
+    static const bool off = [] {
+        const char* e = getenv("CRASH_MP_WAKE_ROOMS");
+        return e && !strcmp(e, "0");
+    }();
+    if ((ctx.r3.u32 & 0xFF) || off || !mp::Online())
+        return;
+    auto real = [](uint32_t at) {
+        uint32_t bits = LoadBE32(at);
+        float f;
+        memcpy(&f, &bits, 4);
+        return f;
+    };
+    uint32_t hulls = LoadBE32(room + 280), hull = hulls ? LoadBE32(hulls) : 0;
+    uint32_t begin = hull ? LoadBE32(hull) : 0, end = hull ? LoadBE32(hull + 4) : 0;
+    if (!begin || end <= begin || end - begin > 0x10000)
+        return;
+    const float reach = real(0x8201656C);  // the game's distance for the camera
+    for (uint32_t actor : mp::PlayerActors())
+    {
+        uint32_t xform = LoadBE32(actor + 44);
+        if (!xform)
+            continue;
+        float out = -1e9f;
+        for (uint32_t p = begin; p + 16 <= end; p += 16)
+            out = std::max(out, real(p) * real(xform + 48) + real(p + 4) * real(xform + 52) + real(p + 8) * real(xform + 56) + real(p + 12));
+        if (out < reach)
+        {
+            ctx.r3.u64 = 1;
+            return;
+        }
+    }
 }

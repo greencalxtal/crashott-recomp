@@ -1,0 +1,27 @@
+# level: L1_E1
+# timeout: 90
+# client_delay: 8
+# description: is the bench there? one of everything, on both machines
+wait client timeout 90
+teleport all -58.5 -1 64
+lua all dev.objective("MpF", function(o) for i = 1, 5 do o:DO_SpawnEnemy("MpFGroup", "MpFEnemy" .. i, "Characters:Chiratta", "NIS_20", "", 20, false) end end)
+sleep 3
+lua host local s = objectManager:lookupObject(":Streamer") for i, v in ipairs({ {-60, -1, 72}, {-54, -1, 72}, {-57, -1, 70}, {-61, -1, 75}, {-54, -1, 69} }) do local n = "MpFEnemy" .. i local a = s:GetActorByName(n) or s:GetActorByName("ref_" .. n) if a then a.m_BehaviourController.m_PhysicsBehaviour:Teleport(tovector(v[1], v[2] + 0.5, v[3])) end end
+lua all local function L(n, x, y, z) local p, r = tovector(x, y, z), tovector(0, 0, 0) Managers.WorldManager:AddWorldLocator(n, p, r) p:release() r:release() end L("MpI1", -60, -0.7, 57) L("MpI2", -54, -0.7, 57)
+lua all dev.objective("MpI", function(o) for i = 1, 2 do o:DO_SpawnCollectable("MpIGroup", "MpIMojo" .. i, "Collectables:c_mojoL", "MpI" .. i, 0) end end)
+lua all dev.objective("MpT", function(o) for i = 1, 2 do o:DO_SpawnEnemy("MpTGroup", "MpTTitan" .. i, "Characters:Spike", "NIS_20", "", 20, false) end end)
+sleep 3
+lua host local s = objectManager:lookupObject(":Streamer") for i, v in ipairs({ {-60, -1, 60}, {-54, -1, 60} }) do local n = "MpTTitan" .. i local a = s:GetActorByName(n) or s:GetActorByName("ref_" .. n) if a then a.m_BehaviourController.m_PhysicsBehaviour:Teleport(tovector(v[1], v[2] + 0.5, v[3])) end end
+sleep 3
+photo bench
+checkpoint bench
+wait fodder >= 5 timeout 5
+wait titan >= 2 timeout 5
+teleport host -46 1.5 62.3
+sleep 0.5
+press host B 0.2
+sleep 2
+checkpoint door
+teleport host -57 -2 40
+sleep 1
+photo south

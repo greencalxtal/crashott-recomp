@@ -9,6 +9,8 @@
 #include <cstddef>
 #include <cstdint>
 
+struct PPCContext;
+
 namespace mp::objectives
 {
     // Message types on the reliable stream (mp::net::SendEvent).
@@ -22,6 +24,27 @@ namespace mp::objectives
     void SessionChanged();
     void PlayerLeft(uint32_t slot);
     void OnEvent(uint32_t fromSlot, uint8_t type, const uint8_t* data, size_t size);
+    // A client is running a step the host ran: a player number in it is the host's numbering (player 1 = slot 0),
+    // not this machine's.
+    bool Following();
+
     // Once per frame on the game thread: sends what is new.
     void Tick();
+
+    // For the test director (mp_test.h). Steps executed here so far; logs where every objective is (checkpoints).
+    uint64_t StepsRun();
+    void Dump(const char* checkpoint);
+
+    // A story wait (trigger, group, jack...) an objective of the host is blocked on.
+    struct StoryWait
+    {
+        uint64_t objective = 0;
+        uint32_t step = 0, check = 0, tries = 0;  // tries: times this same wait was handed out before
+        bool hasPosition = false;                 // a trigger volume's centre
+        float pos[3]{};
+    };
+    // Fights to finish come first, then jacks, trigger volumes, interactions and the rest; within each, the
+    // objectives in the order the level made them (its path). A wait already handed out 3 times is left alone.
+    bool NextWait(PPCContext& ctx, uint8_t* base, StoryWait& wait);
+    void Force(uint64_t objective);  // that wait is met at its next update
 }

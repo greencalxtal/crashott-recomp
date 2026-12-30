@@ -1884,7 +1884,7 @@ namespace mp::menu
         // Host: the level start the clients follow, and the way back.
         if (state == lobby::State::Hosting)
         {
-            if (node == NODE_IN_GAME && previous != NODE_IN_GAME && !lobby::HostInGame())
+            if (node == NODE_IN_GAME && previous != NODE_IN_GAME)
                 lobby::HostLevelStarted(int32_t(LoadBE32(MANAGERS + LEVEL_INDEX)));
             else if (node == NODE_HUB && lobby::HostInGame())
                 lobby::HostBackInMenus();

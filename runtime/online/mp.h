@@ -5,7 +5,7 @@
 //
 //   CRASH_MP=1                 turns the prototype on
 //   CRASH_MP_STREAM=<mode>     vanilla | union | all: which rooms stay loaded (mp_stream.cpp; a
-//                              MULTIPLAYER session: union unless set)
+//                              MULTIPLAYER session: all unless set)
 //   CRASH_MP_ANCHOR=x,y,z;...  positions that count as players for the room choice (mp_stream.cpp)
 //   CRASH_MP_TRACE=1|<ms>      rooms + players once a second (or every <ms>), and every player that
 //                              moves more than 10 units in one frame ("[mp] stream ...", "[mp] actor ...")
@@ -27,6 +27,19 @@
 //   CRASH_MP_OBJECTIVE_SYNC=0  objectives run on each machine on its own (default: the host's steps, mp_objectives.h)
 //   CRASH_MP_TEST_HIT=<ms>     tests: every <ms> this machine's player kills the nearest enemy, from
 //                              CRASH_MP_TEST_HIT_AFTER ms after the level is up (default 15000)
+//   CRASH_MP_TEST=<file>       online test scenario, on both machines (mp_test.h, docs/internals/online-testing.md)
+//   Each of these brings back a bug that was fixed (tests, negative controls):
+//   CRASH_MP_WAKE_ROOMS=0      the host lets the rooms sleep where only a remote player is: enemies frozen, in the air
+//   CRASH_MP_FOLLOW=0          characters drawn over their local simulation: they jerk
+//   CRASH_MP_FOLLOW_PLAYERS=0  the other players' copies run on their pads alone and drift
+//   CRASH_MP_NPC_NODES=0       each machine picks the enemies' moves
+//   CRASH_MP_ACCESSORIES=1     what characters wear is mirrored too: it floats, they bump into it
+//   CRASH_MP_JOIN=0            a client starts at the level's start, not next to the host
+//   CRASH_MP_MOUNT=0           a remote rider stays hanging from its stunned titan
+//   CRASH_MP_GRAB=0            a client's player hangs for good from a titan its own blows did not just stun
+//   CRASH_MP_RIDER_ORDER=0     a remote rider updates before its titan: drawn floating above it
+//   CRASH_MP_PROP_WAIT=0       props the story switches on too early for a client stay missing
+//   CRASH_MP_NPC_TRACE=1       logs the characters' moves and "[ride]" lines (rider's place on its titan)
 //   CRASH_MP_OBJECTIVE_PROBE=1 logs "[mp][objective] id=.. obj=.. step=i/n t=ms" when an objective's step changes
 
 #include <cstdint>
@@ -95,6 +108,7 @@ namespace mp
     void CinematicDone();
     // A player who left the session: hidden, without collision nor AI target, out of play (on every machine).
     void RemovePlayer(PPCContext& ctx, uint8_t* base, uint32_t index);
+    void RestorePlayer(PPCContext& ctx, uint8_t* base, uint32_t index);  // its seat was taken again
     // Online (or more than two players): nobody enters another player's backpack.
     bool NoBackpack();
 
@@ -161,4 +175,8 @@ namespace mp
     // the host mirrors land here at once and go to the host (HIT packets); its other damage to them is 0
     // (the host's hitpoints come instead); on the host a remote player's copy deals none.
     double Hitpoints(uint32_t damageable, double delta, uint32_t damager);
+    // The titans' stun meter, the same way (`jacking` = the CJackingBehaviour losing `delta`): this machine's player
+    // drains it here at once and on the host; the other players' copies do not.
+    double Stun(uint32_t jacking, double delta);
+    uint64_t SessionName(uint32_t actor);  // an actor's name for the other machines
 }

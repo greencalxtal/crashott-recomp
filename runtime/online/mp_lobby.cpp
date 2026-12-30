@@ -32,7 +32,7 @@ namespace mp::lobby
 {
     namespace
     {
-        constexpr uint32_t VERSION = 13;  // 2: the password goes hashed (PasswordHash); 3: cutscene skips in the roster; 4: positions in the pads;
+        constexpr uint32_t VERSION = 15;  // 15: the level in the packets, the host's mojo total; 14: host clock and moves in the records, places in the pads, mounting; 2: the password goes hashed (PasswordHash); 3: cutscene skips in the roster; 4: positions in the pads;
                                          // 5: up to 8 players; 6: the players' colours (HELLO / PING: asked for, ROSTER: given);
                                          // 7: the players' skins (HELLO / PING / ROSTER); 8: cutscenes start together (PING: where a
                                          // client waits, ROSTER: the host's go);
@@ -72,6 +72,7 @@ namespace mp::lobby
             Options options;
             bool inGame = false;
             int32_t startLevel = -1;
+            uint32_t seats = 0;  // the players the level was started with: its Crashes. A seat freed in it can be taken again
             uint32_t startId = 0;
             uint32_t skipId = 0, skipNode = 0;  // the cutscenes the host skipped (a counter) and the last one's node
             uint32_t go = 0;  // the last cutscene everybody was let into (HoldAtCutscene; host: given, client: the host's)
@@ -314,6 +315,7 @@ namespace mp::lobby
             w.Put8(s.options.maxPlayers);
             w.Put8(s.options.knockOutSeconds);
             w.Put8(!s.password.empty());
+            w.Put8(s.inGame ? s.seats : Count(s));
             w.Put8(Count(s));
             for (uint32_t slot = 0; slot < MAX_PLAYERS; ++slot)
             {
@@ -394,8 +396,12 @@ namespace mp::lobby
                         Send(ip, port, w);
                         return;  // a repeated HELLO
                     }
+                uint32_t slot = 1;
+                while (slot < MAX_PLAYERS && s.members[slot].used)
+                    ++slot;
+                // In a level: only the seat of a player who left it (its Crash is there, RestorePlayer).
                 Reason refuse = version != VERSION ? Reason::Version
-                                : s.inGame ? Reason::Started
+                                : s.inGame && slot >= s.seats ? Reason::Started
                                 : !s.password.empty() && password != PasswordHash(s.password) ? Reason::Password
                                 : Count(s) >= s.options.maxPlayers ? Reason::Full
                                 : Reason::None;
@@ -405,9 +411,6 @@ namespace mp::lobby
                     Deny(s, ip, port, token, refuse);
                     return;
                 }
-                uint32_t slot = 1;
-                while (slot < MAX_PLAYERS && s.members[slot].used)
-                    ++slot;
                 if (slot >= MAX_PLAYERS)
                     return;
                 s.members[slot] = { true, token, name.empty() ? "CRASH" : name, ip, port, now, 0, wanted };
@@ -565,7 +568,7 @@ namespace mp::lobby
                 s.options.knockOutSeconds = r.Get8();
                 bool locked = r.Get8();
                 (void)locked;
-                uint32_t count = r.Get8();
+                uint32_t seats = r.Get8(), count = r.Get8();
                 std::vector<Player> roster;
                 uint32_t mySlot = s.slot;
                 for (uint32_t i = 0; i < count && r.ok; ++i)
@@ -627,15 +630,14 @@ namespace mp::lobby
                 }
                 if (startId != s.seenStartId)
                 {
-                    bool first = s.seenStartId == 0 && s.joinedAt && now - s.joinedAt < 1500 && inGame;
                     s.seenStartId = startId;
-                    if (inGame && level >= 0 && !first)
+                    if (inGame && level >= 0)  // (also a level already going on: this player came back to it)
                     {
-                        s.slot = mySlot, s.rosterPlayers = count;
-                        mp::SetSession(true, count);
-                        net::SetRole(net::Role::Client, s.slot, count, s.hostIp, s.hostPort);
+                        s.slot = mySlot, s.rosterPlayers = seats, s.firstRoster = false;
+                        mp::SetSession(true, seats);
+                        net::SetRole(net::Role::Client, s.slot, seats, s.hostIp, s.hostPort);
                         s.pendingStart = level;
-                        Log("[lobby] the host started level %d: following (player %u of %u)", level, s.slot + 1, count);
+                        Log("[lobby] the host started level %d: following (player %u of %u)", level, s.slot + 1, seats);
                     }
                 }
             }
@@ -1009,11 +1011,17 @@ namespace mp::lobby
     void HostLevelStarted(int32_t levelIndex)
     {
         std::lock_guard<std::mutex> lock(g_mutex);
-        if (g_s.state != State::Hosting || g_s.inGame)
+        if (g_s.state != State::Hosting)
             return;
+        if (g_s.inGame)
+        {
+            g_s.startLevel = levelIndex;  // the next level: where a player who comes back goes
+            return;
+        }
         Compact(g_s);
         ApplyHost(g_s);
         g_s.inGame = true;
+        g_s.seats = Count(g_s);
         g_s.startLevel = levelIndex;
         g_s.startId++;
         g_s.go = 0;

@@ -1503,6 +1503,34 @@ env = { CRASH_MP = "1", CRASH_MP_ROLE = "client", CRASH_MP_SUPPRESS = "none", CR
 input = [["@gameplay_ready"], [4, "SHOT"], [7, "SHOT"], [10, "SHOT"], [12, "X"], [12.5, "X"], [13, "SHOT"], [16, "SHOT"], [20, "SHOT"], [25, "SHOT"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[mp\] net: client', '\[mp\] client: '] }
 
+[profiles.mp_test_host]
+description = "Online test director: the host of a scenario (tools/mp_test.py sets env.CRASH_MP_TEST and the level; docs/internals/online-testing.md)"
+test = false
+timeout = 240
+audio = false
+fps_limit = 60  # the director counts in frames (mp_test.cpp)
+userdata_mode = "copy"
+boot = "level:L1_E1"
+skip_cinematics = true
+dev_invincible = true
+env = { CRASH_MP = "1", CRASH_MP_ROLE = "host", CRASH_MP_TRACE = "1000", CRASH_MP_STREAM = "all", CRASH_RESTART_WINDOW = "0,0,1920,1100" }
+input = [["@gameplay_ready"], [1, "SHOT"], [20, "SHOT"], [45, "SHOT"], [90, "SHOT"], [150, "SHOT"]]
+expect = { events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }
+
+[profiles.mp_test_client]
+description = "Online test director: the client of mp_test_host"
+test = false
+timeout = 230
+audio = false
+fps_limit = 60  # the director counts in frames (mp_test.cpp)
+userdata_mode = "copy"
+boot = "level:L1_E1"
+skip_cinematics = true
+dev_invincible = true
+env = { CRASH_MP = "1", CRASH_MP_ROLE = "client", CRASH_MP_SUPPRESS = "none", CRASH_MP_TRACE = "1000", CRASH_MP_STREAM = "all", CRASH_RESTART_WINDOW = "1920,0,1920,1100" }
+input = [["@gameplay_ready"], [1, "SHOT"], [20, "SHOT"], [45, "SHOT"], [90, "SHOT"], [150, "SHOT"]]
+expect = { events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }
+
 [profiles.mp_lobby_host]
 description = "MULTIPLAYER through the main menu: CREATE GAME > LOAD GAME (slot 1) up to the HUB, with a password (CRASH_MP_PASSWORD); waits for mp_lobby_c1 (network list) and mp_lobby_c2 (code), the lobby opens by itself in the HUB and CONTINUE STORY (A) starts the level: the clients go in too. Windows in quadrants"
 test = false

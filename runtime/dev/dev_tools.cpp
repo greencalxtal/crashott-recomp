@@ -354,6 +354,14 @@ PPC_FUNC(sub_823D3410)
 
 
 
+// luaF_getlocalname(proto, n, pc), for the text of an error. No script here has debug data (the messages say
+// "(none):-1"), and the proto's list of locals (+44, its count +50) is then left as the memory was: describing an error
+// read it and crashed, 3 times in 10. No name.
+PPC_FUNC(sub_8229FFD8)
+{
+    ctx.r3.u64 = 0;
+}
+
 // currentline(ci) (sub_822A1DB0), the line number in Lua error messages: the game's version reads
 // through the CallInfo without checks and crashes on some errors raised from C methods (a stale
 // ci). This one checks every pointer and answers -1 (no line) when one isn't plausible; it is

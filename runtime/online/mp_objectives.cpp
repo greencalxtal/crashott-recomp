@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <cmath>
 #include <cstring>
 #include <deque>
 #include <unordered_map>
@@ -19,6 +20,12 @@ extern "C" PPC_FUNC(__imp__sub_822009A0);  // CObjective's update (r3 = objectiv
 // step pointers, +40 the current step, +44 flags (0x20 set while the update runs; a restart clears it).
 // A step's vtable: slot 1 = done? (1), slot 2 = execute. Requirements check in slot 1 and do nothing in slot 2;
 // actions act in slot 2 (some prepare in slot 1 and say when they can).
+PPC_EXTERN_FUNC(sub_8213B2B8);  // the trigger volume of a name
+// How an action finds its actor: the managers, the manager of a number, the actor of a name's hash.
+PPC_EXTERN_FUNC(sub_821FB4F0);
+PPC_EXTERN_FUNC(sub_821FA440);
+PPC_EXTERN_FUNC(sub_8224E5E0);
+
 namespace
 {
     constexpr uint32_t NAME = 8, BEGIN = 24, END = 28, CURRENT = 40, FLAGS = 44;
@@ -40,6 +47,19 @@ namespace
     bool g_ready[mp::MAX_PLAYERS]{};
     size_t g_sent[mp::MAX_PLAYERS]{};
     uint32_t g_epoch = 1;
+    uint32_t g_beginLevel = 0;  // client: the level of the host's log being received
+
+    uint32_t LevelNumber() { return LoadBE32(0x824A7A24 + 24) + 1; }  // the level up (managers +24); 0 = not set yet
+
+    // The host's log is of another level: its steps would run the objectives of the same name here (a crash). Asked
+    // when they are run, not when they arrive: a level that is loading has not said its number yet.
+    bool OtherLevel() { return g_beginLevel && LevelNumber() && g_beginLevel != LevelNumber(); }
+
+    void SendBegin(uint32_t slot)
+    {
+        uint32_t data[2] = { g_epoch, LevelNumber() };
+        mp::net::SendEvent(slot, mp::objectives::EVENT_BEGIN, data, sizeof(data));
+    }
 
     // Client: the host's steps not run here yet, per objective.
     std::unordered_map<uint64_t, std::deque<uint16_t>> g_queue;
@@ -50,6 +70,32 @@ namespace
     bool g_sawLevel = false;  // a level was up since the last reset
     std::unordered_map<uint32_t, uint32_t> g_polledDone;  // objective -> requirement that already said 1
     std::unordered_map<uint32_t, uint32_t> g_actionWait;
+
+    // Where each objective running here is, by name (checkpoints, ForceNext).
+    struct Seen
+    {
+        uint32_t index = 0, count = 0, check = 0, forced = 0, ran = 0, ptr = 0, order = 0;
+        uint64_t updatedAt = 0, blockedAt = 0;
+    };
+    std::unordered_map<uint64_t, Seen> g_seen;
+    uint64_t g_stepsRun = 0, g_force = 0;
+    uint32_t g_order = 0;  // objectives seen
+    bool g_replaying = false;
+
+    // Slot 1 of the requirements a level's story waits on (private/symbols/rtti.json): boolean or / and / not,
+    // fade, hidden idol, interaction, jack, jacking, actors in group, enemies alive, cinematic, sequencer,
+    // state prop, trigger volume. Not the ones a level watches all along (flags, game over, deaths, timers).
+    bool IsStoryWait(uint32_t check)
+    {
+        switch (check)
+        {
+        case 0x82216C50: case 0x82216FB0: case 0x82217128: case 0x82217480: case 0x822175E0: case 0x82217BD8:
+        case 0x82217D00: case 0x822182C8: case 0x822184B0: case 0x82218788: case 0x82219908: case 0x82219E98:
+        case 0x8221A020: case 0x8221A108:
+            return true;
+        }
+        return false;
+    }
 
     bool Probe()
     {
@@ -74,6 +120,8 @@ namespace
     // CRASH_MP_OBJECTIVE_PROBE=1: every step executed (tools/objective_compare.py compares the two logs).
     void LogRun(uint64_t name, uint32_t index)
     {
+        g_stepsRun++;
+        g_seen[name].ran = index + 1;
         if (Probe())
             Log("[mp][objective] run id=%016llX step=%u", (unsigned long long)name, index);
     }
@@ -109,8 +157,12 @@ namespace
             uint32_t step = Load(base, current);
             if (CallStep(ctx, base, step, 1, objective, dt) != 1)
             {
-                PPC_STORE_U32(objective + CURRENT, current);
-                return;
+                if (g_force != name)
+                {
+                    PPC_STORE_U32(objective + CURRENT, current);
+                    return;
+                }
+                g_force = 0;  // a test satisfies this wait
             }
             uint32_t index = (current - Load(base, objective + BEGIN)) / 4;
             CallStep(ctx, base, step, 2, objective, dt);
@@ -127,6 +179,28 @@ namespace
     {
         uint32_t check = Method(base, step, 1);
         return check >= REQUIREMENT_FIRST && check < REQUIREMENT_END;
+    }
+
+    // CActionStatePropMessage (+4 the prop's name) says nothing to a prop that is not up yet, and never again. The host
+    // ran it when it was; a client that catches up with the host's steps while its level loads waits for it.
+    bool PropNotUp(const PPCContext& ctx, uint8_t* base, uint32_t step)
+    {
+        static const bool off = [] {
+            const char* e = getenv("CRASH_MP_PROP_WAIT");
+            return e && !strcmp(e, "0");
+        }();
+        if (off || Method(base, step, 2) != 0x82211C18)
+            return false;
+        PPCContext call = ctx;
+        call.r1.u32 = ctx.r1.u32 - 112;
+        PPC_STORE_U32(call.r1.u32, ctx.r1.u32);
+        sub_821FB4F0(call, base);
+        call.r4.u64 = 17;
+        sub_821FA440(call, base);
+        call.r4.u64 = step + 4;
+        sub_8224E5E0(call, base);
+        uint32_t actor = call.r3.u32;
+        return !actor || !(PPC_LOAD_U8(actor + 52) & 0x80);
     }
 
     // Client: runs the steps the host ran; otherwise the current requirement is only looked at (its check starts
@@ -156,6 +230,8 @@ namespace
             if (!done && CallStep(ctx, base, step, 1, objective, dt) != 1 && !IsRequirement(base, step) &&
                 ++g_actionWait[objective] < ACTION_WAIT)
                 return;  // an action still getting ready (a template loading)
+            if (PropNotUp(ctx, base, step) && ++g_actionWait[objective] < ACTION_WAIT)
+                return;
             g_actionWait.erase(objective);
             g_polledDone.erase(objective);
             CallStep(ctx, base, step, 2, objective, dt);
@@ -174,6 +250,25 @@ namespace
             return;
         if (CallStep(ctx, base, step, 1, objective, dt) == 1)
             g_polledDone[objective] = step;
+    }
+
+    void Note(uint8_t* base, uint32_t objective)
+    {
+        uint32_t begin = Load(base, objective + BEGIN), end = Load(base, objective + END);
+        uint32_t current = Load(base, objective + CURRENT);
+        if (end < begin || current < begin || current > end || end - begin > 0x4000)
+            return;
+        Seen& seen = g_seen[PPC_LOAD_U64(objective + NAME)];
+        if (!seen.order)
+            seen.order = ++g_order;
+        uint32_t index = (current - begin) / 4, check = current == end ? 0 : Method(base, Load(base, current), 1);
+        if (seen.index != index || seen.check != check)
+            seen.blockedAt = mp::NowMs(), seen.forced = 0;
+        seen.ptr = current == end ? 0 : Load(base, current);
+        seen.index = index;
+        seen.count = (end - begin) / 4;
+        seen.check = check;
+        seen.updatedAt = mp::NowMs();
     }
 
     void ProbeAfter(uint8_t* base, uint32_t objective)
@@ -226,6 +321,8 @@ namespace mp::objectives
         g_sawLevel = false;
         g_log.clear();
         g_epoch++;
+        g_seen.clear();
+        g_force = 0;
         g_queue.clear();
         g_polledDone.clear();
         g_actionWait.clear();
@@ -237,7 +334,7 @@ namespace mp::objectives
         if (mp::net::GameRole() == mp::net::Role::Host)
             for (uint32_t slot = 1; slot < mp::MAX_PLAYERS; ++slot)
                 if (g_ready[slot])
-                    mp::net::SendEvent(slot, EVENT_BEGIN, &g_epoch, sizeof(g_epoch));
+                    SendBegin(slot);
     }
 
     void OnEvent(uint32_t fromSlot, uint8_t type, const uint8_t* data, size_t size)
@@ -247,11 +344,17 @@ namespace mp::objectives
         {
             g_ready[fromSlot] = true;
             g_sent[fromSlot] = 0;
-            mp::net::SendEvent(fromSlot, EVENT_BEGIN, &g_epoch, sizeof(g_epoch));
+            SendBegin(fromSlot);
             Log("[mp][objective] host: player %u is ready, %zu steps to send", fromSlot + 1, g_log.size());
         }
         else if (role == mp::net::Role::Client && fromSlot == 0 && type == EVENT_BEGIN)
         {
+            // The steps that follow are of the host's level: of no use in another (objectives of the same name there
+            // would run them: a crash). Loading that level asks for them again.
+            uint32_t theirs[2]{};
+            if (size >= sizeof(theirs))
+                memcpy(theirs, data, sizeof(theirs));
+            g_beginLevel = theirs[1];
             g_queue.clear();
             g_following = true;
             g_local = false;
@@ -267,6 +370,84 @@ namespace mp::objectives
                 g_queue[name].push_back(uint16_t(data[at + 8] << 8 | data[at + 9]));
             }
         }
+    }
+
+    bool Following() { return g_replaying; }
+
+    uint64_t StepsRun() { return g_stepsRun; }
+
+    // CRequirementTriggerVolume: +8 its volume behaviour, +28 of it the actor, +44 of that the transform.
+    bool VolumeCentre(PPCContext& ctx, uint8_t* base, uint32_t step, float out[3])
+    {
+        uint32_t volume = step ? Load(base, step + 8) : 0;
+        if (step && !volume)
+        {
+            PPCContext call = ctx;
+            call.r3.u64 = step + 12;  // its name's hash
+            sub_8213B2B8(call, base);
+            volume = call.r3.u32;
+        }
+        uint32_t owner = volume ? Load(base, volume + 28) : 0;
+        uint32_t xform = owner ? Load(base, owner + 44) : 0;
+        if (!xform)
+            return false;
+        for (int i = 0; i < 3; ++i)
+        {
+            uint32_t bits = Load(base, xform + 48 + i * 4);
+            memcpy(&out[i], &bits, 4);
+        }
+        return true;
+    }
+
+    bool NextWait(PPCContext& ctx, uint8_t* base, StoryWait& wait)
+    {
+        if (mp::net::GameRole() != mp::net::Role::Host)
+            return false;
+        uint64_t now = mp::NowMs(), best = 0;
+        double bestScore = 0;
+        uint32_t ptr = 0;
+        for (const auto& [name, seen] : g_seen)
+        {
+            if (now - seen.updatedAt >= 1000 || !IsStoryWait(seen.check) || seen.forced >= 3)
+                continue;
+            int rank;
+            switch (seen.check)
+            {
+            case 0x82217BD8: case 0x82217D00: rank = 0; break;          // group, enemies alive
+            case 0x82217480: case 0x822175E0: rank = 1; break;          // jack, jacking
+            case 0x82219908: rank = 2; break;                           // trigger volume
+            case 0x82217128: rank = 3; break;                           // interaction
+            case 0x82219E98: case 0x8221A020: case 0x8221A108: rank = 5; break;  // and / or / not: often watchers
+            default: rank = 4; break;
+            }
+            double score = seen.forced * 1e9 + rank * 1e6 + seen.order;
+            if (!best || score < bestScore)
+            {
+                best = name, bestScore = score, ptr = seen.ptr;
+                wait = StoryWait{ name, seen.index, seen.check, seen.forced };
+            }
+        }
+        if (!best)
+            return false;
+        if (wait.check == 0x82219908)
+            wait.hasPosition = VolumeCentre(ctx, base, ptr, wait.pos);
+        g_seen[best].forced++;
+        return true;
+    }
+
+    void Force(uint64_t objective)
+    {
+        Log("[mp][test] forced id=%016llX", (unsigned long long)objective);
+        g_force = objective;
+    }
+
+    void Dump(const char* checkpoint)
+    {
+        uint64_t now = mp::NowMs();
+        for (const auto& [name, seen] : g_seen)
+            if (now - seen.updatedAt < 1000)
+                Log("[mp][test] cp %s objective id=%016llX step=%u/%u", checkpoint, (unsigned long long)name, seen.ran,
+                    seen.count);
     }
 
     void Tick()
@@ -316,12 +497,18 @@ PPC_FUNC(sub_822009A0)
         g_local = true;
         Log("[mp][objective] client: nothing from the host for this level, the objectives run on their own");
     }
-    if (!sync || g_local)
+    if (!sync || g_local || (mp::net::GameRole() == mp::net::Role::Client && OtherLevel()))
         __imp__sub_822009A0(ctx, base);
     else if (mp::net::GameRole() == mp::net::Role::Host)
         HostUpdate(ctx, base);
     else
+    {
+        g_replaying = true;
         ClientUpdate(ctx, base);
+        g_replaying = false;
+    }
+    if (sync)
+        Note(base, objective);
     if (Probe())
         ProbeAfter(base, objective);
 }

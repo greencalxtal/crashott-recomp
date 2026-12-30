@@ -5,7 +5,9 @@ Usage: python3 tools/objective_compare.py HOST_run.log CLIENT_run.log [--tail N]
 
 Reads the "[mp][objective] run id=<16 hex> step=<i>" lines. The client follows the host, so for every objective
 its steps must be the host's, in order; up to N at the end (default 3) may still be on their way when the run is
-cut off. Exit code 0 if so, 1 otherwise (also when a log has no such line).
+cut off. A level watcher objective loops over its steps all the time (the host ran more than twice as many steps
+as its highest step index + 1): there, one list being the start of the other counts as behind, however far.
+Exit code 0 if so, 1 otherwise (also when a log has no such line).
 """
 import re
 import sys
@@ -36,6 +38,10 @@ def parse(path):
     return steps
 
 
+def looping(steps):
+    return bool(steps) and len(steps) > 2 * (max(steps) + 1)
+
+
 def main():
     args = sys.argv[1:]
     tail = 3
@@ -58,6 +64,8 @@ def main():
         if h == c:
             same += 1
         elif h[:len(c)] == c and len(h) - len(c) <= tail:
+            behind += 1
+        elif looping(h) and (h[:len(c)] == c or c[:len(h)] == h):
             behind += 1
         else:
             pos = next((i for i in range(min(len(h), len(c))) if h[i] != c[i]), min(len(h), len(c)))

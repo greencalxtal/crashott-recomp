@@ -1,0 +1,207 @@
+"""Detectors of tools/mp_state.py: a healthy synthetic pair passes, and each injected fault is caught by its own.
+
+    python3 tools/tests/test_mp_state.py
+"""
+import math
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve()
+sys.path[:0] = [str(HERE.parent), str(HERE.parents[1])]
+import mp_state as ms  # noqa: E402
+
+FODDER, STRONG, CRASH, GLASSES = "82017D5C", "82017E5C", "82016BD4", "8201662C"
+E1, E2, G1, T1 = ("%016X" % n for n in (0xE1, 0xE2, 0x61, 0x71))
+SECONDS, LAG = 40, 80
+IDLE, WALK, SIT, STOMP = 10, 11, 20, 30
+
+
+def world(t):
+    """name -> (kind, parent, pos, yaw, node, hp): what is true at t (seconds)."""
+    s = {}
+    a = t * 0.8
+    s["P0"] = (CRASH, "-", (math.sin(t * .5) * 3, 0.0, 0.0), 90.0, WALK, 30)
+    riding = 20 < t < 35
+    titan = (20 + math.sin(t * .5) * 3, 0.0, 5.0)
+    s[T1] = (STRONG, "-", titan, 45.0, STOMP if riding else IDLE, 50)
+    s["P1"] = (CRASH, T1, (titan[0], 1.8, titan[2]), 45.0, SIT, 30) if riding else (CRASH, "-", (3.0 + math.sin(t * .5) * 3, 0.0, 2.0), 0.0, WALK, 30)
+    for name, dx in ((E1, 0.0), (E2, 4.0)):
+        pos = (dx + 4 * math.cos(a), 0.0, 4 * math.sin(a))
+        s[name] = (FODDER, "-", pos, -math.degrees(a), WALK, 0 if name == E2 and t > 30 else 4)
+    x, y, z = s[E1][2]
+    s[G1] = (GLASSES, E1, (x, 1.0, z), s[E1][3], 0, -1)
+    return s
+
+
+def rows(role, fault=None):
+    """One side's file. Each machine is LAG behind the other for what the other decides; `fault(t, name, item)`
+    changes what the client shows (item: a dict of the row's fields)."""
+    out = ["# v1", 'M 1000 end "wait client timeout 90" ok']
+    for frame in range(SECONDS * 60):
+        t = frame / 60
+        ms_ = 1000 + round(t * 1000)
+        now, late = world(t), world(max(0, t - LAG / 1000))
+        for name in now:
+            owner = "client" if name == "P1" or (name == T1 and 20 < t < 35) else "host"
+            kind, parent, pos, yaw, node, hp = (now if owner == role else late)[name]
+            i = dict(kind=kind, parent=parent, pos=pos, body=pos, yaw=yaw, node=node, hp=hp, flags=31, target="P0", state=-1)
+            if fault and role == "client":
+                i = fault(t, name, i)
+                if i is None:
+                    continue
+            p, b = i["pos"], i["body"]
+            out.append(f"A {ms_} {name} {i['kind']} {i['parent']} {p[0]:.3f} {p[1]:.3f} {p[2]:.3f} {b[0]:.3f} {b[1]:.3f} {b[2]:.3f} "
+                       f"{i['yaw']:.1f} {'AA' if i['node'] else '0'} {i['node']} 0.10 0 {i['hp']} -1 {i['flags']} {i['target']} {i['state']}")
+        if frame % 60 == 0:
+            mojo = 100 if not (fault and role == "client") else fault(t, "mojo", 100)
+            out.append(f"W {ms_} L1_E1_R1 0 {frame} 21:{mojo}")
+    return "\n".join(out) + "\n"
+
+
+def shift(names, dx=0.0, dy=0.0, dz=0.0, when=lambda t: 5 < t < 15, body=False):
+    def fault(t, name, i):
+        if name in names and when(t):
+            x, y, z = i["pos"]
+            i["pos"] = (x + dx, y + dy, z + dz)
+            if body:
+                i["body"] = i["pos"]
+        return i
+    return fault
+
+
+class Detectors(unittest.TestCase):
+    host = None
+
+    def run_pair(self, fault=None, lag=0):
+        with tempfile.TemporaryDirectory() as folder:
+            h, c = Path(folder, "h.tsv"), Path(folder, "c.tsv")
+            h.write_text(rows("host"))
+            c.write_text(rows("client", fault))
+            return ms.analyse(ms.read_state(h, "host"), ms.read_state(c, "client"), lag)
+
+    def failed(self, pair):
+        return {f.detector for f in pair.found if f.level == "fail"}
+
+    def caught(self, detector, fault):
+        pair = self.run_pair(fault)
+        self.assertIn(detector, self.failed(pair), ms.text_report(pair))
+
+    def test_healthy(self):
+        pair = self.run_pair()
+        self.assertEqual(self.failed(pair), set(), ms.text_report(pair))
+        self.assertEqual(ms.required(pair, "moving_enemies=2 ride_seconds_P1=10 deaths=1 accessories=1"), [])
+        self.assertTrue(ms.required(pair, "moving_enemies=99"))
+
+    def test_zone(self):
+        self.caught("zone", shift(["P1"], dx=60, when=lambda t: t < 8))
+
+    def test_apart(self):
+        self.caught("apart", shift([E1], dx=12, body=True))
+
+    def test_floating(self):
+        self.caught("height", shift([E1], dy=1.5, body=True))
+
+    def test_body(self):
+        self.caught("body", shift([E1], dx=1.4))
+
+    def test_twitch(self):
+        self.caught("twitch", lambda t, n, i: shift([E1], dx=0.5 * (int(t * 10) % 2), body=True)(t, n, i))
+
+    def test_jump(self):
+        self.caught("jump", lambda t, n, i: shift([E1], dx=1.2 * (int(t) % 2), body=True)(t, n, i))
+
+    def test_stuck_and_treadmill(self):
+        held = {}
+
+        def fault(t, name, i):
+            if name == E1 and 5 < t < 15:
+                i["pos"] = i["body"] = held.setdefault(name, i["pos"])
+            return i
+        failed = self.failed(self.run_pair(fault))
+        self.assertLessEqual({"stuck", "treadmill"}, failed)
+
+    def test_frozen_on_both(self):
+        """The case no comparison of the two sides can see."""
+        text = {}
+        for role in ("host", "client"):
+            still = []
+            for line in rows(role).splitlines():
+                p = line.split()
+                if p[0] == "A" and p[2] in (E1, E2, G1):
+                    p[5:11], p[13] = ["1", "0", "2"] * 2, str(IDLE)
+                still.append(" ".join(p))
+            text[role] = "\n".join(still)
+        with tempfile.TemporaryDirectory() as folder:
+            for role, t in text.items():
+                Path(folder, role).write_text(t)
+            pair = ms.analyse(*(ms.read_state(Path(folder, r), r) for r in ("host", "client")))
+        self.assertIn("frozen", self.failed(pair), ms.text_report(pair))
+
+    def test_glasses(self):
+        self.caught("accessory", shift([G1], dz=1.0))
+
+    def test_rider_behind_titan(self):
+        self.caught("seat", shift(["P1"], dz=-1.5, dy=-1.8, when=lambda t: 20 < t < 35, body=True))
+
+    def test_not_riding_there(self):
+        def fault(t, name, i):
+            if name == "P1":
+                i["parent"] = "-"
+            return i
+        self.caught("ride", fault)  # the host alone shows the ride
+
+        def off(t, name, i):
+            if name == "P0" and 5 < t < 15:
+                i["parent"] = T1
+            return i
+        self.caught("ride", off)
+
+    def test_rider_wrong_animation(self):
+        def fault(t, name, i):
+            if name == "P1" and 20 < t < 35:
+                i["node"] = IDLE
+            return i
+        self.caught("anim", fault)
+
+    def test_facing(self):
+        def fault(t, name, i):
+            if name == E1 and 5 < t < 15:
+                i["yaw"] += 180
+            return i
+        self.caught("yaw", fault)
+
+    def test_life(self):
+        def late(t, name, i):
+            if name == E2 and 30 < t < 32:
+                i["hp"] = 4
+            return i
+        self.caught("late", late)
+        self.caught("hp", late)
+        self.caught("missing", lambda t, n, i: None if n == E1 and t > 10 else i)
+
+        def hidden(t, name, i):
+            if name == T1:
+                i["flags"] &= ~ms.VISIBLE
+            return i
+        self.caught("visible", hidden)
+
+    def test_controls(self):
+        """Faults one after another in one run: each slice is judged alone, and an unreported one is MISSED."""
+        def fault(t, name, i):
+            return shift([E1], dy=1.5, body=True, when=lambda t: 5 < t < 10)(t, name, i)
+        with tempfile.TemporaryDirectory() as folder:
+            h, c = Path(folder, "h"), Path(folder, "c")
+            h.write_text(rows("host") + "".join(f'M {t} begin "fault client {n}"\n' for t, n in (
+                (1500, "none"), (6000, "lift"), (11000, "turn"))))
+            c.write_text(rows("client", fault))
+            found = ms.controls(ms.read_state(h, "host"), ms.read_state(c, "client"))
+        self.assertEqual([f[:2] for f in found], [("lift", "caught"), ("turn", "MISSED")], found)
+
+    def test_mojo(self):
+        self.caught("mojo", lambda t, n, i: 90 if n == "mojo" and t > 10 else i)
+
+
+if __name__ == "__main__":
+    unittest.main()

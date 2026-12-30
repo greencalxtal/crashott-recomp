@@ -36,6 +36,7 @@
 
 #include "mp.h"
 #include "mp_lobby.h"
+#include "mp_objectives.h"
 #include "../diagnostics.h"
 #include "../dev/dev_tools.h"
 #include "../kernel/input.h"
@@ -495,6 +496,20 @@ PPC_FUNC(sub_8220D830)
         return;
     }
     uint32_t index = LoadBE32(ctx.r3.u32 + 4);
+    // A client running the host's step: its number is the host's (player 1 = slot 0), and this machine's
+    // player 1 is its own. Taken as it was, the host's death knocked out the client's player.
+    if (mp::objectives::Following())
+    {
+        for (uint32_t i = 0; i < mp::MAX_PLAYERS; ++i)
+            if (mp::PlayerCrash(i) && mp::PlayerSlot(i) == index)
+            {
+                if (!mp::HitpointsHeld(i))
+                    KnockOut(i, "the host's reset");
+                break;
+            }
+        ctx.r3.u64 = 1;
+        return;
+    }
     // Players 4-8 share the game's index 3 (and 3 / 5 / 7 its 2: GameIndex): the one of them out of hitpoints.
     if (index >= 2 && index < 4)
         for (uint32_t i = index; i < mp::MAX_PLAYERS; i += 2)
@@ -761,6 +776,35 @@ namespace mp
             sub_82098E68(call, base);
         }
         Log("[mp] player %u (Crash %08X) left the session: out of the level", index + 1, crash);
+    }
+
+    // The seat of a player who left was taken again (it came back to the level): its Crash is shown as it was the first
+    // time, next to player 1; its own machine says where it is once it plays.
+    void RestorePlayer(PPCContext& ctx, uint8_t* base, uint32_t index)
+    {
+        uint32_t crash = PlayerCrash(index), p1 = LoadBE32(CRASH_TABLE);
+        auto gone = std::find(g_departed.begin(), g_departed.end(), crash);
+        if (!crash || gone == g_departed.end() || !GuestPointer(p1) || LoadBE32(p1 + 300) != 2)
+            return;
+        uint32_t physics = LoadBE32(p1 + 0xDC);
+        uint32_t actor = GuestPointer(physics) ? LoadBE32(physics + 96) : 0;
+        uint32_t xform = GuestPointer(actor) ? LoadBE32(actor + 44) : 0;
+        if (!GuestPointer(xform))
+            return;
+        g_departed.erase(gone);
+        uint32_t saved = LoadBE32(BACKPACK_CRASH);
+        StoreBE32(BACKPACK_CRASH, p1);
+        PPCContext call = ctx;
+        call.r3.u64 = crash;
+        sub_82154A58(call, base);
+        StoreBE32(BACKPACK_CRASH, saved);
+        StoreBE32(crash + 300, 2);
+        float x = LoadF(xform + 48) + 1.5f * index, y = LoadF(xform + 52) + 0.5f, z = LoadF(xform + 56);
+        bool moved = TeleportCrash(ctx, base, crash, x, y, z);
+        for (Extra& e : g_extras)
+            if (e.crash == crash)
+                e.shownAt = GameMs();
+        Log("[mp] player %u (Crash %08X) is back: in the level at (%.1f, %.1f, %.1f)%s", index + 1, crash, x, y, z, moved ? "" : ", not moved");
     }
 
     // More than 4 players (experimental): the CAIManager holds 4 targets (36-byte slots from +4: +0 the

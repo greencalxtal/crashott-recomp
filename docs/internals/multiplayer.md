@@ -17,11 +17,19 @@ opened from the main menu's MULTIPLAYER** ("Lobby" below); with it off no hook c
 | `CRASH_MP_PLAYERS=<n>` | 2-8 players (the game's own limit is 4, 5-8 are experimental: "8 players" below); with more than 2, players 3-8 are spawned on every machine |
 | `CRASH_MP_SLOT=<n>` | client: its player, 1-7 (default 1; UDP port + slot); the host is 0 |
 | `CRASH_MP_SNAP=<units>` | client: a player further than this from the host's record is put back through its physics (default 1.0) |
+| `CRASH_MP_CHARACTER_SMOOTH=0` | client, tests: draw enemies where the host's records put them, without smoothing between records |
+| `CRASH_MP_CHARACTER_FOLLOW=1` | client, tests: the enemies' physics moves to the host's place every frame (measured worse: off) |
+| `CRASH_MP_CHARACTER_LATE=0` | client, tests: enemies are not placed again after the physics step (the picture then shows the client's own AI) |
 | `CRASH_MP_CHARACTER_SNAP=<units>` | client: an enemy further than this from the host's record goes there through its physics (default 0.75) |
 | `CRASH_MP_MIRROR=all` / `CRASH_MP_SPAWN_NAMES=0` | tests: mirror every actor's transform as before / keep the game's spawn names |
 | `CRASH_MP_NAME=<name>` | the player's name in the lobby when none was saved (`[multiplayer] name`, typed on the MULTIPLAYER screens; default: the OS user's, A-Z 0-9, 12 letters); it also skips the first-time name screen |
 | `CRASH_MP_PASSWORD` / `CRASH_MP_CODE` | tests: the host's password and what a client's password field starts with / what ENTER CODE starts with |
 | `CRASH_MP_TELEPORT=x,y,z` | host, tests: once both players are on foot, put P1 there and P2 2 units further along x (`mp_m3_host`: the first fight of L1_E1) |
+| `CRASH_MP_JOIN=0` | client, tests: do not take its player to the host's side when it comes in |
+| `CRASH_MP_LEVEL_FOLLOW=0` | client, tests: do not load the host's level when it is in another |
+| `CRASH_MP_FOLLOW=0` | tests: enemies are not driven along the host's timed poses (the earlier mirroring) |
+| `CRASH_MP_WATCH=0\|1` | the per-frame record of `tools/mp_state.py` (on by itself in a test run) |
+| `CRASH_MP_TEST=<file>` | the in-game test director (`online-testing.md`) |
 
 Profiles (`test = false`): `mp_stream_vanilla`, `mp_stream_union`, `mp_stream_all`, `mp_host` + `mp_client`
 (run together; windows side by side through `CRASH_RESTART_WINDOW`), `mp_tres_crash`, `mp_m2_host` + `mp_m2_client`,
@@ -447,8 +455,11 @@ sized by them (pads, positions, snaps, hitpoints, camera interests, knock-outs),
   of the game's float), CLOSE SESSION (the HUB then goes on alone). The choice is made on the render thread and
   taken by the game thread at the HUB's next condition (`g_hostGo`). When the host reaches InGame (node 630) its level index (managers +24) goes
   to the clients in the roster; each one, on its options screen / main menu / HUB, calls `Frontend:StartLevel`
-  (`sub_820F5D58`) with it and takes SkipToLevel (exit 51), as the console's `level` does. Joining is refused
-  while the host is in a level; the roster's player count is fixed then.
+  (`sub_820F5D58`) with it and takes SkipToLevel (exit 51), as the console's `level` does. The level's
+  number of players is fixed when it starts (the roster's `seats`): while the host is in it nobody new is let in, but the seat of a player who left it can be taken again.
+  The host then resets what it kept for that seat (packet sequences, pad, events, the objectives' log: sent again from
+  the first step), shows its Crash again (`RestorePlayer`, `sub_82154A58`) and the client loads the level and
+  comes up next to the host's player (`Join`). A player whose game crashed can come back once the host has dropped it (6 s).
 - **Protocol** (`online/mp_lobby.h`): "CML1" UDP packets on the game's socket, which now has an I/O thread
   (`mp_net.cpp`): lobby packets are handled there, the mirror's are queued for the game thread. DISCOVER (a
   client, every second, to 255.255.255.255 and 127.0.0.1) / ANNOUNCE (name, players, maximum, password, in a
@@ -668,10 +679,32 @@ PURPLE, BLUE, CYAN, GREEN, YELLOW, BROWN, WHITE (the jacked palette, P2's pale f
 - Test: `mp_quit_host` + `mp_quit_c` + `mp_quit_c2` (three windows, the code client quits by its menu, the host
   leaves, then closes the session); `mp_tres_sair` (local, 3 players, EXIT LEVEL to the HUB).
 
+## Characters driven by another machine
+
+`runtime/online/mp_follow.cpp`. The host's enemies on a client, a remote player on foot and a remote player's titan
+follow timed poses from the machine that owns them. They are shown 50-250 ms in the past, between two samples.
+
+- The pose goes in through the game's own move message (type 25, kind 4, `sub_82090268`), so the body, the room, the
+  speed and the accessories all agree. Writing the transform alone made characters jerk and collide with their own hats.
+- The accessories are not sent: each machine's `CAttacherBehaviour` places them.
+- An enemy's move travels as a fight tree node, like a player's.
+- A room sleeps when no local player is near (`sub_82257BE8`). The host now keeps awake the rooms near any player;
+  otherwise a client far from it saw frozen enemies, some in the air.
+- A client starts next to the host's player when it joins and after a level change.
+- A story step that switches a prop waits for that prop to be up, because the game drops the message otherwise.
+
+The switches that bring back each bug are listed in `runtime/online/mp.h`.
+
 ## Titans
 
-- **Riding a titan** replays by itself: the other machine's copy of the player gets the same pad, so it jacks, walks,
-  attacks and leaves the titan if the titan there is stunned too.
+- **Riding a titan**: the rider's machine sends the jack, the exit its Crash waits with, the titan's mounting move and
+  then the titan's moves and place. The copy must run the jack inside the titan's move: run before it, the rider's
+  own exit turns its gravity back on and it sinks into the floor.
+- The pair is made as the game does (`sub_8210B488`): `sub_820A0838(titan, rider)` also makes the rider update after its
+  titan (table at 0x82482760). Without it the rider was drawn 1.4 units too high while the titan stood or walked.
+- A player who grabs a titan waits (context +148 = 2) until the titan begins the move that puts it on. A client's
+  titans take the host's moves only, so that answer has to be let through (`Grabbed`): without it a client could only
+  get on a titan its own blows had just stunned, and hung there for good otherwise.
 - **Stun meter** (lobby version 12): `CJackingBehaviour` (vtable 0x820123B4, on the titan's actor; current `*(+40)`,
   maximum `*(+44)`, state +1116, 0 up, 2 stunned) ran on each machine alone, so a titan stunned on one screen could
   not be jacked on the other. The host's records carry it as a fraction (0 = stunned) and a client applies it
@@ -709,10 +742,7 @@ it off).
   then, and is skipped when `sub_82380760(0x8249D1D8, 0x821275B0, key)` finds none.
 - Checked with `mp_titan_*`, `mp_titan2_*` and `mp_m3_*` on one PC **without latency**: `tools/run_game.py` drops
   every `CRASH_*` variable of the shell, so `CRASH_MP_LAG` / `JITTER` / `LOSS` only work from a profile's `env`.
-- **Known bug**: a remote player who gets on a titan stays halfway on its copy (the titan still stunned, the Crash
-  hanging in front of it), on both machines, even though both logs show the jack.
-- Not done: the ridden titan's place and facing (still the host's snapshots, so a client's titan can be pulled
-  back or face another way), end of a jack sent on its own, two different PCs, more than two players.
+- Not done: two different PCs, more than two players.
 
 ## Lockstep (phase 1: is the game repeatable?)
 

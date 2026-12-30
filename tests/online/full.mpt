@@ -1,0 +1,83 @@
+# level: L1_E1
+# timeout: 400
+# client_delay: 12
+# description: what quick does not: enemies already fought when the client comes in, the client far away, one titan with the other player on foot, killed under its rider, two level changes
+# require: moving_enemies=3 accessories=1 titans=2 ride_seconds_P0=10 ride_seconds_P1=10 deaths=6 levels=2
+teleport host -57 -2 40
+wait client timeout 90
+together
+teleport all -58.5 -1 64
+lua all dev.objective("MpE", function(o) for i = 1, 5 do o:DO_SpawnEnemy("MpEGroup", "MpEEnemy" .. i, "Characters:Chiratta", "NIS_20", "", 20, false) end end)
+sleep 3
+lua host local s = objectManager:lookupObject(":Streamer") for i, v in ipairs({ {-60, -1, 72}, {-54, -1, 72}, {-57, -1, 70}, {-61, -1, 75}, {-54, -1, 69} }) do local n = "MpEEnemy" .. i local a = s:GetActorByName(n) or s:GetActorByName("ref_" .. n) if a then a.m_BehaviourController.m_PhysicsBehaviour:Teleport(tovector(v[1], v[2] + 0.5, v[3])) end end
+wait fodder >= 5 timeout 10
+engage host 6
+observe 6 joined_fight
+teleport client -6 63.5 379
+observe 8 client_away
+teleport all -58.5 -1 64
+sleep 1
+together
+killall client fodder
+sleep 3
+both collect host || collect client
+checkpoint drops
+teleport client -46 1.5 62.3
+sleep 0.5
+press client B 0.2
+sleep 2
+lua all dev.objective("MpH", function(o) for i = 1, 1 do o:DO_SpawnEnemy("MpHGroup", "MpHTitan" .. i, "Characters:Spike", "NIS_20", "", 20, false) end end)
+sleep 3
+lua host local s = objectManager:lookupObject(":Streamer") for i, v in ipairs({ {-57, -1, 60} }) do local n = "MpHTitan" .. i local a = s:GetActorByName(n) or s:GetActorByName("ref_" .. n) if a then a.m_BehaviourController.m_PhysicsBehaviour:Teleport(tovector(v[1], v[2] + 0.5, v[3])) end end
+teleport all -58.5 -1 64
+wait titan >= 1 timeout 10
+jack host
+observe 4 host_rides
+engage client 5
+photo host_hit
+stick host 0 1 1.5
+press host X 0.3
+sleep 1
+press host RB 0.3
+sleep 1.5
+press host Y 0.3
+sleep 2
+photo host_off
+observe 4 host_on_foot
+jack host
+killall client titan
+sleep 2
+photo host_titan_dead
+lua all dev.objective("MpC", function(o) for i = 1, 1 do o:DO_SpawnEnemy("MpCGroup", "MpCTitan" .. i, "Characters:Spike", "NIS_20", "", 20, false) end end)
+sleep 3
+lua host local s = objectManager:lookupObject(":Streamer") for i, v in ipairs({ {-57, -1, 60} }) do local n = "MpCTitan" .. i local a = s:GetActorByName(n) or s:GetActorByName("ref_" .. n) if a then a.m_BehaviourController.m_PhysicsBehaviour:Teleport(tovector(v[1], v[2] + 0.5, v[3])) end end
+teleport all -58.5 -1 64
+wait titan >= 1 timeout 10
+jack client
+observe 4 client_rides
+engage host 5
+photo client_hit
+stick client 0 1 1.5
+press client X 0.3
+sleep 1
+press client RB 0.3
+sleep 1.5
+press client Y 0.3
+sleep 2
+photo client_off
+observe 4 client_on_foot
+jack client
+killall host titan
+sleep 2
+photo client_titan_dead
+level host L1_E2
+sleep 3
+wait client timeout 60
+together
+checkpoint L1_E2
+level client L2_E1
+sleep 25
+wait client timeout 60
+together
+checkpoint back
+observe 6 back_with_host

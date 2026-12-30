@@ -14,7 +14,7 @@
 // Enemies run their own AI on both machines (same objectives, same names, same inputs for the
 // players): their positions follow the records; their hitpoints are the host's (Hitpoints below).
 //
-// Wire record (64 bytes, raw floats; docs/internals/multiplayer.md has the compact layout):
+// Wire record (88 bytes: these 64, raw floats, then where the character is in its fight tree; docs/internals/multiplayer.md has the compact layout):
 //   u64 name hash, f32 matrix rows 0-3 xyz (48), f32 hitpoints (-1 = none known), u32 flags (bit 0 =
 //   player, bit 1 = a player not on foot: joining or riding, its position is not where it plays)
 //
@@ -22,21 +22,25 @@
 // (1-7, UDP port + slot). Every machine plays its own slot as player 1 (camera, HUD, controller 0) and
 // the other slots on players 2-8 in slot order, all native Crashes on foot from the start (mp_players.cpp). Each
 // machine sends player 1's pad (the state the game read, "CMI2" packets: slot, sequence, the 12-byte
-// XINPUT_GAMEPAD, its camera's forward and where its player is, on change and at least every 50 ms); the host passes the
+// XINPUT_GAMEPAD, its camera's forward and where its player is, at most every 30 ms; then its place and
+// axes, or its titan's, with the time they were read); the host passes the
 // clients' on to the other clients, and each machine gives every remote slot's pad to the controller
 // of the player that slot is there. So every machine runs every Crash on the same inputs and the game
 // plays the same moves (input mirroring); the local Crash answers at once (local prediction). The
 // game walks a player relative to the camera, so a remote left stick is turned from the sender's
 // camera to this one's. A player's position is its own machine's: the other machines correct their
-// copy to the one sent with its pad, through its physics (TeleportPlayer), when it drifts more than
-// CRASH_MP_SNAP (default 1.0) away; nobody corrects its own player (CorrectRemotePlayers). The players
+// copy on foot to it every step (FollowPlayers, mp_follow.h), or through its physics (TeleportPlayer) when it is
+// far away; nobody corrects its own player (CorrectRemotePlayers). The players
 // stay within CRASH_MP_LEASH of each other when it is set (off by default; Leash, UpdateLocalPlayer).
 
 #include "mp.h"
 #include "mp_events.h"
 #include "mp_objectives.h"
+#include "mp_test.h"
+#include "mp_watch.h"
 #include "mp_actions.h"
 #include "mp_colors.h"
+#include "mp_follow.h"
 #include "mp_hybrid.h"
 #include "mp_lobby.h"
 #include "mp_nat.h"
@@ -49,6 +53,7 @@
 #include "../settings/skip_cinematics.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <deque>
@@ -84,6 +89,7 @@ static bool SetNonBlocking(socket_t s) { return fcntl(s, F_SETFL, fcntl(s, F_GET
 extern "C" PPC_FUNC(__imp__sub_82092668);  // CActorManager::vf10 (actors' update)
 extern "C" PPC_FUNC(__imp__sub_82099058);  // CAIManager::vf10
 extern "C" PPC_FUNC(__imp__sub_8220AC38);  // CObjectiveManager::vf10
+extern "C" PPC_FUNC(__imp__sub_82248F88);  // CStatsManager::IncrementValueInt(this, stat, unsigned amount)
 extern "C" PPC_FUNC(__imp__sub_822210E0);  // CCharacterObject::~CCharacterObject
 PPC_EXTERN_FUNC(sub_82110448);             // CDamageableBehaviour::AdjustHitpoints(this, f1 = delta, r5 = damager)
 PPC_EXTERN_FUNC(sub_8211FD78);  // CJackingBehaviour: stamina += f1
@@ -91,6 +97,8 @@ PPC_EXTERN_FUNC(sub_82093BE0);             // the damage result message (type 8;
 PPC_EXTERN_FUNC(sub_82093C48);             // its destructor
 PPC_EXTERN_FUNC(sub_82090268);             // CActor: sends a message to its behaviours (actor, message)
 PPC_EXTERN_FUNC(sub_820919F0);             // the actor delete request (PrepareForDelete; mp_sim.cpp's probe hook)
+PPC_EXTERN_FUNC(sub_821FB4F0);             // the managers
+PPC_EXTERN_FUNC(sub_821FA440);             // managers: subsystem r4
 PPC_EXTERN_FUNC(sub_820972D0);             // CActionTeleport::CActionTeleport(msg, const Vector*, flags)
 PPC_EXTERN_FUNC(sub_82097348);             // its destructor
 PPC_EXTERN_FUNC(sub_82145358);             // CPhysicsBehaviour: the teleport message (type 40) handler
@@ -99,7 +107,7 @@ PPC_EXTERN_FUNC(sub_8222C2D8);             // character drawable (+348): sets it
 
 namespace
 {
-    constexpr uint32_t MAGIC = 0x434D5032;  // "CMP2"
+    constexpr uint32_t MAGIC = 0x434D5033;  // "CMP3"
     constexpr uint32_t INPUT_MAGIC = 0x434D4932;  // "CMI2"
     // A client player's hit on an actor the host mirrors: magic, slot, sequence, the actor's name (2 words), the
     // delta (float), the strength its stage needed there (float, DAMAGEABLE_STRENGTH). Sent twice (UDP); the host
@@ -107,16 +115,24 @@ namespace
     constexpr uint32_t HIT_MAGIC = 0x434D4831;  // "CMH1"
     constexpr size_t HIT_PACKET = 28;
     // Host: a hit took an actor's hitpoints to 0 (a breakable's next stage, a death): magic, sequence, the slot whose
-    // machine already has it (or ~0), the actor's name (2 words), the strength its stage needed on the host (float).
-    // Sent twice; each client lands it once (LandHit).
+    // machine already has it (or ~0), the actor's name (2 words), the strength its stage needed on the host (float),
+    // the hit's delta (float) and the titan that dealt it (its name, 0 if none): a titan's heavy blow takes a
+    // breakable several stages at once. Sent twice; each client lands it once (LandHit).
     constexpr uint32_t STAGE_MAGIC = 0x434D4231;  // "CMB1"
-    constexpr size_t STAGE_PACKET = 24;
+    constexpr size_t STAGE_PACKET = 36;
     // magic, slot, sequence, the pad, camera forward (x, z), the player's position (x, y, z), in play
     constexpr size_t PAD_PACKET = 12 + 12 + 8 + 12 + 4;
+    // On a titan (bit 1 of "in play") there follow: this machine's clock (ms) and the titan's transform (12 floats).
+    // Its rider's machine moves it: the others put theirs there.
+    constexpr size_t RIDE_PACKET = PAD_PACKET + 4 + 48;
     constexpr uint32_t GAME_DATABASE = 0x824A76A4;  // CGameDatabase: players at +16 / +20
     constexpr uint32_t CRASH_TABLE = 0x8249D778;    // Crash* [2], by player index
-    constexpr size_t RECORD = 68;
-    constexpr size_t HEADER = 16;           // magic, sequence, record count, host frame
+    constexpr size_t RECORD = 88;
+    constexpr size_t HEADER = 16;           // magic, sequence, level << 16 | record count, the host's clock (ms)
+    // The level a machine has up: its index + 1 (0: unknown). State records carry it beside their count, pads in bits
+    // 8-15 of their "in play" word. What comes from another level is not used: its actors and places are not here.
+    constexpr uint32_t LEVEL_MANAGERS = 0x824A7A24, LEVEL_INDEX = 24;
+    constexpr uint64_t FOLLOW_LEVEL_MS = 5000;  // the host elsewhere this long: the client loads the host's level
     constexpr size_t MAX_PACKET = 1200;     // under the usual internet MTU
     constexpr uint32_t CACTOR_VTABLE = 0x820007A4;
     // CDamageableBehaviour: its actor at +28, -> hitpoints at +64 (dev/dev_cheats.cpp)
@@ -135,6 +151,19 @@ namespace
     // A client's pickup: told to the host (EVENT_PICKUP, u64 name), which waits PICKUP_WAIT_MS for its own copy of
     // that player to take it and then brings the item to the player, for PICKUP_FOR_MS.
     constexpr uint8_t EVENT_PICKUP = 16;
+    // u32 amount: mojo this machine's player collected. The game counts it only for the machine's own player (a
+    // remote player's copy takes the orb and adds nothing), so each increment is added on the others too: client to
+    // host, host to the other clients.
+    constexpr uint8_t EVENT_MOJO = 17;
+    constexpr uint8_t EVENT_MOJO_TOTAL = 21;  // host -> client, every MOJO_TOTAL_MS: u32 its mojo
+    constexpr uint64_t MOJO_TOTAL_MS = 2000;
+    constexpr uint32_t STATS_MANAGER = 16, STAT_MOJO = 21, STATS = 93;
+    // u64 name: an enemy's body is gone on the host. A client's corpse of it goes at once (its drops come then).
+    constexpr uint8_t EVENT_GONE = 18;
+    // client -> host, for its own player's hits. STUN: u64 name, f32 delta of a titan's meter. REACT: u64 name, then
+    // the move it took (node and exit, the tree: 3 words).
+    constexpr uint8_t EVENT_STUN = 19, EVENT_REACT = 20;
+    constexpr uint64_t OWN_HIT_MS = 250;
     constexpr uint64_t PICKUP_WAIT_MS = 500, PICKUP_RETRY_MS = 300, PICKUP_FOR_MS = 4000;
     constexpr float PICKUP_REACH = 6.0f;
     // Client: a character further than this from the host's record goes there through its physics, at most
@@ -169,18 +198,58 @@ namespace
         float hitpoints = -1;
         float stun = -1;   // a titan's stamina as a fraction: 0 = stunned, -1 = none (or ridden)
         uint32_t flags = 0;
+        mp::follow::Node node;  // its last move (mp_actions.h)
         uint64_t at = 0;   // client: when it came (an actor the host no longer has is forgotten, RECORD_KEEP_MS)
     };
 
     constexpr uint64_t RECORD_KEEP_MS = 3000;  // the host sends every actor at least once a second
+
+    // Client: where a character is drawn. The records come 30 times a second (bunched or late on a busy machine)
+    // and written as they came a moving one advanced in jumps: it moves at the speed between its last two records
+    // and closes on the newest one over a few frames. CRASH_MP_CHARACTER_SMOOTH=0 (tests): as they come.
+    struct Shown
+    {
+        float pos[3]{}, record[3]{}, velocity[3]{};
+        float axes[9]{};  // the record's rotation, for PlaceAgain
+        float body[3]{};  // where the physics step had it, under the picture
+        bool placed = false, hasBody = false;
+        uint64_t recordAt = 0, at = 0;
+    };
+    constexpr float SMOOTH_MS = 50.0f, SMOOTH_PAST = 3.0f, FASTEST = 30.0f;
+    constexpr float FOLLOW_PAST = 0.05f, OWN_TITAN_PAST = 4.0f;
+
+    // CRASH_MP_TRACE: how evenly the enemies and the other players move on this machine's screen, from the
+    // transforms a frame starts with (what the last one drew). A frame is uneven when its step is not the last
+    // one's, scaled by the frame times, within ROUGH units. The host's enemies are the game's own motion.
+    struct Motion
+    {
+        float pos[3]{}, step[3]{}, dt = 0;
+        uint64_t at = 0;
+    };
+    struct Evenness
+    {
+        uint64_t moving = 0, uneven = 0, overwritten = 0;
+    };
+    constexpr float ROUGH = 0.05f;
+
+    // Accessories (an enemy's hat, goggles) are put on their owner by the game, from the owner's own move message:
+    // mirrored apart they floated in front of its face. CRASH_MP_ACCESSORIES=1 (tests): mirrored, as before.
+    constexpr uint32_t ACCESSORY_VTABLE = 0x8201662C;
+    bool MirrorAccessories()
+    {
+        static const bool on = [] {
+            const char* e = getenv("CRASH_MP_ACCESSORIES");
+            return (e && !strcmp(e, "1")) || !mp::follow::Enabled();
+        }();
+        return on;
+    }
 
     // The characters the AI moves: the behaviour controller (actor +0x1C) of an NPCBase (Fodder, the
     // jackable titans, Boss...; private/symbols/rtti.json). Only theirs are mirrored by transform: every
     // other actor runs the same on every machine, and the props a player stands on are physics bodies
     // (Platform: the mushroom pads, teeters, whumpa bridges) that the host's transform held still under a
     // player the host's world had elsewhere: a pad far from the host never bounced. Not the Projectile
-    // class (thrown weapons: each machine's own, reused round-robin by the launchers). With the enemies their
-    // Accessory actors (a Chiratta's hat and goggles), which stayed where they were spawned on a client.
+    // class (thrown weapons: each machine's own, reused round-robin by the launchers).
     // CRASH_MP_MIRROR=all (tests): every actor, as before.
     bool IsCharacter(uint32_t actor)
     {
@@ -202,10 +271,17 @@ namespace
         case 0x82017F0C:  // Bear
         case 0x82017CDC:  // Captain
         case 0x82017C5C:  // Boss
-        case 0x8201662C:  // Accessory
             return true;
+        case ACCESSORY_VTABLE:
+            return MirrorAccessories();
         }
         return false;
+    }
+
+    bool IsAccessory(uint32_t actor)
+    {
+        uint32_t controller = LoadBE32(actor + 0x1C);
+        return GuestPointer(controller) && LoadBE32(controller) == ACCESSORY_VTABLE;
     }
 
     struct Net
@@ -225,6 +301,10 @@ namespace
         std::thread io;
         std::atomic<bool> ioRun{ false };
         bool wasInLevel = false;
+        uint32_t level = 0;                           // up here
+        uint32_t peerLevel[mp::MAX_PLAYERS]{};        // each peer's, from its pads
+        uint32_t hostLevel = 0;                       // client: from the host's state
+        uint64_t hostLevelAt = 0, elsewhereSince = 0;
         // Relay (no-port-forward / CGNAT): packets wrapped and sent to a relay, which forwards by room.
         sockaddr_in relay{};
         uint32_t relayRoom = 0;
@@ -240,6 +320,15 @@ namespace
         uint64_t lastSend = 0, lastFull = 0, lastStats = 0;
         // host: what was last sent per actor; stats
         std::unordered_map<uint64_t, Record> sent;
+        std::unordered_map<uint64_t, uint64_t> changedAt;  // when each last changed: sent every time for a while after
+        // client: next to the host's player already in this level (Join), and the last try
+        bool joined = false;
+        uint64_t joinAt = 0, joinSince = 0;
+        uint32_t joinAside = 0;
+        // the last places the host's player stood on the ground, a step apart (padMutex)
+        std::deque<std::array<float, 3>> hostTrail;
+        float hostSteps[3]{};  // its last heights
+        bool riding[mp::MAX_PLAYERS]{};  // by slot: its machine says it is on a titan (padMutex)
         uint64_t bytes = 0, packets = 0, records = 0, snapshots = 0, frames = 0;
         size_t lastActorCount = 0;
         // client: newest record per actor, local actor per name
@@ -280,6 +369,10 @@ namespace
         std::unordered_map<uint32_t, uint32_t> jackings;         // each actor's stun meter, 0 = none (FindJacking)
         std::unordered_map<uint32_t, uint32_t> physics;          // client: each character's physics behaviour (FindPhysics)
         std::unordered_map<uint64_t, uint64_t> characterSnapAt;  // client: a character's last move through its physics
+        std::unordered_map<uint64_t, Shown> shown;              // client: where each character is drawn
+        std::unordered_map<uint64_t, Motion> motion;            // trace: the last frame of each, for Evenness
+        Evenness enemyMotion, playerMotion;
+        uint64_t lastMotionLog = 0;
         float characterSnap = CHARACTER_SNAP;
         uint64_t characterSnaps = 0;
         bool applyingHitpoints = false;
@@ -309,6 +402,28 @@ namespace
             float delta = 0, strength = 0;
         };
         std::vector<Hit> hits;
+        struct Reaction
+        {
+            uint64_t name = 0;
+            float stun = 0;
+            mp::follow::Node node;
+        };
+        std::vector<Reaction> reactions;  // host: the clients' STUN and REACT events
+        struct LastHit
+        {
+            int player = -1;  // index here
+            uint64_t at = 0;
+        };
+        std::unordered_map<uint32_t, LastHit> lastHit;  // by actor
+        // A stun meter drain whose hitter the damage that follows it in the same frame will tell (Stun, SettleStuns).
+        struct Drain
+        {
+            uint32_t jacking = 0, actor = 0;
+            float delta = 0;
+            int player = -1;
+        };
+        std::vector<Drain> drains;
+        bool applyingStun = false;
         std::deque<uint32_t> hitsDone[mp::MAX_PLAYERS];
         bool applyingHit = false;
         uint32_t hitSlot = ~0u;  // the slot whose hit is being applied
@@ -317,7 +432,8 @@ namespace
         struct Stage
         {
             uint64_t name = 0;
-            float strength = 0;
+            float strength = 0, delta = 0;
+            uint64_t titan = 0;  // the titan that hit, if one did
         };
         std::vector<Stage> stages;
         std::deque<uint32_t> stagesDone;
@@ -347,6 +463,10 @@ namespace
             uint32_t slot = 0;
         };
         std::vector<Pickup> pickups;  // host
+        uint32_t mojo = 0;            // collected on the others, to add here
+        uint32_t hostMojo = 0;        // client: the host's total, as it last said it
+        uint32_t mojoWanted = 0;      // and the one before: what this machine should have by now
+        uint64_t mojoTotalAt = 0;     // host: when it last said it
         std::unordered_set<uint64_t> hostHad;  // client: items the host's digests have listed
         std::atomic<bool> newSession{ false };  // SetRole (any thread); the game thread starts the streams again
         uint32_t gone = 0;                      // host: slots whose player left (bits)
@@ -630,6 +750,8 @@ namespace
     // An actor's name in the session.
     uint64_t NameOf(uint32_t actor)
     {
+        if (uint64_t ridden = mp::actions::RiddenName(actor))
+            return ridden;
         uint64_t name = RawName(actor);
         if (g_alias.empty())
             return name;
@@ -713,6 +835,7 @@ namespace
 
     // The host's stun meter on this machine's titan, through the game's own change of it (sub_8211FD78), so
     // it falls stunned as from hits. Only downwards: each machine's titan recovers by itself.
+
     void ApplyStun(PPCContext& ctx, uint8_t* base, Net& n, uint32_t actor, float stun)
     {
         uint32_t jacking = stun < 0 ? 0 : FindJacking(n, actor);
@@ -725,7 +848,9 @@ namespace
         PPCContext call = ctx;
         call.r3.u64 = jacking;
         call.f1.f64 = double(wanted) - local;
+        n.applyingStun = true;
         sub_8211FD78(call, base);
+        n.applyingStun = false;
         if (mp::Trace())
             Log("[mp] client: %08X stun meter %.1f -> %.1f (host)", actor, local, wanted);
     }
@@ -854,7 +979,7 @@ namespace
             sub_82110448(call, base);
         }
         else
-            LandHit(ctx, base, damageable, double(wanted) - local, 0);
+            LandHit(ctx, base, damageable, double(wanted) - local, PlayerActor(LocalIndex(n.slot, 0)));
         n.applyingHitpoints = false;
         n.hitpointsApplied++;
         if (mp::Trace())
@@ -977,15 +1102,32 @@ namespace
             if (std::none_of(roster.begin(), roster.end(), [slot](const mp::lobby::Player& p) { return p.slot == slot; }))
             {
                 mp::RemovePlayer(ctx, base, i);
-                if (n.role == Role::Host && slot < 32 && !(n.gone & (1u << slot)))
+                if (slot < 32 && !(n.gone & (1u << slot)))
                 {
                     n.gone |= 1u << slot;  // nothing more to send to it
-                    mp::objectives::PlayerLeft(slot);
-                    Events(slot).Reset();
+                    if (n.role == Role::Host)
+                    {
+                        mp::objectives::PlayerLeft(slot);
+                        Events(slot).Reset();
+                    }
+                    mp::actions::PlayerLeft(slot);
+                    // Whoever takes this seat counts its packets from 1 again.
+                    std::lock_guard<std::mutex> lock(n.padMutex);
+                    n.padSequence[slot] = 0;
+                    n.hitsDone[slot].clear();
+                    n.remotePad[slot] = {};
+                    n.remoteInPlay[slot] = n.riding[slot] = false;
+                    n.remotePosAt[slot] = 0;
+                    mp::follow::Drop(mp::follow::WalkerKey(slot));
+                    mp::follow::Drop(mp::follow::RiderKey(slot));
                 }
             }
-            else if (slot < 32)
-                n.gone &= ~(1u << slot);
+            else
+            {
+                mp::RestorePlayer(ctx, base, i);
+                if (slot < 32)
+                    n.gone &= ~(1u << slot);
+            }
         }
     }
 
@@ -1045,6 +1187,9 @@ namespace
                 r.stun = std::max(LoadF(LoadBE32(jacking + JACKING_STAMINA)) / max, 0.001f);
         }
         r.flags = 0;
+        r.node = {};
+        if (IsCharacter(actor))
+            mp::actions::NodeOf(actor, r.node);
         for (uint32_t player : mp::PlayerActors())
             if (player == actor)
                 r.flags |= 1;
@@ -1065,7 +1210,7 @@ namespace
         for (int i = 0; i < 12; ++i)
             if (std::abs(a.m[i] - b.m[i]) > 1e-3f)
                 return true;
-        return a.hitpoints != b.hitpoints || a.stun != b.stun || a.flags != b.flags;
+        return a.hitpoints != b.hitpoints || a.stun != b.stun || a.flags != b.flags || a.node.sequence != b.node.sequence;
     }
 
     void Put32(std::vector<uint8_t>& out, uint32_t v)
@@ -1105,6 +1250,88 @@ namespace
         for (uint32_t k = 1; k < n.players; ++k)
             if (k != except)
                 SendToSlot(n, k, data, size);
+    }
+
+    uint32_t StatsManager(PPCContext& ctx, uint8_t* base)
+    {
+        PPCContext call = ctx;
+        sub_821FB4F0(call, base);
+        call.r4.u64 = STATS_MANAGER;
+        sub_821FA440(call, base);
+        return GuestPointer(call.r3.u32) ? call.r3.u32 : 0;
+    }
+
+    void SendMojo(Net& n, uint32_t amount, uint32_t except)
+    {
+        uint8_t data[4] = {uint8_t(amount >> 24), uint8_t(amount >> 16), uint8_t(amount >> 8), uint8_t(amount)};
+        if (n.role == Role::Client)
+            mp::net::SendEvent(0, EVENT_MOJO, data, sizeof(data));
+        else
+            for (uint32_t k = 1; k < n.players; ++k)
+                if (k != except)
+                    mp::net::SendEvent(k, EVENT_MOJO, data, sizeof(data));
+    }
+
+    void ReceiveMojo(Net& n, uint32_t slot, const uint8_t* data, size_t size)
+    {
+        if (size < 4)
+            return;
+        uint32_t amount = Get32(data);
+        if (amount > 100000)
+            return;
+        n.mojo += amount;
+        if (mp::Trace())
+            Log("[mp][mojo] +%u from slot %u", amount, slot + 1);
+        if (n.role == Role::Host)
+            SendMojo(n, amount, slot);
+    }
+
+    void ApplyMojo(PPCContext& ctx, uint8_t* base, Net& n)
+    {
+        uint64_t now = mp::NowMs();
+        bool tell = n.role == Role::Host && mp::InLevel() && now - n.mojoTotalAt >= MOJO_TOTAL_MS;
+        uint32_t stats = n.mojo || n.mojoWanted || tell ? StatsManager(ctx, base) : 0;
+        if (!stats)
+            return;
+        uint32_t total = LoadBE32(stats + 4 * (114 + STAT_MOJO));
+        uint32_t add = n.mojo;
+        n.mojo = 0;
+        if (n.mojoWanted > total + add)
+            add = n.mojoWanted - total;
+        n.mojoWanted = 0;
+        if (add)
+        {
+            PPCContext call = ctx;
+            call.r3.u64 = stats;
+            call.r4.u64 = STAT_MOJO;
+            call.r5.u64 = add;
+            __imp__sub_82248F88(call, base);
+        }
+        if (tell)
+        {
+            n.mojoTotalAt = now;
+            uint8_t data[4];
+            Put32(data, total + add);
+            for (uint32_t k = 1; k < n.players && k < mp::MAX_PLAYERS; ++k)
+                mp::net::SendEvent(k, EVENT_MOJO_TOTAL, data, sizeof(data));
+        }
+    }
+
+    void ReceiveGone(Net& n, const uint8_t* data, size_t size)
+    {
+        if (n.role != Role::Client || size < 8)
+            return;
+        uint64_t name = (uint64_t(Get32(data)) << 32) | Get32(data + 4);
+        for (uint32_t actor : Actors())
+            if (NameOf(actor) == name)
+            {
+                uint32_t d = FindDamageable(n, actor);
+                if (!d || LoadF(LoadBE32(d + DAMAGEABLE_HITPOINTS)) > 0)
+                    return;  // still up here: the digests see to it
+                n.absentFor[name] = REMOVE_AFTER;
+                n.pendingRemove.push_back(name);
+                return;
+            }
     }
 
     void ReceivePickup(Net& n, uint32_t slot, const uint8_t* data, size_t size)
@@ -1180,6 +1407,36 @@ namespace
         Events(slot).Receive(buffer, size_t(got), [&n, slot](uint8_t type, const uint8_t* data, size_t size) {
             if (type == EVENT_PICKUP)
                 ReceivePickup(n, slot, data, size);
+            else if (type == EVENT_GONE)
+                ReceiveGone(n, data, size);
+            else if ((type == EVENT_STUN && size >= 12) || (type == EVENT_REACT && size >= 20))
+            {
+                Net::Reaction r;
+                r.name = (uint64_t(Get32(data)) << 32) | Get32(data + 4);
+                if (type == EVENT_STUN)
+                {
+                    uint32_t bits = Get32(data + 8);
+                    memcpy(&r.stun, &bits, 4);
+                }
+                else
+                    r.node = { 1, Get32(data + 8) >> 16, Get32(data + 8) & 0xFFFF, Get32(data + 12), Get32(data + 16) };
+                if (n.role == Role::Host && n.reactions.size() < 256 && std::isfinite(r.stun))
+                    n.reactions.push_back(r);
+            }
+            else if (type == EVENT_MOJO)
+                ReceiveMojo(n, slot, data, size);
+            else if (type == EVENT_MOJO_TOTAL && size >= 4)
+            {
+                // A client that came in late, or missed an amount, never had those: raised to the host's total of
+                // the last time (by now what was collected before that has arrived too).
+                if (n.role == Role::Client && slot == 0)
+                {
+                    n.mojoWanted = n.hostMojo;
+                    n.hostMojo = Get32(data);
+                }
+            }
+            else if (type >= mp::test::EVENT_HELLO)
+                mp::test::OnEvent(slot, type, data, size);
             else
                 mp::objectives::OnEvent(slot, type, data, size);
         });
@@ -1244,6 +1501,9 @@ namespace
         LandHit(ctx, base, damageable, -double(hitpoints), player);
     }
 
+    // A level, as packets carry it, that is not the one up here.
+    bool Elsewhere(const Net& n, uint32_t level) { return level && n.level && level != n.level; }
+
     void Flush(Net& n, std::vector<uint8_t>& packet, uint32_t count)
     {
         if (!count)
@@ -1252,8 +1512,8 @@ namespace
         uint32_t sequence = ++n.sequence;
         for (int i = 0; i < 4; ++i)
             packet[4 + i] = uint8_t(sequence >> (24 - 8 * i));
-        packet[8] = uint8_t(count >> 24);
-        packet[9] = uint8_t(count >> 16);
+        packet[8] = 0;
+        packet[9] = uint8_t(n.level);
         packet[10] = uint8_t(count >> 8);
         packet[11] = uint8_t(count);
         SendToPeers(n, packet.data(), packet.size());
@@ -1286,7 +1546,16 @@ namespace
                 uint32_t bits = Get32(buffer + 12 + sizeof(XINPUT_GAMEPAD) + i * 4);
                 memcpy(&n.remoteForward[slot][i], &bits, 4);
             }
-            if (got >= int(PAD_PACKET))
+            n.peerLevel[slot] = got >= int(PAD_PACKET) ? (Get32(buffer + 32 + sizeof(XINPUT_GAMEPAD)) >> 8) & 0xFF : 0;
+            bool elsewhere = Elsewhere(n, n.peerLevel[slot]);
+            if (elsewhere)
+            {
+                // Its copy here is not driven from a level this machine does not have up.
+                n.remotePad[slot] = {};
+                n.remoteInPlay[slot] = false;
+                n.riding[slot] = false;
+            }
+            if (got >= int(PAD_PACKET) && !elsewhere)
             {
                 for (int i = 0; i < 3; ++i)
                 {
@@ -1295,6 +1564,37 @@ namespace
                 }
                 n.remoteInPlay[slot] = Get32(buffer + 32 + sizeof(XINPUT_GAMEPAD)) & 1;
                 n.remotePosAt[slot] = mp::NowMs();
+                if (slot == 0 && n.remoteInPlay[0])
+                {
+                    // On the ground: the same height three pads in a row.
+                    const float* p = n.remotePos[0];
+                    if (std::abs(p[1] - n.hostSteps[0]) < 0.15f && std::abs(p[1] - n.hostSteps[1]) < 0.3f)
+                    {
+                        auto apart = [&](const std::array<float, 3>& q) {
+                            return (p[0] - q[0]) * (p[0] - q[0]) + (p[1] - q[1]) * (p[1] - q[1]) + (p[2] - q[2]) * (p[2] - q[2]);
+                        };
+                        if (n.hostTrail.empty() || apart(n.hostTrail.back()) > 1.0f)
+                            n.hostTrail.push_back({ p[0], p[1], p[2] });
+                        if (n.hostTrail.size() > 8)
+                            n.hostTrail.pop_front();
+                    }
+                    n.hostSteps[1] = n.hostSteps[0], n.hostSteps[0] = p[1];
+                }
+                n.riding[slot] = got >= int(RIDE_PACKET) && Get32(buffer + 32 + sizeof(XINPUT_GAMEPAD)) & 2;
+                if (got >= int(RIDE_PACKET) && mp::follow::Enabled())
+                {
+                    mp::follow::Pose pose;
+                    float m[12];
+                    for (int i = 0; i < 12; ++i)
+                    {
+                        uint32_t bits = Get32(buffer + PAD_PACKET + 4 + i * 4);
+                        memcpy(&m[i], &bits, 4);
+                    }
+                    memcpy(pose.axes, m, sizeof(pose.axes));
+                    memcpy(pose.pos, m + 9, sizeof(pose.pos));
+                    mp::follow::Drop(n.riding[slot] ? mp::follow::WalkerKey(slot) : mp::follow::RiderKey(slot));
+                    mp::follow::Add(n.riding[slot] ? mp::follow::RiderKey(slot) : mp::follow::WalkerKey(slot), slot, Get32(buffer + PAD_PACKET), pose);
+                }
             }
             if (mp::Trace() && n.remotePad[slot].wButtons != before)
                 Log("[mp] pad in t=%llu slot %u buttons %04X", (unsigned long long)mp::NowMs(), slot + 1,
@@ -1319,6 +1619,8 @@ namespace
             if (n.lobbyClient[slot] && !n.useRelay && !SameAddress(from, n.clients[slot]))
                 return;  // not that player's machine
         }
+        if (Elsewhere(n, n.peerLevel[slot]))
+            return;
         std::deque<uint32_t>& done = n.hitsDone[slot];
         if (std::find(done.begin(), done.end(), sequence) != done.end())
             return;
@@ -1350,7 +1652,8 @@ namespace
             if (n.lobbyClient[slot] && !n.useRelay && !SameAddress(from, n.clients[slot]))
                 return true;  // not that player's machine
         }
-        mp::actions::Receive(buffer, size_t(got), n.slot);
+        if (!Elsewhere(n, n.peerLevel[slot]))
+            mp::actions::Receive(buffer, size_t(got), n.slot);
         if (n.role == Role::Host)
             SendToPeers(n, buffer, size_t(got), slot);
         return true;
@@ -1416,11 +1719,33 @@ namespace
     // The clients' hits, on the host's actors of those names, dealt by those players' copies here.
     void ApplyHits(PPCContext& ctx, uint8_t* base, Net& n)
     {
-        if (n.hits.empty())
+        if (n.hits.empty() && n.reactions.empty())
             return;
         std::unordered_map<uint64_t, uint32_t> byName;
         for (uint32_t actor : Actors())
             byName[NameOf(actor)] = actor;
+        for (const Net::Reaction& r : n.reactions)
+        {
+            auto it = byName.find(r.name);
+            if (it == byName.end())
+                continue;
+            if (r.node.sequence)
+            {
+                uint32_t damageable = FindDamageable(n, it->second);
+                if (!damageable || LoadF(LoadBE32(damageable + DAMAGEABLE_HITPOINTS)) > 0)
+                    mp::actions::React(ctx, base, it->second, r.node);
+            }
+            else if (uint32_t jacking = FindJacking(n, it->second); jacking && r.stun < 0)
+            {
+                PPCContext call = ctx;
+                call.r3.u64 = jacking;
+                call.f1.f64 = r.stun;
+                n.applyingStun = true;
+                sub_8211FD78(call, base);
+                n.applyingStun = false;
+            }
+        }
+        n.reactions.clear();
         for (const Net::Hit& hit : n.hits)
         {
             auto it = byName.find(hit.name);
@@ -1508,7 +1833,13 @@ namespace
                   local ok, name = pcall(s.name, genName, position)
                   if ok and name then
                     spawnName = name
-                    if s.trace then devprint("[mp] spawned as " .. name) end
+                    if s.trace then
+                      local function d(o)
+                        if o and type(o) == "userdata" and o.GetName then return tostring(o:GetName()) end
+                        return tostring(o)
+                      end
+                      devprint("[mp] spawned as " .. name .. " by " .. d(spawner) .. " in " .. d(parent))
+                    end
                   end
                 end
                 return original(genName, spawner, parent, spawnName, position, rotation, scale)
@@ -1712,7 +2043,7 @@ namespace
             Put32(packet, MAGIC);
             Put32(packet, 0);  // the sequence (Flush)
             Put32(packet, 0);
-            Put32(packet, uint32_t(n.frames));
+            Put32(packet, uint32_t(now));
             count = 0;
         };
         begin();
@@ -1726,7 +2057,11 @@ namespace
             if (!(r.flags & 1) && r.hitpoints < 0 && !IsCharacter(actor))
                 continue;
             auto it = n.sent.find(r.name);
-            if (!full && it != n.sent.end() && !Changed(it->second, r))
+            // A little longer than it changes: the clients draw it between two records.
+            uint64_t& changed = n.changedAt[r.name];
+            if (it == n.sent.end() || Changed(it->second, r))
+                changed = now;
+            else if (!full && now - changed > 250)
                 continue;
             n.sent[r.name] = r;
             Put32(packet, uint32_t(r.name >> 32));
@@ -1743,6 +2078,8 @@ namespace
             Put32(packet, r.flags);
             memcpy(&bits, &r.stun, 4);
             Put32(packet, bits);
+            for (uint32_t v : { r.node.sequence, r.node.node, r.node.exit, r.node.tree1, r.node.tree2 })
+                Put32(packet, v);
             n.records++;
             if (++count == (MAX_PACKET - HEADER) / RECORD)
             {
@@ -1812,7 +2149,7 @@ namespace
     // Client: the same enemy under another number (each machine's spawners count their own). The host's name is
     // given to the unmatched local character of its class nearest to it, which is then mirrored, hit and removed
     // as that one; without this it stood where this machine's AI left it, and the host's enemy was not seen.
-    constexpr float PAIR_REACH = 30.0f;
+    constexpr float PAIR_REACH = 30.0f, ACCESSORY_REACH = 2.5f;
 
     void PairCharacters(PPCContext& ctx, uint8_t* base, Net& n)
     {
@@ -1837,7 +2174,7 @@ namespace
             uint64_t name = NameOf(actor);
             claimed.insert(name);
             mp::hybrid::DigestEntry e;
-            if (!host.count(name) && IsCharacter(actor) && DigestOf(ctx, base, actor, e))
+            if (!host.count(name) && (IsCharacter(actor) || IsAccessory(actor)) && DigestOf(ctx, base, actor, e))
                 unmatched.push_back({ RawName(actor), e });
         }
         for (const auto& [name, h] : host)
@@ -1845,7 +2182,9 @@ namespace
             if (claimed.count(name))
                 continue;
             size_t best = unmatched.size();
-            float reach = PAIR_REACH * PAIR_REACH;
+            // An accessory is where its wearer is: it pairs once the wearer has been paired and taken to the host's
+            // place. With the characters' reach it paired with another wearer's (that one left bare).
+            float limit = h->kind == ACCESSORY_VTABLE ? ACCESSORY_REACH : PAIR_REACH, reach = limit * limit;
             for (size_t i = 0; i < unmatched.size(); ++i)
             {
                 if (unmatched[i].e.kind != h->kind)
@@ -1874,6 +2213,14 @@ namespace
         if (!n.digest.ready)
             return;
         n.digest.ready = false;
+        if (Elsewhere(n, n.hostLevel))
+        {
+            // The host's world is another level's: what it lacks of this one is not gone (removing it crashed).
+            n.absentFor.clear();
+            n.pendingRemove.clear();
+            n.hostHad.clear();
+            return;
+        }
         PairCharacters(ctx, base, n);
         std::unordered_map<uint64_t, mp::hybrid::DigestEntry> host;
         for (const auto& e : n.digest.entries)
@@ -2057,7 +2404,11 @@ namespace
                 stage.name = (uint64_t(Get32(buffer + 12)) << 32) | Get32(buffer + 16);
                 uint32_t bits = Get32(buffer + 20);
                 memcpy(&stage.strength, &bits, 4);
-                n.stages.push_back(stage);
+                bits = Get32(buffer + 24);
+                memcpy(&stage.delta, &bits, 4);
+                stage.titan = (uint64_t(Get32(buffer + 28)) << 32) | Get32(buffer + 32);
+                if (!Elsewhere(n, n.hostLevel))
+                    n.stages.push_back(stage);
                 continue;
             }
             if (got < int(HEADER) || Get32(buffer) != MAGIC)
@@ -2071,6 +2422,11 @@ namespace
             if (sequence > n.lastSequence)
                 n.lastSequence = sequence;
             n.lastPacketAt = mp::NowMs();
+            n.hostLevel = count >> 16;
+            n.hostLevelAt = n.lastPacketAt;
+            count &= 0xFFFF;
+            if (Elsewhere(n, n.hostLevel))
+                continue;
             const uint8_t* p = buffer + HEADER;
             for (uint32_t i = 0; i < count && p + RECORD <= buffer + got; ++i, p += RECORD)
             {
@@ -2086,8 +2442,20 @@ namespace
                 r.flags = Get32(p + 60);
                 bits = Get32(p + 64);
                 memcpy(&r.stun, &bits, 4);
+                r.node = { Get32(p + 68), Get32(p + 72), Get32(p + 76), Get32(p + 80), Get32(p + 84) };
                 r.at = mp::NowMs();
-                n.latest[r.name] = r;
+                if (Record& kept = n.latest[r.name]; !kept.at || sequence >= n.lastSequence)
+                    kept = r;
+                else
+                    kept.at = r.at;  // a late packet
+                if (mp::follow::Enabled() && !(r.flags & 1))
+                {
+                    mp::follow::Pose pose;
+                    memcpy(pose.axes, r.m, sizeof(pose.axes));
+                    memcpy(pose.pos, r.m + 9, sizeof(pose.pos));
+                    pose.node = r.node;
+                    mp::follow::Add(r.name, 0, Get32(buffer + 12), pose);
+                }
                 n.received++;
             }
         }
@@ -2150,6 +2518,156 @@ namespace
     }
 
 
+    // Where the character is drawn this frame (and, CRASH_MP_CHARACTER_FOLLOW, put).
+    const float* SmoothCharacter(Net& n, uint64_t name, const Record& r)
+    {
+        static const bool off = [] {
+            const char* e = getenv("CRASH_MP_CHARACTER_SMOOTH");
+            return e && !strcmp(e, "0");
+        }();
+        Shown& s = n.shown[name];
+        uint64_t now = mp::NowMs();
+        float dt = s.at ? float(std::min<uint64_t>(now - s.at, 100)) : 0.0f;
+        if (r.at != s.recordAt)
+        {
+            // Two records bunched together still left the host a tick apart.
+            float gap = std::max(float(r.at - s.recordAt), 1000.0f / float(n.hz)) / 1000.0f;
+            float speed = 0;
+            for (int i = 0; i < 3; ++i)
+            {
+                float now_ = s.recordAt && gap < 0.25f ? (r.m[9 + i] - s.record[i]) / gap : 0.0f;
+                s.velocity[i] = s.recordAt && gap < 0.25f ? (s.velocity[i] + now_) / 2 : 0.0f;
+                speed += s.velocity[i] * s.velocity[i];
+                s.record[i] = r.m[9 + i];
+            }
+            if (speed > FASTEST * FASTEST)
+                s.velocity[0] = s.velocity[1] = s.velocity[2] = 0;  // the host teleported it
+            s.recordAt = r.at;
+        }
+        uint64_t age = now - r.at;
+        float ahead = age < 100 ? float(std::min<uint64_t>(age, 66)) / 1000.0f : 0.0f;  // silent: it stopped
+        float target[3], next[3], far = 0;
+        for (int i = 0; i < 3; ++i)
+        {
+            target[i] = r.m[9 + i] + s.velocity[i] * ahead;
+            far += (target[i] - s.pos[i]) * (target[i] - s.pos[i]);
+        }
+        bool jump = !s.at || far > SMOOTH_PAST * SMOOTH_PAST;
+        float k = 1.0f - std::exp(-dt / SMOOTH_MS);
+        for (int i = 0; i < 3; ++i)
+        {
+            if (off)
+                next[i] = r.m[9 + i];
+            else if (jump)
+                next[i] = target[i];
+            else
+            {
+                float carried = s.pos[i] + (ahead > 0 ? s.velocity[i] * dt / 1000.0f : 0.0f);
+                next[i] = carried + (target[i] - carried) * k;
+            }
+            s.pos[i] = next[i];
+        }
+        s.at = now;
+        return s.pos;
+    }
+
+    // Client: an enemy, or a titan nobody rides, as the host has it: its place (mp_follow.h) and its moves
+    // (mp_actions.h). This machine's own while its player's hit is on its way to the host and back, while it dies,
+    // and in a cutscene.
+    void FollowHost(PPCContext& ctx, uint8_t* base, Net& n, uint32_t actor, uint64_t name, const Record& r)
+    {
+        if (mp::actions::RiderOf(actor) >= 0)
+        {
+            mp::follow::Release(name);
+            mp::actions::Free(actor);
+            return;  // its rider's machine moves it (FollowRiders)
+        }
+        uint32_t physics = FindPhysics(n, actor), damageable = FindDamageable(n, actor), xform = LoadBE32(actor + 44);
+        auto predicted = n.predictedUntil.find(name);
+        bool own = predicted != n.predictedUntil.end() && mp::NowMs() < predicted->second;
+        bool dying = r.hitpoints == 0 || (damageable && LoadF(LoadBE32(damageable + DAMAGEABLE_HITPOINTS)) <= 0);
+        if (!physics || own || dying || cutscenes::CutscenePlaying())
+        {
+            mp::follow::Release(name);
+            mp::actions::Free(actor);
+            return;
+        }
+        float here[3] = { LoadF(xform + 48), LoadF(xform + 52), LoadF(xform + 56) };
+        float dx = here[0] - r.m[9], dy = here[1] - r.m[10], dz = here[2] - r.m[11];
+        n.maxDrift = std::max(n.maxDrift, std::sqrt(dx * dx + dy * dy + dz * dz));
+        mp::follow::Pose pose;
+        if (!mp::follow::Get(name, 0, here, pose))
+        {
+            mp::actions::Free(actor);
+            return;
+        }
+        mp::follow::SetTarget(actor, physics, pose);
+        mp::actions::Drive(ctx, base, actor, pose.node);
+        n.applied++;
+    }
+
+    // The titans the other players ride, where their machines have them.
+    // The other players' copies on foot: where their machines have them. Their pads alone drift apart (an enemy's blow
+    // lands on one machine and not on the other), and a copy that is not where its player is has enemies hit the air.
+    bool FollowsPlayer(Net& n, uint32_t index)
+    {
+        static const bool off = [] {
+            const char* e = getenv("CRASH_MP_FOLLOW_PLAYERS");
+            return e && !strcmp(e, "0");
+        }();
+        uint32_t actor = PlayerActor(index);
+        return !off && mp::follow::Enabled() && actor && mp::PlayerOnFoot(index) && !mp::HitpointsHeld(index) &&
+               !mp::actions::TitanOf(index) && !mp::actions::InPair(actor) && !cutscenes::CutscenePlaying() &&
+               mp::NowMs() >= n.quietUntil;
+    }
+
+    void FollowPlayers(Net& n)
+    {
+        for (uint32_t i = 1; i < n.players && i < mp::MAX_PLAYERS; ++i)
+        {
+            uint32_t slot = SlotOf(n.slot, i), actor = PlayerActor(i), xform = actor ? LoadBE32(actor + 44) : 0;
+            bool inPlay, riding;
+            {
+                std::lock_guard<std::mutex> lock(n.padMutex);
+                inPlay = n.remoteInPlay[slot] && mp::NowMs() - n.remotePosAt[slot] < 1000;
+                riding = n.riding[slot];
+            }
+            uint32_t physics = actor ? FindPhysics(n, actor) : 0;
+            float here[3]{};
+            for (int k = 0; k < 3 && GuestPointer(xform); ++k)
+                here[k] = LoadF(xform + 48 + k * 4);
+            mp::follow::Pose pose;
+            if (!inPlay || riding || !physics || !GuestPointer(xform) || !FollowsPlayer(n, i) ||
+                !mp::follow::Get(mp::follow::WalkerKey(slot), slot, here, pose))
+                mp::follow::Release(mp::follow::WalkerKey(slot));
+            else
+                mp::follow::SetTarget(actor, physics, pose);
+        }
+    }
+
+    void FollowRiders(Net& n)
+    {
+        for (uint32_t i = 1; i < n.players && i < mp::MAX_PLAYERS; ++i)
+        {
+            uint32_t titan = mp::actions::TitanOf(i), slot = SlotOf(n.slot, i), xform = titan ? LoadBE32(titan + 44) : 0;
+            bool riding;
+            {
+                std::lock_guard<std::mutex> lock(n.padMutex);
+                riding = n.riding[slot];
+            }
+            uint32_t physics = titan ? FindPhysics(n, titan) : 0;
+            if (!riding || !physics || !GuestPointer(xform) || cutscenes::CutscenePlaying())
+            {
+                mp::follow::Release(mp::follow::RiderKey(slot));
+                continue;
+            }
+            float here[3] = { LoadF(xform + 48), LoadF(xform + 52), LoadF(xform + 56) };
+            mp::follow::Pose pose;
+            if (mp::follow::Get(mp::follow::RiderKey(slot), slot, here, pose))
+                mp::follow::SetTarget(titan, physics, pose);
+        }
+    }
+
     void ClientApply(PPCContext& ctx, uint8_t* base, Net& n)
     {
         if (n.latest.empty())
@@ -2169,6 +2687,10 @@ namespace
             players[i] = i < n.players ? PlayerActor(i) : 0;
             playerNames[i] = players[i] ? NameOf(players[i]) : 0;
         }
+        static const bool follow = [] {
+            const char* e = getenv("CRASH_MP_CHARACTER_FOLLOW");
+            return e && !strcmp(e, "1");  // worse when measured: the picture moved more unevenly
+        }();
         // The local actors from the live room lists, every frame: an actor the game removed (an enemy
         // killed, a pickup taken) must not get the host's transform written into its freed memory.
         n.local.clear();
@@ -2189,7 +2711,10 @@ namespace
             // stage behind (its last stage never came, and a crash's hit broke it there).
             n.predictedUntil[name] = mp::NowMs() + PREDICTED_MS;
             n.applyingHitpoints = true;
-            LandHit(ctx, base, damageable, -double(hitpoints), 0);
+            // As a player's blow (a death with no damager drops nothing), or as the titan's that did it there.
+            auto titan = stage.titan ? n.local.find(stage.titan) : n.local.end();
+            LandHit(ctx, base, damageable, std::min(double(stage.delta), -double(hitpoints)),
+                titan != n.local.end() ? titan->second : PlayerActor(LocalIndex(n.slot, 0)));
             n.applyingHitpoints = false;
             n.hitpointsApplied++;
             if (mp::Trace())
@@ -2233,29 +2758,62 @@ namespace
                     ApplyHitpoints(ctx, base, n, it->second, r, name, true);
                 continue;
             }
-            if (IsCharacter(it->second))
+            if (IsCharacter(it->second) && mp::follow::Enabled())
+            {
+                FollowHost(ctx, base, n, it->second, name, r);
+                ApplyStun(ctx, base, n, it->second, r.stun);
+            }
+            else if (IsCharacter(it->second))
             {
                 // How far this machine's own update had taken it from the host's place (stats).
                 // The transform alone only moved the picture: the client's own physics kept the character where its
                 // AI took it (up to 15 units away in a fight), and its hits, the players' hits on it and its
                 // accessories were there. Past CHARACTER_SNAP it goes to the host's place through its physics.
-                float dx = LoadF(xform + 48) - r.m[9], dy = LoadF(xform + 52) - r.m[10], dz = LoadF(xform + 56) - r.m[11];
+                // Measured on the physics body: the transform holds what PlaceAgain drew, and measured on it the body
+                // was never brought back (the players' hits and the enemies' are on the body).
+                float body[3] = { LoadF(xform + 48), LoadF(xform + 52), LoadF(xform + 56) };
+                if (auto s = n.shown.find(name); s != n.shown.end() && s->second.hasBody)
+                {
+                    memcpy(body, s->second.body, sizeof(body));
+                    s->second.hasBody = false;
+                }
+                float dx = body[0] - r.m[9], dy = body[1] - r.m[10], dz = body[2] - r.m[11];
                 float drift = std::sqrt(dx * dx + dy * dy + dz * dz);
                 n.maxDrift = std::max(n.maxDrift, drift);
+                // The titan this machine's player rides is driven here: moved only when far from the host's.
+                if (LoadBE32(GAME_DATABASE + 24) == it->second && drift <= OWN_TITAN_PAST)
+                {
+                    ApplyStun(ctx, base, n, it->second, r.stun);
+                    ApplyHitpoints(ctx, base, n, it->second, r, name);
+                    continue;
+                }
+                const float* at = SmoothCharacter(n, name, r);
+                // The physics goes there past CHARACTER_SNAP. CRASH_MP_CHARACTER_FOLLOW=1 (tests): every frame.
+                float ex = body[0] - at[0], ey = body[1] - at[1], ez = body[2] - at[2];
+                float off = std::sqrt(ex * ex + ey * ey + ez * ez);
                 uint64_t& snapAt = n.characterSnapAt[name];
-                if (drift > n.characterSnap && r.hitpoints != 0 && mp::NowMs() - snapAt >= CHARACTER_SNAP_MS)
+                bool snap = drift > n.characterSnap && mp::NowMs() - snapAt >= CHARACTER_SNAP_MS;
+                if (r.hitpoints != 0 && (follow ? off > FOLLOW_PAST : snap))
                     if (uint32_t physics = FindPhysics(n, it->second))
                     {
-                        snapAt = mp::NowMs();
-                        TeleportPhysics(ctx, base, physics, r.m[9], r.m[10], r.m[11]);
-                        n.characterSnaps++;
-                        if (mp::Trace() && drift > 2.0f)
-                            Log("[mp] client: %08X moved %.1f to the host's (%.1f, %.1f, %.1f), hp %.1f", uint32_t(name), drift,
-                                r.m[9], r.m[10], r.m[11], r.hitpoints);
+                        TeleportPhysics(ctx, base, physics, at[0], at[1], at[2]);
+                        if (snap)
+                        {
+                            snapAt = mp::NowMs();
+                            n.characterSnaps++;
+                            if (mp::Trace() && drift > 2.0f)
+                                Log("[mp] client: %08X moved %.1f to the host's (%.1f, %.1f, %.1f), hp %.1f", uint32_t(name),
+                                    drift, r.m[9], r.m[10], r.m[11], r.hitpoints);
+                        }
                     }
-                for (int row = 0; row < 4; ++row)
+                for (int row = 0; row < 3; ++row)
                     for (int c = 0; c < 3; ++c)
                         StoreF(xform + row * 16 + c * 4, r.m[row * 3 + c]);
+                for (int c = 0; c < 3; ++c)
+                    StoreF(xform + 48 + c * 4, at[c]);
+                Shown& shown = n.shown[name];
+                memcpy(shown.axes, r.m, sizeof(shown.axes));
+                shown.placed = true;
                 n.applied++;
                 ApplyStun(ctx, base, n, it->second, r.stun);
             }
@@ -2281,6 +2839,9 @@ namespace
                 (unsigned long long)n.received, n.lost, player ? player->m[9] : 0.f, player ? player->m[10] : 0.f,
                 player ? player->m[11] : 0.f, (unsigned long long)n.teleports, (unsigned long long)n.hitpointsApplied,
                 (unsigned long long)n.damageDropped, n.maxDrift, (unsigned long long)n.characterSnaps);
+            uint64_t stepped, finished;
+            mp::follow::Counts(stepped, finished);
+            Log("[mp] follow: %llu moved by the game's step, %llu after it", (unsigned long long)stepped, (unsigned long long)finished);
             n.teleports = n.hitpointsApplied = n.damageDropped = 0;
             n.maxDrift = 0;
             n.characterSnaps = 0;
@@ -2292,6 +2853,7 @@ namespace
 
 namespace mp
 {
+    void Reacted(uint32_t actor, const follow::Node& node);
     bool Online() { return Enabled() && N().role != Role::None; }
 
     uint32_t PlayerSlot(uint32_t index) { return Online() ? SlotOf(N().slot, index) : index; }
@@ -2342,7 +2904,7 @@ namespace mp
             SendToPeers(n, packet.data(), packet.size());
     }
 
-    void SendStage(Net& n, uint64_t name, uint32_t except, float strength)
+    void SendStage(Net& n, uint64_t name, uint32_t except, float strength, float delta, uint64_t titan)
     {
         std::vector<uint8_t> packet;
         Put32(packet, STAGE_MAGIC);
@@ -2353,6 +2915,10 @@ namespace mp
         uint32_t bits;
         memcpy(&bits, &strength, 4);
         Put32(packet, bits);
+        memcpy(&bits, &delta, 4);
+        Put32(packet, bits);
+        Put32(packet, uint32_t(titan >> 32));
+        Put32(packet, uint32_t(titan));
         for (int copy = 0; copy < 2; ++copy)
             SendToPeers(n, packet.data(), packet.size(), except);
     }
@@ -2363,6 +2929,90 @@ namespace mp
             if (player == actor)
                 return true;
         return false;
+    }
+
+    uint64_t SessionName(uint32_t actor) { return NameOf(actor); }
+
+    // This machine's player hit that actor just now.
+    bool OwnHit(Net& n, uint32_t actor)
+    {
+        auto it = n.lastHit.find(actor);
+        return it != n.lastHit.end() && it->second.player == 0 && NowMs() - it->second.at < OWN_HIT_MS;
+    }
+
+    // A client's own drain of a titan's stun meter, to the host.
+    void SendStun(uint32_t actor, double delta)
+    {
+        uint64_t name = NameOf(actor);
+        uint8_t data[12];
+        float f = float(std::max(delta, -1.0e6));
+        uint32_t bits;
+        memcpy(&bits, &f, 4);
+        ::Put32(data, uint32_t(name >> 32));
+        ::Put32(data + 4, uint32_t(name));
+        ::Put32(data + 8, bits);
+        net::SendEvent(0, EVENT_STUN, data, sizeof(data));
+    }
+
+    double Stun(uint32_t jacking, double delta)
+    {
+        if (!Enabled() || !Online() || N().applyingStun)
+            return delta;
+        Net& n = N();
+        uint32_t actor = LoadBE32(jacking + BEHAVIOUR_ACTOR);
+        auto hit = n.lastHit.find(actor);
+        int player = hit != n.lastHit.end() && NowMs() - hit->second.at < OWN_HIT_MS ? hit->second.player : -1;
+        if (Trace())
+            Log("[mp] stun meter of %08X: %.1f by player %d", uint32_t(NameOf(actor)), delta, player + 1);
+        if (player > 0)
+            return 0.0;  // its machine says
+        if (player < 0 && delta < 0 && n.drains.size() < 64)
+        {
+            // The game drains the meter before it takes the hitpoints: whose hit this is, is not known yet. Another
+            // player's drain is that machine's to say; applied here too the meters part and one falls stunned alone.
+            n.drains.push_back({ jacking, actor, float(delta), -1 });
+            return 0.0;
+        }
+        if (n.role == Role::Client && player == 0)
+            SendStun(actor, delta);
+        return delta;
+    }
+
+    // At the end of the frame: the drains held back, now that their hits have said whose they are.
+    void SettleStuns(PPCContext& ctx, uint8_t* base, Net& n)
+    {
+        std::vector<Net::Drain> drains;
+        drains.swap(n.drains);
+        for (const Net::Drain& d : drains)
+        {
+            // Nobody's (no damage came with it) is the game's own: the host's to decide.
+            if (d.player > 0 || (d.player < 0 && n.role == Role::Client) || !GuestPointer(d.jacking) ||
+                LoadBE32(d.jacking) != JACKING_VTABLE || LoadBE32(d.jacking + BEHAVIOUR_ACTOR) != d.actor)
+                continue;
+            if (n.role == Role::Client)
+                SendStun(d.actor, d.delta);
+            PPCContext call = ctx;
+            call.r3.u64 = d.jacking;
+            call.f1.f64 = d.delta;
+            n.applyingStun = true;
+            sub_8211FD78(call, base);
+            n.applyingStun = false;
+        }
+    }
+
+    void Reacted(uint32_t actor, const follow::Node& node)
+    {
+        Net& n = N();
+        if (n.role != Role::Client || !OwnHit(n, actor))
+            return;
+        uint64_t name = NameOf(actor);
+        uint8_t data[20];
+        ::Put32(data, uint32_t(name >> 32));
+        ::Put32(data + 4, uint32_t(name));
+        ::Put32(data + 8, (node.node << 16) | (node.exit & 0xFFFF));
+        ::Put32(data + 12, node.tree1);
+        ::Put32(data + 16, node.tree2);
+        net::SendEvent(0, EVENT_REACT, data, sizeof(data));
     }
 
     double Hitpoints(uint32_t damageable, double delta, uint32_t damager)
@@ -2376,15 +3026,25 @@ namespace mp
         n.damageables[actor] = damageable;
         if (n.role == Role::None)
             return delta;
+        mp::watch::Hit(actor, damager, float(delta), n.applyingHitpoints);
         if (Trace() && delta < 0)
             Log("[mp] %s: %08X takes %.1f (hitpoints %.1f)%s", n.role == Role::Host ? "host" : "client", uint32_t(NameOf(actor)),
                 -delta, LoadF(LoadBE32(damageable + DAMAGEABLE_HITPOINTS)), n.applyingHitpoints ? " from the host" : "");
+        if (delta < 0 && damager && !n.applyingHitpoints && !n.applyingHit)
+            for (uint32_t i = 0; i < n.players && i < MAX_PLAYERS; ++i)
+                if (PlayerActor(i) == damager || (actions::TitanOf(i) && actions::TitanOf(i) == damager))
+                {
+                    n.lastHit[actor] = { int(i), NowMs() };
+                    for (Net::Drain& d : n.drains)
+                        if (d.actor == actor && d.player < 0)
+                            d.player = int(i);
+                }
         // On the host a remote player's copy (where its pad and steering put it, a little off its machine's
         // place) hits nothing: its machine sends the hits its player made (HIT packets, ApplyHits). The copy
         // hit what the player missed there, or missed what it hit (the big mojo plant by the ice).
         if (n.role == Role::Host && delta < 0 && !n.applyingHit && damager && !IsPlayerActor(actor))
             for (uint32_t i = 1; i < n.players && i < MAX_PLAYERS; ++i)
-                if (PlayerActor(i) == damager)
+                if (PlayerActor(i) == damager || (actions::TitanOf(i) && actions::TitanOf(i) == damager))
                 {
                     n.copyHitsDropped++;
                     return 0.0;
@@ -2396,7 +3056,8 @@ namespace mp
             {
                 n.brokenUntil[NameOf(actor)] = NowMs() + BROKEN_HOLD_MS;
                 if (!IsPlayerActor(actor))
-                    SendStage(n, NameOf(actor), n.applyingHit ? n.hitSlot : ~0u, LoadF(damageable + DAMAGEABLE_STRENGTH));
+                    SendStage(n, NameOf(actor), n.applyingHit ? n.hitSlot : ~0u, LoadF(damageable + DAMAGEABLE_STRENGTH),
+                        float(delta), damager && !IsPlayerActor(damager) && IsCharacter(damager) ? NameOf(damager) : 0);
             }
         }
         if (n.role != Role::Client || delta >= 0 || n.applyingHitpoints)
@@ -2409,8 +3070,9 @@ namespace mp
         if (!n.latest.count(NameOf(actor)))
             return delta;
         // This machine's player's own hit: it lands here now (the break, the mojo) and goes to the host.
-        if (damager && damager == PlayerActor(0) && !IsPlayerActor(actor))
+        if (damager && (damager == PlayerActor(0) || (actions::TitanOf(0) && damager == actions::TitanOf(0))) && !IsPlayerActor(actor))
         {
+            actions::Free(actor);  // it flinches here at once
             uint64_t name = NameOf(actor), now = NowMs();
             n.predictedUntil[name] = now + PREDICTED_MS;
             float hitpoints = LoadF(LoadBE32(damageable + DAMAGEABLE_HITPOINTS));
@@ -2603,6 +3265,65 @@ namespace mp
             x, y, z, moved ? "" : ", not moved");
     }
 
+    // Client: it comes into a level next to the host's player, wherever that one is by then (later than the host, in
+    // the middle of the level, back after leaving): the first time both are in play, its own player goes to a
+    // place the host's stood on a moment ago. Tried again until it holds. CRASH_MP_JOIN=0 (tests): not.
+    constexpr float JOIN_NEAR = 6.0f;
+
+    void Join(PPCContext& ctx, uint8_t* base, Net& n)
+    {
+        static const bool off = [] {
+            const char* e = getenv("CRASH_MP_JOIN");
+            return e && !strcmp(e, "0");
+        }();
+        if (off || n.joined || n.role != Role::Client || !n.myInPlay)
+            return;
+        uint64_t now = NowMs();
+        float host[3], to[3];
+        {
+            std::lock_guard<std::mutex> lock(n.padMutex);
+            if (!n.remoteInPlay[0] || !n.remotePosAt[0] || now - n.remotePosAt[0] > 500 || n.hostTrail.empty())
+                return;
+            memcpy(host, n.remotePos[0], sizeof(host));
+            std::copy(n.hostTrail.back().begin(), n.hostTrail.back().end(), to);
+            for (const auto& p : n.hostTrail)  // the nearest of them that is not on top of it
+            {
+                float d = std::hypot(p[0] - host[0], p[2] - host[2]);
+                if (d > 1.2f && d < 4.0f)
+                    std::copy(p.begin(), p.end(), to);
+            }
+        }
+        float dx = n.myPos[0] - host[0], dy = n.myPos[1] - host[1], dz = n.myPos[2] - host[2];
+        float far = std::sqrt(dx * dx + dy * dy + dz * dz);
+        if (far <= JOIN_NEAR)
+        {
+            // Held for a second: the game's own placing at the start of a level comes after the first frames.
+            if (!n.joinSince)
+                n.joinSince = now;
+            // Some levels start both players on the same spot, one inside the other.
+            if (far < 0.6f && n.joinAside < 2 && now - n.joinSince >= 700)
+            {
+                float side = n.joinAside++ ? -1.4f : 1.4f, fx = 0, fz = 1;
+                CameraForward(fx, fz);
+                n.joinSince = 0;
+                mp::TeleportCrash(ctx, base, mp::PlayerCrash(0), host[0] + fz * side, host[1] + 0.3f, host[2] - fx * side);
+                return;
+            }
+            if (now - n.joinSince >= 1000)
+            {
+                n.joined = true;
+                Log("[mp] joined: %.1f from the host's player", far);
+            }
+            return;
+        }
+        n.joinSince = 0;
+        if (now - n.joinAt < 500)
+            return;
+        n.joinAt = now;
+        bool moved = mp::TeleportCrash(ctx, base, mp::PlayerCrash(0), to[0], to[1] + 0.3f, to[2]);
+        Log("[mp] join: %.1f from the host's player: to (%.1f, %.1f, %.1f)%s", far, to[0], to[1], to[2], moved ? "" : ", not moved");
+    }
+
     // The input reads: past the leash, the part of player 1's stick that walks further away from the others
     // is taken out (walking back or along stays). The other machines get the pad as it is here, so they
     // see the same moves.
@@ -2633,12 +3354,13 @@ namespace mp
         // Only in a level: in the menus the host's title screen would take it as player 1.
         if (n.role == Role::None || !InLevel())
             return;
+        mp::test::Pad(*static_cast<XINPUT_GAMEPAD*>(padBytes));
         Leash(n, *static_cast<XINPUT_GAMEPAD*>(padBytes));
         // The peer runs this player on the same pad; pause stays local (no START / BACK).
         XINPUT_GAMEPAD pad = *static_cast<const XINPUT_GAMEPAD*>(padBytes);
         pad.wButtons &= ~(0x0010 | 0x0020);
         uint64_t now = NowMs();
-        if (!poll || (!memcmp(&pad, &n.lastSentPad, sizeof(pad)) && now - n.lastPadSend < 50))
+        if (!poll || (!memcmp(&pad, &n.lastSentPad, sizeof(pad)) && now - n.lastPadSend < 30))
             return;
         if (Trace() && pad.wButtons != n.lastSentPad.wButtons)
             Log("[mp] pad out t=%llu buttons %04X", (unsigned long long)now, pad.wButtons);
@@ -2665,7 +3387,18 @@ namespace mp
             memcpy(&bits, &f, 4);
             Put32(packet, bits);
         }
-        Put32(packet, inPlay ? 1 : 0);
+        // The titan this player rides: read on the input thread or the game's, it is only ever a picture of it.
+        uint32_t titan = mp::follow::Enabled() ? mp::actions::TitanOf(0) : 0, ride = titan ? LoadBE32(titan + 44) : 0;
+        bool riding = titan && LoadBE32(GAME_DATABASE + 24) == titan && GuestPointer(ride);
+        if (uint32_t own = !riding && mp::follow::Enabled() ? PlayerActor(0) : 0)
+            ride = LoadBE32(own + 44);  // on foot: its own place
+        Put32(packet, (inPlay ? 1 : 0) | (riding ? 2 : 0) | (n.level << 8));
+        if (GuestPointer(ride))
+        {
+            Put32(packet, uint32_t(now));
+            for (int i = 0; i < 12; ++i)
+                Put32(packet, LoadBE32(ride + (i / 3) * 16 + (i % 3) * 4));
+        }
         SendToPeers(n, packet.data(), packet.size());
 
         // Hybrid model (plan step 3/phase 1.2): tick-stamped input bundle over the reliable/unreliable channel.
@@ -2701,7 +3434,7 @@ namespace mp
             cutscenes::CutscenePlaying() || NowMs() < n.quietUntil)
             return false;
         uint32_t actor = PlayerActor(index), xf = actor ? LoadBE32(actor + 44) : 0;
-        if (!GuestPointer(xf))
+        if (!GuestPointer(xf) || FollowsPlayer(n, index))
             return false;
         float dx = n.remotePos[slot][0] - LoadF(xf + 48), dz = n.remotePos[slot][2] - LoadF(xf + 56);
         float d = std::sqrt(dx * dx + dz * dz);
@@ -2811,6 +3544,31 @@ namespace mp
         }
     }
 
+    // Client: a level change the host made on its own (not by the story, which both machines run): after a while in a
+    // level the host is not in, load the host's. CRASH_MP_LEVEL_FOLLOW=0 turns it off.
+    void FollowHostLevel(PPCContext& ctx, uint8_t* base, Net& n, bool inLevel)
+    {
+        static const bool off = [] {
+            const char* e = getenv("CRASH_MP_LEVEL_FOLLOW");
+            return e && !strcmp(e, "0");
+        }();
+        uint64_t now = mp::NowMs();
+        if (off || !inLevel || !Elsewhere(n, n.hostLevel) || now - n.hostLevelAt > 1000)
+        {
+            n.elsewhereSince = 0;
+            return;
+        }
+        if (!n.elsewhereSince)
+            n.elsewhereSince = now;
+        if (now - n.elsewhereSince < FOLLOW_LEVEL_MS)
+            return;
+        n.elsewhereSince = 0;
+        Log("[mp] net: the host is in level %u, here %u: loading the host's", n.hostLevel - 1, n.level - 1);
+        std::string code = "local u = getobj(':UberManager') u:SetLevelIndex(" + std::to_string(n.hostLevel - 1) + ") u:ForceReload()";
+        PPCContext call = ctx;
+        dev::RunLua(call, base, code.c_str(), "mp_level");
+    }
+
     // A new level: nothing of the last one's actors, players or corrections is kept.
     void NewLevel(Net& n)
     {
@@ -2820,7 +3578,25 @@ namespace mp
         n.damageables.clear();
         n.physics.clear();
         n.characterSnapAt.clear();
+        n.shown.clear();
+        n.motion.clear();
+        n.lastHit.clear();
+        n.reactions.clear();
+        mp::actions::Reaction = mp::Reacted;
+        n.changedAt.clear();
+        n.joined = false;
+        n.joinAt = n.joinSince = 0;
+        n.joinAside = 0;
+        {
+            std::lock_guard<std::mutex> lock(n.padMutex);
+            n.hostTrail.clear();
+            memset(n.riding, 0, sizeof(n.riding));
+            memset(n.remoteInPlay, 0, sizeof(n.remoteInPlay));  // where they were in the last level
+        }
+        mp::follow::Reset();
         n.lastSequence = 0;
+        n.level = LoadBE32(LEVEL_MANAGERS + LEVEL_INDEX) + 1;
+        n.elsewhereSince = 0;
         mp::actions::Reset();
         memset(n.lookDone, 0, sizeof(n.lookDone));
         memset(n.interests, 0, sizeof(n.interests));
@@ -2835,15 +3611,52 @@ namespace mp
         N().hostHad.clear();
         g_alias.clear();
         objectives::LevelLoaded();
+        test::LevelLoaded();
+    }
+
+    // The client's enemies where they were put this frame, again: the physics step comes after the actor update and
+    // puts each one back where this machine's AI took it, which is what was drawn (moving its own way and jumping to
+    // the host's every CHARACTER_SNAP). The stream manager's update comes after it and before the picture.
+    // CRASH_MP_CHARACTER_LATE=0 (tests): not.
+    void PlaceAgain(uint8_t* base, Net& n)
+    {
+        static const bool off = [] {
+            const char* e = getenv("CRASH_MP_CHARACTER_LATE");
+            return e && !strcmp(e, "0");
+        }();
+        if (off || n.role != Role::Client || n.shown.empty())
+            return;
+        for (uint32_t actor : Actors())
+        {
+            auto it = n.shown.find(NameOf(actor));
+            if (it == n.shown.end() || !it->second.placed)
+                continue;
+            Shown& s = it->second;
+            s.placed = false;
+            uint32_t xform = LoadBE32(actor + 44);
+            if (!xform)
+                continue;
+            for (int c = 0; c < 3; ++c)
+                s.body[c] = LoadF(xform + 48 + c * 4);
+            s.hasBody = true;
+            for (int row = 0; row < 3; ++row)
+                for (int c = 0; c < 3; ++c)
+                    StoreF(xform + row * 16 + c * 4, s.axes[row * 3 + c]);
+            for (int c = 0; c < 3; ++c)
+                StoreF(xform + 48 + c * 4, s.pos[c]);
+        }
     }
 
     void NetTick(PPCContext& ctx, uint8_t* base)
     {
         Net& n = N();
+        mp::watch::Begin(base);
+        PlaceAgain(base, n);
+        mp::follow::Finish(ctx, base);
         if (n.newSession.exchange(false))
         {
             for (uint32_t i = 0; i < mp::MAX_PLAYERS; ++i)
-                Events(i).Reset();
+                Events(i).Reset(), mp::actions::PlayerLeft(i);
             mp::objectives::SessionChanged();
             n.hostHad.clear();
             g_alias.clear();
@@ -2862,6 +3675,7 @@ namespace mp
             LocalCamera(ctx, base, n);
             DepartedPlayers(ctx, base, n);
             UpdateLocalPlayer(ctx, base, n);
+            Join(ctx, base, n);
             CorrectRemotePlayers(ctx, base, n);
         }
         else if (inLevel && mp::Players() > 2)
@@ -2871,6 +3685,7 @@ namespace mp
         else if (n.role == Role::Client)
         {
             ClientReceive(n);
+            FollowHostLevel(ctx, base, n, inLevel);
             if (inLevel && mp::hybrid::Enabled() && DigestMs())
                 CompareDigest(ctx, base, n);
         }
@@ -2882,7 +3697,8 @@ namespace mp
                                                        return actor;
                                                return 0u;
                                            },
-                                           [&n](uint32_t actor) { return FindJacking(n, actor); } });
+                                           [&n](uint32_t actor) { return FindJacking(n, actor); },
+                                           [&n, &ctx, base](uint32_t titan) { ApplyStun(ctx, base, n, titan, 0.0f); } });
             if (std::vector<uint8_t> actions = mp::actions::Packet(n.slot); !actions.empty())
                 SendToPeers(n, actions.data(), actions.size());
         }
@@ -2890,7 +3706,10 @@ namespace mp
         if (n.role != Role::None)
         {
             TestHit(ctx, base, n);
+            ApplyMojo(ctx, base, n);
+            mp::test::Tick(ctx, base);
             mp::objectives::Tick();
+            SettleStuns(ctx, base, n);
             SendEvents(n);
         }
 
@@ -2914,18 +3733,244 @@ namespace mp
                 mp::hybrid::MaybeLogMetrics(ps, mp::NowMs());
             }
         }
+        mp::watch::End(ctx, base);  // last: the transforms are now what is drawn
+    }
+}
+
+// CStatsManager::IncrementValueInt(stat, amount).
+PPC_FUNC(sub_82248F88)
+{
+    uint32_t stat = ctx.r4.u32, amount = ctx.r5.u32;
+    __imp__sub_82248F88(ctx, base);
+    if (stat == STAT_MOJO && amount && mp::Online())
+    {
+        Net& n = N();
+        if (n.role != Role::None)
+        {
+            if (mp::Trace())
+                Log("[mp][mojo] +%u here", amount);
+            SendMojo(n, amount, n.slot);
+        }
+    }
+}
+
+// The test director's view and actions (mp_test.h).
+namespace mp::testapi
+{
+    std::vector<Actor> Actors(PPCContext&, uint8_t*)
+    {
+        Net& n = N();
+        std::vector<Actor> out;
+        for (uint32_t actor : ::Actors())
+        {
+            Actor a;
+            a.actor = actor;
+            a.name = NameOf(actor);
+            a.raw = RawName(actor);
+            uint32_t controller = LoadBE32(actor + 0x1C), xf = LoadBE32(actor + 44);
+            a.kind = GuestPointer(controller) ? LoadBE32(controller) : 0;
+            if (GuestPointer(xf))
+                for (int i = 0; i < 3; ++i)
+                    a.pos[i] = LoadF(xf + 48 + i * 4);
+            if (uint32_t d = FindDamageable(n, actor))
+                a.hitpoints = LoadF(LoadBE32(d + DAMAGEABLE_HITPOINTS));
+            out.push_back(a);
+        }
+        return out;
+    }
+
+    uint32_t Slot() { return N().slot; }
+
+    std::vector<std::pair<uint32_t, uint64_t>> Names()
+    {
+        std::vector<std::pair<uint32_t, uint64_t>> out;
+        for (uint32_t actor : ::Actors())
+            out.emplace_back(actor, NameOf(actor));
+        return out;
+    }
+
+
+    // CStatsManager's integers of the current game: *(this + 4 * (stat + 114)).
+    std::vector<uint32_t> Stats(PPCContext& ctx, uint8_t* base)
+    {
+        std::vector<uint32_t> out;
+        if (uint32_t stats = StatsManager(ctx, base))
+            for (uint32_t i = 0; i < STATS; ++i)
+                out.push_back(LoadBE32(stats + 4 * (i + 114)));
+        return out;
+    }
+
+    uint32_t PlayerActor(uint32_t slot) { return ::PlayerActor(LocalIndex(N().slot, slot)); }
+
+    bool Damage(PPCContext& ctx, uint8_t* base, uint32_t actor, float amount)
+    {
+        Net& n = N();
+        uint32_t d = FindDamageable(n, actor);
+        float hitpoints = d ? LoadF(LoadBE32(d + DAMAGEABLE_HITPOINTS)) : 0.0f;
+        if (hitpoints <= 0)
+            return false;
+        LandHit(ctx, base, d, -double(amount > 0 ? amount : hitpoints), ::PlayerActor(0));
+        return true;
+    }
+
+    bool Stun(PPCContext& ctx, uint8_t* base, uint32_t actor)
+    {
+        uint32_t jacking = FindJacking(N(), actor);
+        if (!jacking)
+            return false;
+        PPCContext call = ctx;
+        call.r3.u64 = jacking;
+        call.f1.f64 = -double(LoadF(LoadBE32(jacking + JACKING_STAMINA)));
+        sub_8211FD78(call, base);
+        return true;
+    }
+
+    bool Teleport(PPCContext& ctx, uint8_t* base, float x, float y, float z)
+    {
+        return mp::TeleportCrash(ctx, base, mp::PlayerCrash(0), x, y, z);
+    }
+
+    bool StickTo(float x, float z, float& lx, float& ly)
+    {
+        float fx, fz;
+        if (!CameraForward(fx, fz))
+            return false;
+        lx = std::clamp(x * fz - z * fx, -1.0f, 1.0f), ly = std::clamp(x * fx + z * fz, -1.0f, 1.0f);
+        return true;
+    }
+
+    bool Stunned(uint32_t actor)
+    {
+        uint32_t jacking = FindJacking(N(), actor);
+        return jacking && LoadBE32(jacking + JACKING_STATE) == 2;
+    }
+
+    bool OnFoot(uint32_t slot) { return mp::PlayerOnFoot(LocalIndex(N().slot, slot)); }
+
+    bool Out(uint32_t slot) { return mp::HitpointsHeld(LocalIndex(N().slot, slot)); }
+
+    // CGameDatabase +24 / +28: the titan P1 / P2 rides.
+    uint64_t Riding(uint32_t slot)
+    {
+        uint32_t index = LocalIndex(N().slot, slot);
+        uint32_t titan = index < 2 ? LoadBE32(GAME_DATABASE + 24 + index * 4) : 0;
+        return GuestPointer(titan) ? NameOf(titan) : 0;
+    }
+}
+
+static void MeasureMotion(uint8_t* base, Net& n)
+{
+    uint64_t now = mp::NowMs();
+    auto measure = [&](uint32_t actor, Evenness& out) {
+        uint32_t xform = LoadBE32(actor + 44);
+        if (!xform)
+            return;
+        uint64_t name = NameOf(actor);
+        Motion& m = n.motion[name];
+        float dt = m.at ? float(now - m.at) : 0.0f, far = 0, uneven = 0, moved = 0;
+        bool fresh = !m.at || dt > 100 || dt <= 0;
+        for (int i = 0; i < 3; ++i)
+        {
+            float here = LoadF(xform + 48 + i * 4);
+            float step = fresh ? 0.0f : here - m.pos[i];
+            float expected = !fresh && m.dt > 0 ? m.step[i] * dt / m.dt : 0.0f;
+            far += step * step;
+            uneven += (step - expected) * (step - expected);
+            moved += step * step + m.step[i] * m.step[i];
+            m.step[i] = step;
+            m.pos[i] = here;
+        }
+        // Something put it elsewhere after the host's place was written last frame.
+        if (auto it = n.shown.find(name); it != n.shown.end() && !fresh)
+        {
+            float off = 0;
+            for (int i = 0; i < 3; ++i)
+                off += (m.pos[i] - it->second.pos[i]) * (m.pos[i] - it->second.pos[i]);
+            out.overwritten += off > ROUGH * ROUGH;
+        }
+        m.dt = fresh ? 0.0f : dt;
+        m.at = now;
+        if (!fresh && moved > 0.005f * 0.005f && far < SMOOTH_PAST * SMOOTH_PAST)
+        {
+            out.moving++;
+            out.uneven += uneven > ROUGH * ROUGH;
+        }
+    };
+    for (uint32_t actor : Actors())
+        if (IsCharacter(actor))
+            measure(actor, n.enemyMotion);
+    for (uint32_t i = 1; i < n.players; ++i)
+        if (uint32_t actor = PlayerActor(i))
+            measure(actor, n.playerMotion);
+    if (now - n.lastMotionLog >= 5000)
+    {
+        n.lastMotionLog = now;
+        Log("[mp] motion: enemies %llu of %llu uneven, %llu overwritten; other players %llu of %llu uneven",
+            (unsigned long long)n.enemyMotion.uneven, (unsigned long long)n.enemyMotion.moving,
+            (unsigned long long)n.enemyMotion.overwritten, (unsigned long long)n.playerMotion.uneven,
+            (unsigned long long)n.playerMotion.moving);
+        n.enemyMotion = n.playerMotion = {};
+    }
+}
+
+// CRASH_MP_NPC_TRACE: each enemy's state every 100 ms.
+static void TraceNpcs(Net& n)
+{
+    static const bool on = getenv("CRASH_MP_NPC_TRACE") != nullptr;
+    static uint64_t last = 0;
+    uint64_t now = mp::NowMs();
+    if (!on || now - last < 100)
+        return;
+    last = now;
+    for (uint32_t actor : Actors())
+    {
+        uint32_t controller = LoadBE32(actor + 0x1C), xf = LoadBE32(actor + 44);
+        if ((!IsCharacter(actor) && !IsAccessory(actor)) || !GuestPointer(xf))
+            continue;
+        uint32_t physics = FindPhysics(n, actor);
+        bool accessory = IsAccessory(actor);
+        if (accessory)
+        {
+            uint32_t owner = 0, attached = 0;
+            for (uint32_t o = 0; o < 0x400; o += 4)
+                if (uint32_t b = LoadBE32(controller + o); GuestPointer(b) && LoadBE32(b) == 0x8200FCFC && LoadBE32(b + 28) == actor)
+                {
+                    owner = LoadBE32(b + 44), attached = *g_memory.Translate(b + 60);
+                    break;
+                }
+            uint32_t of = GuestPointer(owner) && LoadBE32(owner) == CACTOR_VTABLE ? LoadBE32(owner + 44) : 0;
+            Log("[wear] t=%llu %08X on %08X attached %02X offset (%.2f, %.2f, %.2f)", (unsigned long long)now, uint32_t(NameOf(actor)),
+                of ? uint32_t(NameOf(owner)) : 0, attached, of ? LoadF(xf + 48) - LoadF(of + 48) : 0.0f,
+                of ? LoadF(xf + 52) - LoadF(of + 52) : 0.0f, of ? LoadF(xf + 56) - LoadF(of + 56) : 0.0f);
+        }
+        Log("[npcs] t=%llu %08X %s (%.2f, %.2f, %.2f) f(%.2f, %.2f) act %02X npc %02X target %08X phys %02X%02X v %.2f body %.2f,%.2f,%.2f col %08X",
+            (unsigned long long)now, uint32_t(NameOf(actor)), accessory ? "acc" : "npc", LoadF(xf + 48), LoadF(xf + 52), LoadF(xf + 56),
+            LoadF(xf + 32), LoadF(xf + 40), *g_memory.Translate(actor + 52), accessory ? 0 : *g_memory.Translate(controller + 320),
+            accessory ? 0 : LoadBE32(controller + 192), physics ? *g_memory.Translate(physics + 244) : 0,
+            physics ? *g_memory.Translate(physics + 245) : 0, physics ? LoadF(LoadBE32(physics + 48)) : 0.0f,
+            physics ? LoadF(physics + 148) : 0.0f, physics ? LoadF(physics + 152) : 0.0f, physics ? LoadF(physics + 156) : 0.0f,
+            physics ? LoadBE32(physics + 84) : 0);
     }
 }
 
 // CActorManager::vf10: the actors' update; on a client the host's transforms go in right after it.
 PPC_FUNC(sub_82092668)
 {
-    __imp__sub_82092668(ctx, base);
-    if (mp::Enabled() && N().role == Role::Client)
+    if (mp::Enabled() && mp::Trace() && N().role != Role::None)
     {
-        ClientApply(ctx, base, N());
-        ApplyRemovals(ctx, base, N());
+        MeasureMotion(base, N());
+        TraceNpcs(N());
     }
+    __imp__sub_82092668(ctx, base);
+    if (!mp::Enabled() || N().role == Role::None)
+        return;
+    mp::follow::ClearTargets();
+    if (N().role == Role::Client)
+        ClientApply(ctx, base, N());
+    if (mp::follow::Enabled() && mp::InLevel())
+        FollowPlayers(N()), FollowRiders(N());
+    if (N().role == Role::Client)
+        ApplyRemovals(ctx, base, N());
 }
 
 // CAIManager::vf10 / CObjectiveManager::vf10: skipped on a client with CRASH_MP_SUPPRESS, once its
@@ -3110,10 +4155,27 @@ namespace mp::net
     void ActorDeleted(uint8_t* base, uint32_t actor)
     {
         Net& n = N();
-        if (n.role != ::Role::Client || n.removing || LoadBE32(actor) != CACTOR_VTABLE)
+        if (n.role == ::Role::None || LoadBE32(actor) != CACTOR_VTABLE)
             return;
+        mp::follow::Forget(actor);
+        n.lastHit.erase(actor);
+        mp::actions::Forget(actor);
         uint32_t controller = LoadBE32(actor + 0x1C);
-        if (!GuestPointer(controller) || LoadBE32(controller) != COLLECTABLE_VTABLE)
+        if (!GuestPointer(controller))
+            return;
+        if (n.role == ::Role::Host)
+        {
+            if (LoadBE32(controller) != FODDER_VTABLE)
+                return;
+            uint64_t name = NameOf(actor);
+            uint8_t data[8];
+            for (int i = 0; i < 8; ++i)
+                data[i] = uint8_t(name >> (56 - i * 8));
+            for (uint32_t k = 1; k < n.players; ++k)
+                mp::net::SendEvent(k, EVENT_GONE, data, sizeof(data));
+            return;
+        }
+        if (n.removing || LoadBE32(controller) != COLLECTABLE_VTABLE)
             return;
         uint32_t player = PlayerActor(0);
         uint32_t mine = player ? LoadBE32(player + 44) : 0, its = LoadBE32(actor + 44);

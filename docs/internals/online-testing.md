@@ -1,0 +1,149 @@
+# Pruebas del online
+
+Batería de pruebas dentro del juego: dos ventanas en el mismo PC (host y cliente), un director que ejecuta un
+guion en las dos, un registro fotograma a fotograma de lo que muestra cada una y un comparador que dice si se ve
+lo mismo. **Cualquier cambio en `runtime/online/` se pasa por aquí antes de darlo por bueno.**
+
+No recorre los niveles: nada más aparecer, el guion crea en L1_E1 lo que hay que comprobar (enemigos con
+accesorios, titanes, mojo, rompibles) y hace con los dos jugadores a la vez todo lo que tiene que verse igual.
+
+## Piezas
+
+| Pieza | Qué hace |
+|---|---|
+| `runtime/online/mp_test.{h,cpp}` | Director dentro del juego. Solo actúa con `CRASH_MP_TEST=<escenario>`. El host lleva el guion y manda al cliente sus acciones. |
+| `runtime/online/mp_watch.{h,cpp}` | Escribe `state_host.tsv` y `state_client.tsv`: posición, cuerpo, giro, animación, vida, aturdimiento, visibilidad, objetivo y a qué está enganchado cada actor, más golpes, mojo y marcas del director. |
+| `tools/mp_state.py` | Compara los dos ficheros y decide qué se ha visto distinto (los detectores). |
+| `tools/mp_test.py` | Lanza host y cliente, recoge logs y estados, aplica `mp_state.py` y la comparación de puntos de control, y escribe el informe. |
+| `tests/online/*.mpt` | Escenarios. |
+| `tools/objective_compare.py` | Compara los pasos de objetivos de cada máquina. |
+| `tools/tests/test_mp_test.py`, `test_mp_state.py`, `mp_events_test.cpp` | Pruebas del comparador, de los detectores y del canal fiable (sin juego). |
+
+## Cómo se ejecuta
+
+Hace falta `build/CrashRecomp` al día y la copia del juego del usuario.
+
+```bash
+ninja -C build CrashRecomp -j4
+python3 tools/tests/test_mp_state.py
+python3 tools/tests/test_mp_test.py
+python3 tools/mp_test.py quick
+python3 tools/mp_test.py quick --lag 80 --jitter 30 --loss 5
+python3 tools/mp_test.py full
+python3 tools/mp_test.py controls
+```
+
+Cada pasada deja `build/mp_tests/<fecha>/` (o `--out DIR`): `report.md`, `report.json` y, por escenario, `host.log`,
+`client.log`, `state_*.tsv.gz` y capturas lado a lado. Para volver a analizar sin lanzar el juego:
+
+```bash
+python3 tools/mp_test.py --compare DIR/host.log DIR/client.log --state DIR/state_host.tsv.gz DIR/state_client.tsv.gz
+```
+
+Reglas:
+
+- **Una pareja de juegos a la vez** (el lanzador tiene un candado). Antes, `pgrep -x CrashRecomp`: si hay un juego
+  abierto que no es de la prueba, esperar. No cerrar el de otra persona.
+- **PC sin otras cargas pesadas.** Con el equipo ahogado el resultado sale `UNRELIABLE` y no vale.
+- Con un monitor vertical, el lanzador apila las ventanas en él: host arriba, cliente abajo.
+- Las pruebas llevan al jugador invencible. Las `CRASH_*` del shell **no** llegan al juego: usar `--env CLAVE=VALOR`,
+  o la cabecera `# env:` del escenario.
+- Para recompilar mientras corre una batería, copiar antes el ejecutable y pasar `--exe build/<copia>`.
+
+## Escenarios
+
+| Escenario | Dura | Cubre |
+|---|---|---|
+| `quick` | ~2 min 15 s | Aparecer junto al host; moverse y usar los botones a la vez; enemigos con accesorios; separarse y volver; pelea; mojo; rompibles y recogida; puerta; dos titanes, uno por jugador: montar, andar, atacar y bajarse; cambio de nivel. Con `CRASH_DEV_ONE_HIT_TITANS=1`. |
+| `full` | ~4 min | Lo que `quick` no: el cliente entra con la pelea empezada, se va lejos, un titán con el otro a pie, titán muerto con el jugador encima, dos cambios de nivel (uno solo pedido al cliente). |
+| `controls` | ~2 min | Prueba de los detectores: el cliente enseña a propósito cada fallo (congelar, elevar, temblar, girar, accesorios sueltos, retrasar, mal asiento, mala animación, hacer desaparecer, aparecer lejos) y todos tienen que saltar. |
+| `probe` | ~1 min | El banco está puesto: uno de cada cosa en las dos máquinas. |
+| `baseline` | ~1 min | El juego solo, sin online, en la misma pelea: de ahí salen los límites. |
+
+Los `.mpt` se generan con un script (`build/test_plan/gen.py`, fuera del repositorio); se pueden editar a mano.
+
+## Cuándo pasar qué
+
+| Cambio | Mínimo |
+|---|---|
+| Cualquiera del online | las dos pruebas de Python y `quick` |
+| Actores, golpes, muertes, titanes, niveles | + `full` |
+| Red (paquetes, canal, interpolación) | + `quick --lag 80 --jitter 30 --loss 5` |
+| `mp_state.py` o `mp_watch.cpp` | + `controls` |
+
+## Qué suspende
+
+Cada fallo sale en `report.md` con el detector, el instante y el actor. Los límites están en el diccionario `L` de
+`tools/mp_state.py`; la referencia es el host para todo menos para un jugador y lo que monta, que manda su máquina.
+
+| Detector | Salta cuando |
+|---|---|
+| `zone` | Los jugadores no están juntos al entrar el cliente. |
+| `apart`, `height`, `yaw` | Algo está en otro sitio, a otra altura o mirando a otro lado durante más de 1 s. |
+| `jump` | Se mueve a saltos bastante más que en su propia máquina. |
+| `twitch` | Vibra adelante y atrás (microcorrecciones). |
+| `stuck`, `frozen`, `treadmill` | Allí anda y aquí no; se queda clavado; anda sin avanzar. |
+| `body` | El cuerpo físico y el dibujo tiran en direcciones distintas. |
+| `accessory` | Gafas o casco fuera de su sitio en quien los lleva. |
+| `ride`, `seat` | Montado en una máquina y no en la otra, o mal sentado. |
+| `anim` | Hace movimientos que su máquina no está haciendo. |
+| `missing`, `late` | Está en un lado y no en el otro; muere a destiempo. |
+| `hp`, `stun`, `visible`, `state`, `prop`, `mojo` | Vida, aturdimiento, visibilidad, estado, objetos del escenario o mojo distintos. |
+
+Además: puntos de control (`checkpoint`), pasos de objetivos, un paso del guion fallido, `[crash]`, y los
+requisitos `# require:` (suspende si no llegó a pasar lo que la prueba dice probar, p. ej. segundos montado o
+enemigos en movimiento).
+
+Lo que no cuenta, a propósito: los 3 primeros segundos del cliente (el juego lo lleva junto al host), lo que está a
+más de 60 unidades de los jugadores (la reserva de enemigos y objetos fuera del mapa) y, en los escenarios que
+recargan el nivel solo en el cliente, los pasos de objetivos que repite.
+
+## Escribir un escenario
+
+Fichero de texto en `tests/online/`. Cabecera: `# level:`, `# timeout:` (segundos del host), `# client_delay:`,
+`# description:`, y opcionales `# require:`, `# env:`, `# solo: yes`, `# controls: yes`. Después, un comando por
+línea. `<quién>` es `host`, `client` o `all`; `<tipo>` es `enemy`, `titan`, `ridden`, `fodder`, `boss`, `pickup`,
+`breakable` o `interactable`.
+
+| Comando | Efecto |
+|---|---|
+| `wait client timeout S` | Hasta que el cliente está jugando. Primera línea siempre. |
+| `wait <tipo> <op> N [timeout S]` | Condición (`>=`, `<=`, `==`). |
+| `sleep S` / `observe S etiqueta` | Espera; `observe` deja además una marca en los registros. |
+| `both A \|\| B` | A en el host y B en el cliente a la vez. |
+| `together` | En este instante los jugadores tienen que estar juntos. |
+| `checkpoint NOMBRE` | Las dos máquinas vuelcan actores, jugadores, estadísticas y objetivos. |
+| `teleport <quién> x y z` | Mueve a ese jugador. |
+| `goto` / `hit <quién> <tipo> [daño]` / `killall` | Ir junto a uno, golpearlo, golpear a todos. |
+| `approach` / `engage <quién> S` | Acercarse a los enemigos; además pegarles durante S segundos. |
+| `stun <quién>` / `jack <quién>` | Aturde el titán libre más cercano / lo aturde y lo monta. |
+| `collect <quién>` | Recoge el objeto más cercano. |
+| `press <quién> BOTÓN [S]` / `stick <quién> x y [S]` | Mando. |
+| `photo etiqueta` / `shot <quién> [N] [FOTOGRAMAS]` | Capturas de las dos a la vez / de una. |
+| `lua <quién> <código>` | Lua del juego (ver `dev-tools.md`). Para crear cosas, mismo nombre en las dos. |
+| `level <quién> <nivel>` | Carga otro nivel. Después: `sleep`, `wait client`. |
+| `fault client <fallo>` | Solo en `controls`: el cliente enseña mal algo a propósito (`off` lo quita). |
+
+Solo se pueden crear enemigos cuyas plantillas estén cargadas en el nivel (en L1_E1: Chiratta y Spike); si no, el
+juego se cae. Lo creado con `lua` antes de que entre el cliente no se le replica.
+
+## Delegar la ejecución en subagentes
+
+Los juegos no pueden ir en paralelo, así que los subagentes (Haiku basta) se lanzan **uno detrás de otro**. A cada
+uno: leer este documento; un escenario por comando (`timeout` de la herramienta: 600000 ms); no editar ni hacer
+commit; informar resultado y líneas `FAIL` del `report.md`, y decir `UNRELIABLE` como tal. Quien coordina separa
+fallos del guion de fallos del juego y repite lo dudoso.
+
+## Límites conocidos (2026-12-30)
+
+No cubre: jefes, titanes distintos de Spike, cinemáticas (los perfiles de prueba las saltan), muerte y reaparición
+de un jugador, mandos reales, dos PC por red real, Windows, guardado entre sesiones ni salir y volver a entrar.
+
+Fallos que se han visto y siguen abiertos:
+
+- Si el cliente entra con el host ya muy avanzado en el nivel, una máscara puede quedar en un enemigo del grupo
+  distinto del que la lleva en el host, y un enemigo que ya había muerto tarda unos segundos en desaparecer.
+- Con 80 ms de latencia, 30 de variación y 5 % de pérdidas, el titán que monta el otro jugador avanza a veces con
+  pequeños tirones al embestir.
+- Lo que suelta un jugador al quedar KO puede no verse en la otra máquina (observado una vez).
+- Un jugador solo y muy lejos del otro puede resbalar fuera de una plataforma; el juego lo da por caído.
