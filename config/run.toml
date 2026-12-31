@@ -1608,7 +1608,7 @@ fps_limit = 60
 audio = false
 userdata_mode = "copy"
 skip_intros = true
-env = { CRASH_MP_NAME = "CODIGO", CRASH_MP_CODE = "3Z000-03EP2", CRASH_MP_TRACE = "1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "1920,0,1920,1080" }
+env = { CRASH_MP_NAME = "CODIGO", CRASH_MP_CODE = "127.0.0.1", CRASH_MP_TRACE = "1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "1920,0,1920,1080" }
 input = [
     ["@main_menu"], [2, "DOWN"], [2.5, "DOWN"], [3.5, "A"], [5, "DOWN"], [5.5, "A"], [6.3, "DOWN"], [6.8, "A"], [8, "SHOT"], [12, "START"], [13.5, "SHOT"],
     ["@gameplay_ready"], [3, "SHOT"], [8, "START"], [9, "SHOT"], [9.3, "DOWN"], [9.6, "DOWN"], [10, "A"], [11, "SHOT"], [14, "SHOT"], [17, "SHOT"], [21, "SHOT"], [27, "SHOT"], [33, "SHOT"], [40, "SHOT"],
@@ -1623,7 +1623,7 @@ fps_limit = 60
 audio = false
 userdata_mode = "copy"
 skip_intros = true
-env = { CRASH_MP_NAME = "FICA", CRASH_MP_CODE = "1ZG0-001", CRASH_MP_TRACE = "1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "0,1080,1920,1080" }
+env = { CRASH_MP_NAME = "FICA", CRASH_MP_CODE = "127.0.0.1", CRASH_MP_TRACE = "1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "0,1080,1920,1080" }
 input = [
     ["@main_menu"], [2, "DOWN"], [2.5, "DOWN"], [3.5, "A"], [5, "DOWN"], [5.5, "A"], [6.3, "DOWN"], [6.8, "A"], [8, "SHOT"], [12, "START"], [13.5, "SHOT"],
     ["@gameplay_ready"], [3, "SHOT"], [12, "SHOT"], [21, "SHOT"], [24, "SHOT"], [26, "SHOT"], [28, "SHOT"], [31, "SHOT"], [35, "SHOT"], [40, "SHOT"], [50, "SHOT"], [56, "SHOT"], [62, "SHOT"],
@@ -1646,14 +1646,14 @@ input = [
 expect = { exit = ["timeout"], events = ["main_menu", "gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[lobby\] joined', '\[mp\] menu: following the host', '\[mp\] net: client'] }
 
 [profiles.mp_lobby_c2]
-description = "mp_lobby_host's client by CODE (CRASH_MP_CODE = the one for 127.0.0.1:47810): FIND GAME > ENTER CODE, the password asked by the host, waits in the lobby and joins the level the host starts"
+description = "mp_lobby_host's client by ADDRESS (CRASH_MP_CODE = 127.0.0.1, port 47810 by default): FIND GAME > ENTER CODE, the password asked by the host, waits in the lobby and joins the level the host starts"
 test = false
 timeout = 100
 fps_limit = 60
 audio = false
 userdata_mode = "copy"
 skip_intros = true
-env = { CRASH_MP_NAME = "CODIGO", CRASH_MP_CODE = "3Z000-03EP2", CRASH_MP_PASSWORD = "CRASH", CRASH_MP_TRACE = "1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "0,1080,1920,1080" }
+env = { CRASH_MP_NAME = "CODIGO", CRASH_MP_CODE = "127.0.0.1", CRASH_MP_PASSWORD = "CRASH", CRASH_MP_TRACE = "1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "0,1080,1920,1080" }
 input = [
     ["@main_menu"], [2, "DOWN"], [2.5, "DOWN"], [3.5, "A"], [5, "DOWN"], [5.5, "A"], [6.3, "DOWN"], [6.8, "A"], [8, "SHOT"], [12, "START"], [13.5, "SHOT"], [14, "START"], [16, "SHOT"], [24, "SHOT"],
     ["@gameplay_ready"], [3, "SHOT"], [5, "LS", 0, 1, 2.0], [8, "SHOT"], [12, "SHOT"],
@@ -1801,7 +1801,7 @@ fps_limit = 60
 audio = false
 userdata_mode = "copy"
 skip_intros = true
-env = { CRASH_MP_NAME = "CENA1", CRASH_MP_CODE = "3Z000-03EP2", CRASH_MP_TRACE = "1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "1920,0,1920,1080" }
+env = { CRASH_MP_NAME = "CENA1", CRASH_MP_CODE = "127.0.0.1", CRASH_MP_TRACE = "1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "1920,0,1920,1080" }
 input = [
     ["@main_menu"], [2, "DOWN"], [2.5, "DOWN"], [3.5, "A"], [5, "DOWN"], [5.5, "A"], [6.3, "DOWN"], [6.8, "A"], [8, "SHOT"], [12, "START"],
     ["@cinematic"], [1, "B", 2.0], [3.5, "SHOT"],
@@ -1817,7 +1817,7 @@ fps_limit = 60
 audio = false
 userdata_mode = "copy"
 skip_intros = true
-env = { CRASH_MP_NAME = "CENA2", CRASH_MP_CODE = "3Z000-03EP2", CRASH_MP_TRACE = "1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "0,1080,1920,1080" }
+env = { CRASH_MP_NAME = "CENA2", CRASH_MP_CODE = "127.0.0.1", CRASH_MP_TRACE = "1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "0,1080,1920,1080" }
 input = [
     ["@main_menu"], [3, "DOWN"], [3.5, "DOWN"], [4.5, "A"], [6, "DOWN"], [6.5, "A"], [7.3, "DOWN"], [7.8, "A"], [9, "SHOT"], [13, "START"],
     ["@cinematic_done"], [2, "SHOT"], [3, "LS", 1, 0, 2.0], [6, "SHOT"], [12, "SHOT"],
@@ -1873,7 +1873,7 @@ fps_limit = 60
 audio = false
 userdata_mode = "copy"
 skip_intros = true
-env = { CRASH_MP_NAME = "CLIENTE", CRASH_MP_CODE = "3Z000-03EP2", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "1920,0,1920,1080" }
+env = { CRASH_MP_NAME = "CLIENTE", CRASH_MP_CODE = "127.0.0.1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "1920,0,1920,1080" }
 input = [
     ["@main_menu"], [3, "DOWN"], [3.5, "DOWN"], [4.5, "A"], [6, "DOWN"], [6.5, "A"], [7.3, "DOWN"], [7.8, "A"], [11, "SHOT"], [12, "START"], [16, "SHOT"], [20, "Y"], [25, "SHOT"], [26, "RIGHT"], [28, "SHOT"], [29, "DOWN"], [30, "SHOT"], [31, "A"], [32.5, "LEFT"], [33, "A"], [38, "SHOT"], [42, "SHOT"],
 ]
@@ -1887,7 +1887,7 @@ fps_limit = 60
 audio = false
 userdata_mode = "copy"
 skip_intros = true
-env = { CRASH_MP_NAME = "CLIENTE", CRASH_MP_CODE = "3Z000-03EP2", CRASH_MOUSE_TRACE = "1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "1920,0,1920,1080" }
+env = { CRASH_MP_NAME = "CLIENTE", CRASH_MP_CODE = "127.0.0.1", CRASH_MOUSE_TRACE = "1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "1920,0,1920,1080" }
 input = [
     ["@main_menu"], [3, "DOWN"], [3.5, "DOWN"], [4.5, "A"], [6, "DOWN"], [6.5, "A"], [7.3, "DOWN"], [7.8, "A"], [11, "SHOT"], [12, "START"], [16, "SHOT"], [20, "Y"], [25, "SHOT"],
     [26, "CLICK", 860, 300], [27.5, "SHOT"], [28, "CLICK", 980, 480], [29.5, "SHOT"], [30, "CLICK", 420, 480], [31.5, "SHOT"], [32, "CLICK", 640, 200], [33.5, "SHOT"],
@@ -1903,7 +1903,7 @@ fps_limit = 60
 audio = false
 userdata_mode = "copy"
 skip_intros = true
-env = { CRASH_MP_NAME = "CLIENTE", CRASH_MP_CODE = "3Z000-03EP2", CRASH_MOUSE_TRACE = "1", CRASH_SETTINGS = "video.aspect=21:9", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "1280,0,2520,1080" }
+env = { CRASH_MP_NAME = "CLIENTE", CRASH_MP_CODE = "127.0.0.1", CRASH_MOUSE_TRACE = "1", CRASH_SETTINGS = "video.aspect=21:9", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "1280,0,2520,1080" }
 input = [
     ["@main_menu"], [3, "DOWN"], [3.5, "DOWN"], [4.5, "A"], [6, "DOWN"], [6.5, "A"], [7.3, "DOWN"], [7.8, "A"], [11, "SHOT"], [12, "START"], [16, "SHOT"], [20, "Y"], [25, "SHOT"],
     [26, "CLICK", 836, 394], [27.5, "SHOT"], [28, "CLICK", 900, 480], [29.5, "SHOT"], [30, "CLICK", 444, 394], [31.5, "SHOT"], [32, "CLICK", 640, 200], [33.5, "SHOT"],

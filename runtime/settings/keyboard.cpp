@@ -18,7 +18,7 @@ namespace settings::keyboard
         using menu_art::FontId;
         using menu_art::TextStyle;
 
-        constexpr float VIRTUAL_W = 1280.0f, WIDE_W = 248.0f, WIDE_GAP = 12.0f;
+        constexpr float VIRTUAL_W = 1280.0f, WIDE_W = 248.0f, WIDE_GAP = 12.0f, PUNCT_WIDE_W = 170.0f;
 
         // The frontend's colours on its cloth (settings_menu.cpp, CLOTH).
         constexpr TextStyle KEY_NORMAL{ { 214, 120, 14, 255 }, { 70, 28, 0, 255 } };
@@ -27,7 +27,7 @@ namespace settings::keyboard
         constexpr Color PLATE{ 92, 44, 4, 70 }, PLATE_EDGE{ 70, 28, 0, 120 };
         constexpr Color PLATE_SELECTED{ 250, 236, 200, 120 }, PLATE_SELECTED_EDGE{ 30, 104, 110, 220 };
 
-        std::vector<Key> MakeKeys()
+        std::vector<Key> MakeKeys(bool punctuation)
         {
             static const char* ROWS[] = { "1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM" };
             std::vector<Key> keys;
@@ -38,9 +38,23 @@ namespace settings::keyboard
                 for (int i = 0; i < n; i++)
                     keys.push_back({ char32_t(ROWS[row][i]), row, left + i * PITCH_X, row * PITCH_Y, KEY_W, KEY_H });
             }
-            float left = VIRTUAL_W * 0.5f - WIDE_W - WIDE_GAP * 0.5f, y = 4 * PITCH_Y;
-            keys.push_back({ ERASE, 4, left, y, WIDE_W, KEY_H });
-            keys.push_back({ DONE, 4, left + WIDE_W + WIDE_GAP, y, WIDE_W, KEY_H });
+            float y = 4 * PITCH_Y;
+            if (!punctuation)
+            {
+                float left = VIRTUAL_W * 0.5f - WIDE_W - WIDE_GAP * 0.5f;
+                keys.push_back({ ERASE, 4, left, y, WIDE_W, KEY_H });
+                keys.push_back({ DONE, 4, left + WIDE_W + WIDE_GAP, y, WIDE_W, KEY_H });
+                return keys;
+            }
+            // ERASE . : DONE on one row: the wide keys narrower to make room.
+            float x = VIRTUAL_W * 0.5f - (2 * PUNCT_WIDE_W + 2 * KEY_W + 3 * WIDE_GAP) * 0.5f;
+            keys.push_back({ ERASE, 4, x, y, PUNCT_WIDE_W, KEY_H });
+            x += PUNCT_WIDE_W + WIDE_GAP;
+            keys.push_back({ DOT, 4, x, y, KEY_W, KEY_H });
+            x += KEY_W + WIDE_GAP;
+            keys.push_back({ COLON, 4, x, y, KEY_W, KEY_H });
+            x += KEY_W + WIDE_GAP;
+            keys.push_back({ DONE, 4, x, y, PUNCT_WIDE_W, KEY_H });
             return keys;
         }
 
@@ -80,15 +94,15 @@ namespace settings::keyboard
         }
     }
 
-    const std::vector<Key>& Keys()
+    const std::vector<Key>& Keys(bool punctuation)
     {
-        static const std::vector<Key> keys = MakeKeys();
-        return keys;
+        static const std::vector<Key> plain = MakeKeys(false), withPunctuation = MakeKeys(true);
+        return punctuation ? withPunctuation : plain;
     }
 
-    int KeyOf(char32_t c)
+    int KeyOf(char32_t c, bool punctuation)
     {
-        const std::vector<Key>& keys = Keys();
+        const std::vector<Key>& keys = Keys(punctuation);
         for (size_t i = 0; i < keys.size(); i++)
         {
             if (keys[i].c == c)
@@ -97,9 +111,9 @@ namespace settings::keyboard
         return -1;
     }
 
-    int Step(int key, int dx, int dy)
+    int Step(int key, int dx, int dy, bool punctuation)
     {
-        const std::vector<Key>& keys = Keys();
+        const std::vector<Key>& keys = Keys(punctuation);
         const Key& from = keys[size_t(key)];
         if (dx)
         {
@@ -128,11 +142,12 @@ namespace settings::keyboard
     }
 
     void Draw(menu_art::Canvas& canvas, float scale, float ox, float oy, float top, int selected, bool portuguese,
-              const std::function<bool(char32_t)>& enabled, const std::function<void(int, float, float, float, float)>& zone)
+              const std::function<bool(char32_t)>& enabled, const std::function<void(int, float, float, float, float)>& zone,
+              bool punctuation)
     {
         auto X = [&](float x) { return int(std::lround(ox + x * scale)); };
         auto Y = [&](float y) { return int(std::lround(oy + y * scale)); };
-        const std::vector<Key>& keys = Keys();
+        const std::vector<Key>& keys = Keys(punctuation);
         for (size_t i = 0; i < keys.size(); i++)
         {
             const Key& key = keys[i];

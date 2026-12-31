@@ -25,7 +25,7 @@ opened from the main menu's MULTIPLAYER** ("Lobby" below); with it off no hook c
 | `CRASH_MP_CHARACTER_SNAP=<units>` | client: an enemy further than this from the host's record goes there through its physics (default 0.75) |
 | `CRASH_MP_MIRROR=all` / `CRASH_MP_SPAWN_NAMES=0` | tests: mirror every actor's transform as before / keep the game's spawn names |
 | `CRASH_MP_NAME=<name>` | the player's name in the lobby when none was saved (`[multiplayer] name`, typed on the MULTIPLAYER screens; default: the OS user's, A-Z 0-9, 12 letters); it also skips the first-time name screen |
-| `CRASH_MP_PASSWORD` / `CRASH_MP_CODE` | tests: the host's password and what a client's password field starts with / what ENTER CODE starts with |
+| `CRASH_MP_PASSWORD` / `CRASH_MP_CODE` | tests: the host's password and what a client's password field starts with / what ENTER CODE starts with (a code or an IP) |
 | `CRASH_MP_TELEPORT=x,y,z` | host, tests: once both players are on foot, put P1 there and P2 2 units further along x (`mp_m3_host`: the first fight of L1_E1) |
 | `CRASH_MP_JOIN=0` | client, tests: do not take its player to the host's side when it comes in |
 | `CRASH_MP_LEVEL_FOLLOW=0` | client, tests: do not load the host's level when it is in another |
@@ -424,8 +424,8 @@ sized by them (pads, positions, snaps, hitpoints, camera interests, knock-outs),
   emptied PS2 options screen (node 99) and its marker (`PlaySoundSelect(4242)`) opens the MULTIPLAYER screens
   (`online/mp_menu.cpp`) instead of the settings, drawn the same way (game fonts and frames, overlay channel
   `BITMAP_MULTIPLAYER`, the game's input neutral while open).
-- **Screens**: NAME, HOST GAME (NEW GAME / LOAD GAME) and FIND GAME (SERVER LIST / ENTER CODE, then a password if
-  the host has one). The opened screen starts on HOST GAME (the tests' A / DOWN A still host / find).
+- **Screens**: NAME, HOST GAME (NEW GAME / LOAD GAME) and FIND GAME (SERVER LIST / ENTER CODE, a code or an IP, then a
+  password if the host has one). The opened screen starts on HOST GAME (the tests' A / DOWN A still host / find).
 - **The player's name**: the first row, `NAME: <name>`; A opens YOUR NAME (the field and the keys, as the
   password: A-Z 0-9, 12 letters), whose A / Enter / OK saves it in `settings.toml` (`[multiplayer] name`,
   `settings::Values::mpName`) and hands it to the lobby (`lobby::SetLocalName`, used in HELLO and the host's
@@ -445,6 +445,39 @@ sized by them (pads, positions, snaps, hitpoints, camera interests, knock-outs),
   `FadeIn` -> 575, the HUB), instead of 323 (`StartLevelByName(L1_E1)`); exit 380 (`GotoGameState(LEVEL_SELECT)`)
   got there too but stayed black (no fade in). A loaded game reaches the HUB by itself (308 -> 309 -> 575). A
   client waits in LOBBY (the host, the players, their ping); B leaves.
+- **Joining** (FIND GAME): SERVER LIST is the LAN list (DISCOVER by broadcast: it does not cross a VPN). ENTER CODE
+  takes a code or an address: `IP` or `IP:port` (the dots are needed; digits only give "THE IP NEEDS ITS DOTS"; `.`
+  and `:` are keys of the field, typed or pasted, Ctrl+V / LB on a pad). A VPN address (Tailscale) is one more
+  address, typed or pasted. A refused text says why: NOT A VALID CODE OR IP, or "from a newer version: update the
+  game" (a code whose checksum is good but another version). A password is asked after the address, as for the
+  list. The field stays with the text when the join fails.
+- **The invite code** (`online/mp_code.h`, `mp_code.cpp`): one code for the whole session, "XXXX-XXXX-..."
+  (Crockford base 32, groups of 4). It carries every address the host has (1 to 6 IPv4): the public one first when
+  STUN / UPnP found it, then the private LANs, other real networks (a VPN too), and last the virtual ones (Docker,
+  virtual machines, WSL: the first to be cut), from `online/mp_addresses.h` (`System()`, `_win32.cpp` /
+  `_posix.cpp`; `Select()` is pure and tested). Then the port (left out when it is 47810) and the session's low 16
+  bits (the joiner's session identifier: an answer from another session is ignored). The end is a CRC-32 check, so a
+  typo is refused before anything is sent. Parse: case, '-' and spaces do not matter; O is 0, I and L are 1.
+  The host builds it from its current addresses (cached 2 s, rebuilt when the session, port or public address
+  changes).
+- **Joining with a code**: a joiner asks every address at once (a HELLO each 0.5 s, `mp_lobby.cpp` `Join`), keeps
+  the one that answers, and gives up after 6 s with NO ANSWER FROM THE HOST. Over a VPN it needs the VPN connected on
+  both computers.
+- **Showing it**: the game never shows an address. The host's code is hidden on its Waiting screen (CODE HIDDEN)
+  until SHOW CODE / HIDE CODE (row 1); COPY CODE (row 0) puts it on the clipboard ("COPIED" / "COULD NOT COPY" for
+  two seconds). The host's lobby at the HUB has the same two rows. The code is hidden again at each
+  opening of the screens. Logs never show a code or an address, nor the Discord join secret (`discord_presence.cpp`).
+- **Firewall**: a Windows host lets the game take UDP 47810 (the prompt on the first HOST GAME, private networks).
+  Behind a router, forward UDP 47810 (or let UPnP do it, below). No answer: "NO ANSWER FROM THE HOST", with the hint
+  to check the VPN on both computers and that the firewall lets UDP 47810 through.
+- **Security of the lobby and the play packets**: a pad is taken only from the address the lobby gave that slot,
+  and a client takes packets only from the host (`mp_net.cpp`, `HostReceive`: the player's address is checked
+  before its slot is used; the hybrid channel's packets). A ROSTER gives each player only its own token (the others are 0; lobby protocol 19).
+  Names are cleaned (`CleanName`), the level and the player count in a ROSTER are range-checked, the server list is capped at
+  16. The relay transport (its `SetRelay` / `RelayActive` API and `SendToDirect`) is removed: there is no relay
+  server; a session is host + direct addresses only. Test: `tests/online/security.py` (two made-up players against
+  a real host on UDP 47810: a pad from another port is dropped, no player is told another's token; run it by hand,
+  one online test at a time). Not done yet: salted passwords, encrypted or authenticated traffic, attempt limits.
 - **At the HUB** (node 575) the host gets its own menu instead of the game's HUB menu (2026-10-29: the lobby opens
   by itself there and covers the whole screen with the main menu's cloth, `menu_art::ComposeBackdrop`, the
   launcher's background; B does nothing, there is no way back to the HUB's grid): the code, the players (A on a
@@ -470,9 +503,9 @@ sized by them (pads, positions, snaps, hitpoints, camera interests, knock-outs),
   6 s of silence drops a player (or the host). Slots stay 0..n-1 in join order while no level runs; the session
   sets `mp::Players()` and the mirror's role / slot / addresses (`mp::net::SetRole`, `SetClientAddress`), so a
   level started from the lobby is the `CRASH_MP_ROLE` prototype with the lobby's players. Host port 47810
-  (`CRASH_MP_PORT`), clients any. The invite code is the host's address in 7 Crockford base-32 letters
-  (`XXXX-XXX`; 10, `XXXXX-XXXXX`, with a port other than 47810): its public one once "Internet" below found
-  it, its LAN one otherwise. HELLO carries the password hashed (FNV-1a 64, protocol version 2).
+  (`CRASH_MP_PORT`), clients any. Lobby protocol version 19 (`VERSION` in `mp_lobby.cpp`): another one is
+  DENY'd as DIFFERENT VERSION. HELLO carries the password hashed (FNV-1a 64, protocol version 2). The invite code
+  is described under "Joining" above.
 - Text entry (the code, a password, the name): NEW GAME's name entry keyboard (`settings/keyboard.h`: digits and
   QWERTY on the game's rounded keys, ERASE / DONE), the D-pad from key to key, A the highlighted key, X erases,
   Y / START / DONE confirm, with X ERASE / DONE Y over the options screen's own B BACK / SELECT A; letters and

@@ -2,6 +2,8 @@
 
 #include "mp_lobby.h"
 #include "mp.h"
+#include "mp_addresses.h"
+#include "mp_code.h"
 #include "mp_colors.h"
 #include "mp_nat.h"
 #include "../diagnostics.h"
@@ -32,7 +34,7 @@ namespace mp::lobby
 {
     namespace
     {
-        constexpr uint32_t VERSION = 18;  // 18: the host tells the moving pieces' clocks and places (EVENT_MOVERS); 17: the host tells the state of the dropped items (rest, blinking); 16: the host creates the dropped items;15: the level in the packets, the host's mojo total; 14: host clock and moves in the records, places in the pads, mounting; 2: the password goes hashed (PasswordHash); 3: cutscene skips in the roster; 4: positions in the pads;
+        constexpr uint32_t VERSION = 19;  // 19: a roster gives each player only its own token (the others are 0); 18: the host tells the moving pieces' clocks and places (EVENT_MOVERS); 17: the host tells the state of the dropped items (rest, blinking); 16: the host creates the dropped items;15: the level in the packets, the host's mojo total; 14: host clock and moves in the records, places in the pads, mounting; 2: the password goes hashed (PasswordHash); 3: cutscene skips in the roster; 4: positions in the pads;
                                          // 5: up to 8 players; 6: the players' colours (HELLO / PING: asked for, ROSTER: given);
                                          // 7: the players' skins (HELLO / PING / ROSTER); 8: cutscenes start together (PING: where a
                                          // client waits, ROSTER: the host's go);
@@ -41,9 +43,12 @@ namespace mp::lobby
                                          // 11: spawned actors named the same everywhere, only characters' transforms mirrored; 13: the players' actions
         constexpr uint64_t RESEND_MS = 500, TIMEOUT_MS = 6000, DISCOVER_MS = 1000, SERVER_TTL_MS = 3500, JOIN_TIMEOUT_MS = 6000;
         constexpr uint64_t SKIP_KEEP_MS = 20000;  // a client still not at the cutscene the host skipped: forgotten after this
+        constexpr uint64_t CODE_KEEP_MS = 2000;   // the host's invite code is built again this often (Discord and the menus ask every frame)
         // Waiting for the others at a cutscene (HoldAtCutscene): at most this long, at a level's start (the loads) and
         // in it; a member not heard for MEMBER_QUIET_MS is not waited for.
         constexpr uint64_t LOAD_WAIT_MS = 45000, CUTSCENE_WAIT_MS = 10000, MEMBER_QUIET_MS = 3000;
+        constexpr size_t MAX_SERVERS = 16;     // the sessions the search lists
+        constexpr int32_t MAX_START_LEVEL = 19;  // the story levels (mp_menu.cpp STORY_LEVELS = 20)
 
         enum Type : uint8_t { DISCOVER = 1, ANNOUNCE, HELLO, WELCOME, DENY, ROSTER, PING, PONG, LEAVE };
 
@@ -78,8 +83,16 @@ namespace mp::lobby
             uint32_t go = 0;  // the last cutscene everybody was let into (HoldAtCutscene; host: given, client: the host's)
             uint64_t lastRoster = 0;
             // client
-            uint32_t token = 0, hostIp = 0;
+            uint32_t token = 0, hostIp = 0;  // hostIp 0: no answer yet; the address that answered (WELCOME, DENY) once there is one
             int hostPort = 0;
+            struct Target
+            {
+                uint32_t ip;
+                int port;
+            };
+            std::vector<Target> targets;  // what the code (or address) gave: HELLO goes to all of them until one answers
+            bool wantSession = false;     // the code named the session: only its answers count
+            uint16_t wantedSession = 0;
             std::string joinPassword, hostName;
             uint32_t slot = 0, rosterPlayers = 0;
             std::vector<Player> roster;
@@ -153,7 +166,31 @@ namespace mp::lobby
             }
         };
 
-        void Send(uint32_t ip, int port, const Writer& w) { net::SendTo(ip, port, w.b.data(), w.b.size()); }
+        // Nothing goes to address 0 (a joiner before its host answers).
+        void Send(uint32_t ip, int port, const Writer& w)
+        {
+            if (ip)
+                net::SendTo(ip, port, w.b.data(), w.b.size());
+        }
+
+        // A-Z 0-9 and spaces, 12 letters.
+        std::string CleanName(const std::string& raw)
+        {
+            std::string out;
+            for (char c : raw)
+                if (std::isalnum(uint8_t(c)) || c == ' ')
+                    out += char(std::toupper(uint8_t(c)));
+            if (out.size() > 12)
+                out.resize(12);
+            return out;
+        }
+
+        // A name as received (HELLO, ANNOUNCE, ROSTER): cleaned, CRASH when nothing is left.
+        std::string ReceivedName(const std::string& raw)
+        {
+            std::string out = CleanName(raw);
+            return out.empty() ? std::string("CRASH") : out;
+        }
 
         uint32_t Random32()
         {
@@ -305,9 +342,9 @@ namespace mp::lobby
             Send(s.hostIp, s.hostPort, w);
         }
 
-        void SendRoster(Session& s)
+        // The roster for one recipient: its own token only, the others' are 0.
+        Writer RosterFor(const Session& s, uint32_t recipient)
         {
-            ResolveColours(s);
             Writer w(ROSTER, s.sessionId);
             w.Put32(s.startId);
             w.Put32(uint32_t(s.startLevel));
@@ -323,7 +360,7 @@ namespace mp::lobby
                 if (!m.used)
                     continue;
                 w.Put8(slot);
-                w.Put32(m.token);
+                w.Put32(slot == recipient ? m.token : 0);
                 w.PutStr(m.name);
                 w.Put16(std::min<uint32_t>(m.pingMs, 65535));
                 w.Put8(m.colour);
@@ -332,9 +369,15 @@ namespace mp::lobby
             w.Put32(s.skipId);
             w.Put32(s.skipNode);
             w.Put32(s.go);
+            return w;
+        }
+
+        void SendRoster(Session& s)
+        {
+            ResolveColours(s);
             for (uint32_t slot = 1; slot < MAX_PLAYERS; ++slot)
                 if (s.members[slot].used)
-                    Send(s.members[slot].ip, s.members[slot].port, w);
+                    Send(s.members[slot].ip, s.members[slot].port, RosterFor(s, slot));
             s.lastRoster = NowMs();
         }
 
@@ -381,7 +424,7 @@ namespace mp::lobby
             if (type == HELLO)
             {
                 uint32_t version = r.Get32(), token = r.Get32();
-                std::string name = r.GetStr(), password = r.GetStr();
+                std::string name = ReceivedName(r.GetStr()), password = r.GetStr();
                 if (!r.ok || !token)
                     return;
                 uint8_t wanted = uint8_t(r.Get8());  // (an older version has none: refused below)
@@ -389,7 +432,8 @@ namespace mp::lobby
                 for (uint32_t slot = 1; slot < MAX_PLAYERS; ++slot)
                     if (s.members[slot].used && s.members[slot].token == token)
                     {
-                        s.members[slot].ip = ip, s.members[slot].port = port, s.members[slot].seenAt = now;
+                        // The address stays: a new client sends HELLO to several of the host's addresses (PING sets it).
+                        s.members[slot].seenAt = now;
                         Writer w(WELCOME, s.sessionId);
                         w.Put32(token);
                         w.Put8(slot);
@@ -407,15 +451,15 @@ namespace mp::lobby
                                 : Reason::None;
                 if (refuse != Reason::None)
                 {
-                    Log("[lobby] %s (%s) refused: %s", name.c_str(), FormatAddress(ip, port).c_str(), ReasonText(refuse, false));
+                    Log("[lobby] %s refused: %s", name.c_str(), ReasonText(refuse, false));
                     Deny(s, ip, port, token, refuse);
                     return;
                 }
                 if (slot >= MAX_PLAYERS)
                     return;
-                s.members[slot] = { true, token, name.empty() ? "CRASH" : name, ip, port, now, 0, wanted };
+                s.members[slot] = { true, token, name, ip, port, now, 0, wanted };
                 s.members[slot].skin = skin;
-                Log("[lobby] %s joined from %s as player %u", s.members[slot].name.c_str(), FormatAddress(ip, port).c_str(), slot + 1);
+                Log("[lobby] %s joined as player %u", s.members[slot].name.c_str(), slot + 1);
                 Writer w(WELCOME, s.sessionId);
                 w.Put32(token);
                 w.Put8(slot);
@@ -434,7 +478,6 @@ namespace mp::lobby
                 return;
             Member& m = s.members[slot];
             m.seenAt = now;
-            m.ip = ip, m.port = port;
             if (type == PING)
             {
                 uint32_t sent = r.Get32(), rtt = r.Get32();
@@ -442,6 +485,12 @@ namespace mp::lobby
                 uint32_t skin = r.Get32(), waiting = r.Get32();
                 if (r.ok)
                 {
+                    // The address the player's pings come from is the one it is reached at (the game's too).
+                    if (ip != m.ip || port != m.port)
+                    {
+                        m.ip = ip, m.port = port;
+                        net::SetClientAddress(slot, ip, port);
+                    }
                     m.pingMs = rtt;
                     if (waiting != m.waiting && waiting)
                         Log("[lobby] %s waits at the cutscene %u", m.name.c_str(), waiting);
@@ -514,7 +563,7 @@ namespace mp::lobby
                 Server server;
                 uint32_t version = r.Get32();
                 server.ip = ip, server.port = port;
-                server.name = r.GetStr();
+                server.name = ReceivedName(r.GetStr());
                 server.players = r.Get8(), server.maxPlayers = r.Get8();
                 server.locked = r.Get8(), server.inGame = r.Get8();
                 if (!r.ok || version != VERSION)
@@ -528,30 +577,46 @@ namespace mp::lobby
                         found.server = server, found.seenAt = now;
                         return;
                     }
+                if (s.servers.size() >= MAX_SERVERS)
+                    return;
                 s.servers.push_back({ server, now, session });
-                Log("[lobby] found %s at %s (%u/%u%s)", server.name.c_str(), FormatAddress(ip, port).c_str(), server.players,
-                    server.maxPlayers, server.locked ? ", password" : "");
+                Log("[lobby] found %s (%u/%u%s)", server.name.c_str(), server.players, server.maxPlayers,
+                    server.locked ? ", password" : "");
                 return;
             }
-            if ((s.state != State::Joining && s.state != State::Joined) || ip != s.hostIp || port != s.hostPort)
+            if (s.state != State::Joining && s.state != State::Joined)
+                return;
+            if (s.hostIp == 0)
+            {
+                // Not fixed yet: the first WELCOME or DENY with our token (and the code's session) is the host's, from
+                // whatever address it came (it may not be one asked for, a NAT or a second interface).
+                Reader peek = r;
+                uint32_t token = peek.Get32();
+                if ((type != WELCOME && type != DENY) || !peek.ok || token != s.token)
+                    return;
+                if (s.wantSession && (session & 0xFFFF) != s.wantedSession)
+                    return;
+                s.hostIp = ip, s.hostPort = port;
+            }
+            else if (ip != s.hostIp || port != s.hostPort)
                 return;
             s.heardAt = now;
             if (type == WELCOME)
             {
                 uint32_t token = r.Get32(), slot = r.Get8();
-                if (!r.ok || token != s.token || s.state == State::Joined)
+                if (!r.ok || token != s.token || s.state == State::Joined || slot < 1 || slot >= MAX_PLAYERS)
                     return;
                 s.state = State::Joined;
                 s.slot = slot;
                 s.sessionId = session;
-                Log("[lobby] joined %s as player %u", FormatAddress(ip, port).c_str(), slot + 1);
+                Log("[lobby] joined as player %u", slot + 1);
             }
             else if (type == DENY)
             {
-                uint32_t token = r.Get32();
-                Reason reason = Reason(r.Get8());
-                if (r.ok && token == s.token)
-                    Fail(s, reason);
+                uint32_t token = r.Get32(), code = r.Get8();
+                // The reasons a host refuses with (Full to Version, the enum's order); others are ignored.
+                if (r.ok && token == s.token && code >= uint32_t(Reason::Full) && code <= uint32_t(Reason::Version))
+                    Fail(s, Reason(code));
             }
             else if (type == PONG)
             {
@@ -564,11 +629,13 @@ namespace mp::lobby
                 uint32_t startId = r.Get32();
                 int32_t level = int32_t(r.Get32());
                 bool inGame = r.Get8();
-                s.options.maxPlayers = r.Get8();
-                s.options.knockOutSeconds = r.Get8();
+                uint32_t maxPlayers = r.Get8(), knockOut = r.Get8();
                 bool locked = r.Get8();
                 (void)locked;
                 uint32_t seats = r.Get8(), count = r.Get8();
+                // Out of range anywhere: the whole packet is ignored (nothing below has run yet).
+                bool valid = count <= MAX_PLAYERS && maxPlayers >= 2 && maxPlayers <= MAX_PLAYERS && seats >= 1
+                             && seats <= MAX_PLAYERS && level >= -1 && level <= MAX_START_LEVEL;
                 std::vector<Player> roster;
                 uint32_t mySlot = s.slot;
                 for (uint32_t i = 0; i < count && r.ok; ++i)
@@ -576,20 +643,25 @@ namespace mp::lobby
                     Player p;
                     p.slot = r.Get8();
                     uint32_t token = r.Get32();
-                    p.name = r.GetStr();
+                    p.name = ReceivedName(r.GetStr());
                     p.pingMs = r.Get16();
                     p.colour = uint8_t(r.Get8());
                     p.skin = r.Get32();
                     p.me = token == s.token;
+                    if (p.slot >= MAX_PLAYERS)
+                        valid = false;
                     if (p.me)
                         mySlot = p.slot;
-                    if (p.slot == 0)
-                        s.hostName = p.name;
                     roster.push_back(p);
                 }
                 uint32_t skipId = r.Get32(), skipNode = r.Get32(), go = r.Get32();
-                if (!r.ok)
+                if (!r.ok || !valid)
                     return;
+                s.options.maxPlayers = uint8_t(maxPlayers);
+                s.options.knockOutSeconds = uint8_t(knockOut);
+                for (const Player& p : roster)
+                    if (p.slot == 0)
+                        s.hostName = p.name;
                 s.go = go;
                 s.roster = roster;
                 {
@@ -681,7 +753,11 @@ namespace mp::lobby
                     w.PutStr(s.joinPassword.empty() ? std::string() : PasswordHash(s.joinPassword));
                     w.Put8(colors::Mine());
                     w.Put32(mp::skins::Local());
-                    Send(s.hostIp, s.hostPort, w);
+                    if (s.hostIp)
+                        Send(s.hostIp, s.hostPort, w);
+                    else
+                        for (const Session::Target& t : s.targets)
+                            Send(t.ip, t.port, w);
                 }
                 return;
             }
@@ -702,18 +778,6 @@ namespace mp::lobby
 
     namespace
     {
-        // A-Z 0-9 and spaces, 12 letters.
-        std::string CleanName(const std::string& raw)
-        {
-            std::string out;
-            for (char c : raw)
-                if (std::isalnum(uint8_t(c)) || c == ' ')
-                    out += char(std::toupper(uint8_t(c)));
-            if (out.size() > 12)
-                out.resize(12);
-            return out;
-        }
-
         // CRASH_MP_NAME, else the OS user's (the device's model on Android).
         std::string DefaultName()
         {
@@ -789,8 +853,7 @@ namespace mp::lobby
                 g_s.password += char(std::toupper(uint8_t(*c)));
         ApplyHost(g_s);
         nat::Open(net::LocalPort(), g_s.localIp);  // the internet code, once the router and STUN answer
-        Log("[lobby] hosting on %s, code %s", FormatAddress(g_s.localIp, net::LocalPort()).c_str(),
-            EncodeCode(g_s.localIp, net::LocalPort()).c_str());
+        Log("[lobby] hosting on port %d", net::LocalPort());
         return true;
     }
 
@@ -822,13 +885,18 @@ namespace mp::lobby
 
     bool Join(const std::string& codeOrAddress, const std::string& password)
     {
-        uint32_t ip;
-        int port;
-        if (!DecodeAddress(codeOrAddress, ip, port))
+        // The text is never logged: it is an address or a code, which is the host's.
+        mp::code::Parsed parsed = mp::code::Parse(codeOrAddress);
+        if (parsed.kind != mp::code::Kind::Code && parsed.kind != mp::code::Kind::Address)
         {
-            Log("[lobby] '%s' is not a code nor an address", codeOrAddress.c_str());
+            switch (parsed.kind)
+            {
+            case mp::code::Kind::NoDots: Log("[lobby] an address needs its dots, like 192.168.0.10"); break;
+            case mp::code::Kind::Newer: Log("[lobby] that invite code is from a newer version"); break;
+            default: Log("[lobby] not an invite code nor an address"); break;
+            }
             std::lock_guard<std::mutex> lock(g_mutex);
-            Fail(g_s, Reason::NoAnswer);
+            Fail(g_s, parsed.kind == mp::code::Kind::Newer ? Reason::Version : Reason::NoAnswer);
             return false;
         }
         std::lock_guard<std::mutex> lock(g_mutex);
@@ -844,10 +912,19 @@ namespace mp::lobby
         }
         g_s.state = State::Joining;
         g_s.token = Random32();
-        g_s.hostIp = ip, g_s.hostPort = port;
+        for (uint32_t ip : parsed.invite.addresses)
+        {
+            g_s.targets.push_back({ ip, int(parsed.invite.port) });
+            // A router may forward another port than the game's: then the code carries that one, and the
+            // host's own networks still answer on the usual port.
+            if (parsed.kind == mp::code::Kind::Code && parsed.invite.port != DEFAULT_PORT)
+                g_s.targets.push_back({ ip, DEFAULT_PORT });
+        }
+        g_s.wantSession = parsed.hasSession;
+        g_s.wantedSession = parsed.invite.session;
         g_s.joinPassword = password;
         g_s.joinedAt = NowMs();
-        Log("[lobby] joining %s", FormatAddress(ip, port).c_str());
+        Log("[lobby] joining (%zu address%s)", g_s.targets.size(), g_s.targets.size() == 1 ? "" : "es");
         return true;
     }
 
@@ -918,24 +995,62 @@ namespace mp::lobby
         return g_s.roster;
     }
 
+    namespace
+    {
+        // The host's code, from its public address (when there is one) and its LAN addresses. Menus and Discord ask
+        // every frame, so it is built again only when the session, the port or the public address changed, or after
+        // CODE_KEEP_MS (System() lists the interfaces).
+        struct CodeCache
+        {
+            std::string code;
+            uint64_t at = 0;
+            uint16_t session = 0;
+            uint16_t port = 0;
+            uint32_t publicIp = 0;
+            int publicPort = 0;
+        };
+        CodeCache g_code;  // g_mutex
+
+        std::string HostCode(const Session& s)
+        {
+            uint32_t publicIp = 0;
+            int publicPort = 0;
+            if (!nat::PublicAddress(publicIp, publicPort))
+            {
+                publicIp = 0;
+                publicPort = net::LocalPort();
+            }
+            uint64_t now = NowMs();
+            uint16_t session = uint16_t(s.sessionId), port = uint16_t(publicPort);
+            if (!g_code.code.empty() && now - g_code.at < CODE_KEEP_MS && g_code.session == session && g_code.port == port
+                && g_code.publicIp == publicIp)
+                return g_code.code;
+            mp::code::Invite invite;
+            invite.session = session;
+            invite.port = port;
+            invite.addresses = mp::addresses::Select(mp::addresses::System(), publicIp);
+            if (invite.addresses.empty())
+                invite.addresses.push_back(s.localIp);
+            g_code = { mp::code::Encode(invite), now, session, port, publicIp, publicPort };
+            return g_code.code;
+        }
+    }
+
     std::string InviteCode()
     {
         std::lock_guard<std::mutex> lock(g_mutex);
-        uint32_t ip;
-        int port;
-        if (g_s.state == State::Hosting && nat::PublicAddress(ip, port))
-            return EncodeCode(ip, port);
         if (g_s.state == State::Hosting)
-            return EncodeCode(g_s.localIp, net::LocalPort());
-        if (g_s.state == State::Joined || g_s.state == State::Joining)
-            return EncodeCode(g_s.hostIp, g_s.hostPort);
+            return HostCode(g_s);
+        // A joiner: the address that answered, with the session it joined.
+        if (g_s.state == State::Joined || (g_s.state == State::Joining && g_s.hostIp && g_s.wantSession))
+        {
+            mp::code::Invite invite;
+            invite.session = g_s.state == State::Joined ? uint16_t(g_s.sessionId) : g_s.wantedSession;
+            invite.port = uint16_t(g_s.hostPort);
+            invite.addresses = { g_s.hostIp };
+            return mp::code::Encode(invite);
+        }
         return {};
-    }
-
-    std::string LocalCode()
-    {
-        std::lock_guard<std::mutex> lock(g_mutex);
-        return g_s.state == State::Hosting ? EncodeCode(g_s.localIp, net::LocalPort()) : std::string();
     }
 
     const char* InternetText(bool pt)
@@ -948,14 +1063,6 @@ namespace mp::lobby
         case nat::State::Closed: return pt ? "Internet: sua rede não permite (use uma VPN)" : "Internet: your network does not allow it (use a VPN)";
         default: return "";
         }
-    }
-
-    std::string Address()
-    {
-        std::lock_guard<std::mutex> lock(g_mutex);
-        if (g_s.state == State::Hosting)
-            return FormatAddress(g_s.localIp, net::LocalPort());
-        return FormatAddress(g_s.hostIp, g_s.hostPort);
     }
 
     void Kick(uint32_t slot)
@@ -1136,75 +1243,6 @@ namespace mp::lobby
     {
         std::lock_guard<std::mutex> lock(g_mutex);
         return g_s.state == State::Hosting || g_s.state == State::Joined ? g_s.options.knockOutSeconds : 0;
-    }
-
-    // ---- codes -----------------------------------------------------------------------------------
-
-    namespace
-    {
-        constexpr char ALPHABET[] = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";  // Crockford
-    }
-
-    // 7 letters (XXXX-XXX) for the address alone on the default port, 10 (XXXXX-XXXXX) with the port.
-    std::string EncodeCode(uint32_t ip, int port)
-    {
-        bool shortCode = port == DEFAULT_PORT;
-        int digits = shortCode ? 7 : 10;
-        uint64_t value = shortCode ? ip : (uint64_t(ip) << 16) | uint16_t(port);
-        std::string out;
-        for (int i = digits - 1; i >= 0; --i)
-        {
-            out += ALPHABET[(value >> (i * 5)) & 31];
-            if (i == digits / 2 && i)
-                out += '-';
-        }
-        return out;
-    }
-
-    bool DecodeAddress(const std::string& text, uint32_t& ip, int& port)
-    {
-        std::string t;
-        for (char c : text)
-            if (!std::isspace(uint8_t(c)))
-                t += c;
-        if (t.find('.') != std::string::npos)
-        {
-            unsigned a, b, c, d, p = DEFAULT_PORT;
-            int fields = sscanf(t.c_str(), "%u.%u.%u.%u:%u", &a, &b, &c, &d, &p);
-            if (fields < 4 || a > 255 || b > 255 || c > 255 || d > 255 || p == 0 || p > 65535)
-                return false;
-            ip = (a << 24) | (b << 16) | (c << 8) | d;
-            port = int(p);
-            return true;
-        }
-        uint64_t value = 0;
-        int digits = 0;
-        for (char c : t)
-        {
-            if (c == '-')
-                continue;
-            char u = char(std::toupper(uint8_t(c)));
-            if (u == 'O')
-                u = '0';
-            if (u == 'I' || u == 'L')
-                u = '1';
-            const char* at = strchr(ALPHABET, u);
-            if (!at || !*at)
-                return false;
-            value = (value << 5) | uint64_t(at - ALPHABET);
-            ++digits;
-        }
-        if (digits == 7 && value <= 0xFFFFFFFFull)
-        {
-            ip = uint32_t(value);
-            port = DEFAULT_PORT;
-            return ip != 0;
-        }
-        if (digits != 10)
-            return false;
-        ip = uint32_t(value >> 16);
-        port = int(value & 0xFFFF);
-        return ip != 0 && port != 0;
     }
 
     std::string FormatAddress(uint32_t ip, int port)

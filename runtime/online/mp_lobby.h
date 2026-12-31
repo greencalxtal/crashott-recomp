@@ -16,10 +16,11 @@
 //             the player wants now); 6 s of silence drops one
 //   LEAVE     client -> host
 //
-// An invite code is the host's address in 7 letters ("XXXX-XXX", Crockford base 32; 10 letters,
-// "XXXXX-XXXXX", with a port other than 47810); an address ("192.168.0.10" or "192.168.0.10:47810")
-// works where a code does. The host's code is its public address once its router forwards the port
-// (UPnP) or STUN found one (mp_nat.h), its LAN address otherwise; there is no relay server.
+// An invite code (mp_code.h, Crockford base 32, groups of 4) carries every address the host has (up to
+// 6: its public one first, when UPnP or STUN found one (mp_nat.h), then its LAN addresses, mp_addresses.h),
+// its port and its session's low 16 bits. A joiner asks all of them at once and keeps the one that
+// answers. An address ("192.168.0.10" or "192.168.0.10:47810") works where a code does. There is no
+// relay server. Neither the game's log nor the tests' log ever shows an address or a code.
 //
 //   CRASH_MP_NAME=<name>      the player's name when none was saved ([multiplayer] name, typed on the
 //                             MULTIPLAYER screens; default: the OS user's, on Android the device's model;
@@ -78,10 +79,8 @@ namespace mp::lobby
     Reason LastReason();
     const char* ReasonText(Reason reason, bool portuguese);
     std::vector<Player> Players();
-    std::string InviteCode();  // the host's (or the joined host's) code: the internet one when there is one
-    std::string LocalCode();   // host: the code of its LAN address
+    std::string InviteCode();  // the host's (or the joined host's) code; the host's is built again every 2 s at most
     const char* InternetText(bool portuguese);  // host: whether the internet can reach it (mp_nat.h)
-    std::string Address();     // "192.168.0.10:47810"
     std::string LocalName();  // SetLocalName's, else CRASH_MP_NAME, else the OS user's / device's model
     void SetLocalName(const std::string& name);  // the MULTIPLAYER screens (the saved name); empty = the default
     void Kick(uint32_t slot);
@@ -110,10 +109,7 @@ namespace mp::lobby
     bool IsClient();                       // joined to a host
     uint32_t KnockOutSeconds();          // 0 = the game's own
 
-    // Codes.
-    std::string EncodeCode(uint32_t ip, int port);
-    bool DecodeAddress(const std::string& text, uint32_t& ip, int& port);
-    std::string FormatAddress(uint32_t ip, int port);
+    std::string FormatAddress(uint32_t ip, int port);  // "192.168.0.10:47810": the menus only, never a log
 
     // The I/O thread (mp_net.cpp).
     void OnPacket(uint32_t ip, int port, const uint8_t* data, size_t size);

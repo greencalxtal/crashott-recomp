@@ -151,14 +151,7 @@ namespace mp
         void SetRole(Role role, uint32_t slot, uint32_t players, uint32_t hostIp, int hostPort);
         void SetClientAddress(uint32_t slot, uint32_t ip, int port);
         void SendTo(uint32_t ip, int port, const void* data, size_t size);
-        void SendToDirect(uint32_t ip, int port, const void* data, size_t size);  // bypasses the relay (STUN)
         void Broadcast(int port, const void* data, size_t size);  // 255.255.255.255 (the LAN)
-        // A self-hostable UDP relay (tools/mp_relay.py): no port forwarding / CGNAT fallback. Packets are
-        // wrapped and sent to the relay, which forwards them by room to the other members.
-        void SetRelay(uint32_t ip, int port, uint32_t room);
-        void ClearRelay();
-        bool RelayActive();
-        uint32_t RelayRoom();
         Role GameRole();  // the session's (None offline)
         // A game event to a player (a client only to the host, slot 0): reliable and in order (mp_events.h).
         void SendEvent(uint32_t slot, uint8_t type, const void* data, size_t size);
