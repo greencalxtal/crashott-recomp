@@ -4,7 +4,9 @@
     python3 tools/mp_state.py HOST CLIENT [--lag MS] [--json]     state_host.tsv(.gz) and state_client.tsv(.gz)
     python3 tools/mp_state.py --legacy HOST_RUN_LOG CLIENT_RUN_LOG  runs older than mp_watch ([mp] enemies / anim lines)
 
-Rows, space separated, t = the PC's steady clock in ms (the same on both sides, one PC only):
+Rows, space separated, t = that game's steady clock in ms. It need not be the same on both sides (under Wine it is
+not Linux's): the header's clock=<t> unix=<wall clock ms> are one instant, and t is moved to the wall clock as the
+file is read (one PC only). A file without them is taken as it is.
   A t name kind parent x y z bx by bz yaw tree node ntime mode hp stun flags target state
       an actor. name: 16 hex, or P<slot> for a player; kind: its controller's vtable; parent: the actor it is attached
       to, or the titan a player rides (- = none); b: its physics body; yaw: degrees; tree/node/ntime: fight tree
@@ -138,31 +140,38 @@ def opened(path):
 
 def read_state(path, role):
     side = Side(role)
+    shift = 0  # this file's steady clock -> the wall clock
     with opened(path) as lines:
         for line in lines:
             p = line.split()
             if not p:
                 continue
             try:
-                if p[0] == "A" and len(p) == 21:
+                if p[0] in ("A", "D", "W", "H", "M"):
+                    p[1] = int(p[1]) + shift
+                if p[0] == "#":
+                    anchor = dict(s.split("=", 1) for s in p[1:] if "=" in s)
+                    if "clock" in anchor and "unix" in anchor:
+                        shift = int(anchor["unix"]) - int(anchor["clock"])
+                elif p[0] == "A" and len(p) == 21:
                     f = [float(v) for v in p[5:12]]
                     if not all(map(math.isfinite, f)):  # a moment at a level's start; place() reports one that stays
-                        side.broken[p[2]].append(int(p[1]))
+                        side.broken[p[2]].append(p[1])
                         continue
-                    side.rows[p[2]].append(Row(int(p[1]), p[2], p[3], p[4], tuple(f[:3]), tuple(f[3:6]), f[6],
+                    side.rows[p[2]].append(Row(p[1], p[2], p[3], p[4], tuple(f[:3]), tuple(f[3:6]), f[6],
                                                p[12].lstrip("0") or "0",  # mp_watch writes no tree as 00000000
                                                int(p[13]), float(p[14]), int(p[15]), float(p[16]), float(p[17]),
                                                int(p[18]), p[19], int(p[20])))
                 elif p[0] == "D":
-                    side.gone[p[2]].append(int(p[1]))
+                    side.gone[p[2]].append(p[1])
                 elif p[0] == "W":
                     stats = dict(s.split(":") for s in p[5].split(",") if ":" in s) if len(p) > 5 else {}
-                    side.world.append((int(p[1]), p[2], int(p[3]), int(p[4]), stats))
+                    side.world.append((p[1], p[2], int(p[3]), int(p[4]), stats))
                 elif p[0] == "H":
-                    side.hits.append((int(p[1]), p[2], p[3], float(p[4]), p[5] == "1"))
+                    side.hits.append((p[1], p[2], p[3], float(p[4]), p[5] == "1"))
                 elif p[0] == "M":
-                    side.marks.append((int(p[1]), " ".join(p[2:])))
-                elif p[0] != "#":
+                    side.marks.append((p[1], " ".join(p[2:])))
+                else:
                     side.bad += 1
             except (ValueError, IndexError):
                 side.bad += 1  # the last line of a killed run may be cut

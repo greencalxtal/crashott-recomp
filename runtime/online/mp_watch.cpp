@@ -8,6 +8,7 @@
 #include "../settings/skip_cinematics.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -27,7 +28,7 @@ namespace
     constexpr uint32_t RENDER_REACH = 0x100;
     constexpr uint32_t ACCESSORY = 0x8201662C, FODDER = 0x82017D5C, CRASH = 0x82016BD4, COLLECTABLE = 0x82016A6C;
     constexpr uint64_t STILL_MS = 100, KEEP_MS = 5000, RESCAN_MS = 2000;
-    constexpr float NEAR = 60.0f;  // of a player: characters further than this are written like props
+    constexpr float NEAR_PLAYER = 60.0f;  // of a player: characters further than this are written like props
 
     bool Pointer(uint32_t p) { return (p >= 0x40000000 && p < 0x7F000000) || (p >= 0xA0000000 && p < 0xC0000000); }
     float F(uint32_t at)
@@ -105,7 +106,13 @@ namespace
             if (s.file)
             {
                 setvbuf(s.file, nullptr, _IOFBF, 1 << 20);
-                fprintf(s.file, "# v1 role=%s slot=%u\n", role, mp::testapi::Slot());
+                // This clock's reading and the wall clock's at one instant: Wine's steady clock is not Linux's, so
+                // tools/mp_state.py needs the pair to put a Windows and a Linux side on one timebase.
+                const uint64_t clock = mp::NowMs();
+                const uint64_t wall = std::chrono::duration_cast<std::chrono::milliseconds>(
+                    std::chrono::system_clock::now().time_since_epoch()).count();
+                fprintf(s.file, "# v1 role=%s slot=%u clock=%llu unix=%llu\n", role, mp::testapi::Slot(),
+                        (unsigned long long)clock, (unsigned long long)wall);
             }
             Log("[mp][watch] %s %s", s.file ? "writing" : "can't write", path.string().c_str());
         }
@@ -399,7 +406,7 @@ namespace mp::watch
                 continue;
             bool character = Character(r.kind), nearby = false;
             for (uint32_t at : playerPlaces)
-                nearby |= Pointer(at) && std::abs(F(at + 48) - F(xf + 48)) + std::abs(F(at + 56) - F(xf + 56)) < NEAR;
+                nearby |= Pointer(at) && std::abs(F(at + 48) - F(xf + 48)) + std::abs(F(at + 56) - F(xf + 56)) < NEAR_PLAYER;
             character = character && (nearby || r.kind == CRASH);
             // The rest changes seldom: a sixth of it a frame. Collectables are every frame: a drop is judged frame by frame.
             Last& last = s.last[name];

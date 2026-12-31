@@ -2845,13 +2845,13 @@ namespace
         }
         uint64_t age = now - r.at;
         float ahead = age < 100 ? float(std::min<uint64_t>(age, 66)) / 1000.0f : 0.0f;  // silent: it stopped
-        float target[3], next[3], far = 0;
+        float target[3], next[3], farSq = 0;
         for (int i = 0; i < 3; ++i)
         {
             target[i] = r.m[9 + i] + s.velocity[i] * ahead;
-            far += (target[i] - s.pos[i]) * (target[i] - s.pos[i]);
+            farSq += (target[i] - s.pos[i]) * (target[i] - s.pos[i]);
         }
-        bool jump = !s.at || far > SMOOTH_PAST * SMOOTH_PAST;
+        bool jump = !s.at || farSq > SMOOTH_PAST * SMOOTH_PAST;
         float k = 1.0f - std::exp(-dt / SMOOTH_MS);
         for (int i = 0; i < 3; ++i)
         {
@@ -3604,14 +3604,14 @@ namespace mp
             }
         }
         float dx = n.myPos[0] - host[0], dy = n.myPos[1] - host[1], dz = n.myPos[2] - host[2];
-        float far = std::sqrt(dx * dx + dy * dy + dz * dz);
-        if (far <= JOIN_NEAR)
+        float gap = std::sqrt(dx * dx + dy * dy + dz * dz);
+        if (gap <= JOIN_NEAR)
         {
             // Held for a second: the game's own placing at the start of a level comes after the first frames.
             if (!n.joinSince)
                 n.joinSince = now;
             // Some levels start both players on the same spot, one inside the other.
-            if (far < 0.6f && n.joinAside < 2 && now - n.joinSince >= 700)
+            if (gap < 0.6f && n.joinAside < 2 && now - n.joinSince >= 700)
             {
                 float side = n.joinAside++ ? -1.4f : 1.4f, fx = 0, fz = 1;
                 CameraForward(fx, fz);
@@ -3622,7 +3622,7 @@ namespace mp
             if (now - n.joinSince >= 1000)
             {
                 n.joined = true;
-                Log("[mp] joined: %.1f from the host's player", far);
+                Log("[mp] joined: %.1f from the host's player", gap);
             }
             return;
         }
@@ -3631,7 +3631,7 @@ namespace mp
             return;
         n.joinAt = now;
         bool moved = mp::TeleportCrash(ctx, base, mp::PlayerCrash(0), to[0], to[1] + 0.3f, to[2]);
-        Log("[mp] join: %.1f from the host's player: to (%.1f, %.1f, %.1f)%s", far, to[0], to[1], to[2], moved ? "" : ", not moved");
+        Log("[mp] join: %.1f from the host's player: to (%.1f, %.1f, %.1f)%s", gap, to[0], to[1], to[2], moved ? "" : ", not moved");
     }
 
     // The input reads: past the leash, the part of player 1's stick that walks further away from the others
@@ -4273,14 +4273,14 @@ static void MeasureMotion(uint8_t* base, Net& n)
             return;
         uint64_t name = NameOf(actor);
         Motion& m = n.motion[name];
-        float dt = m.at ? float(now - m.at) : 0.0f, far = 0, uneven = 0, moved = 0;
+        float dt = m.at ? float(now - m.at) : 0.0f, farSq = 0, uneven = 0, moved = 0;
         bool fresh = !m.at || dt > 100 || dt <= 0;
         for (int i = 0; i < 3; ++i)
         {
             float here = LoadF(xform + 48 + i * 4);
             float step = fresh ? 0.0f : here - m.pos[i];
             float expected = !fresh && m.dt > 0 ? m.step[i] * dt / m.dt : 0.0f;
-            far += step * step;
+            farSq += step * step;
             uneven += (step - expected) * (step - expected);
             moved += step * step + m.step[i] * m.step[i];
             m.step[i] = step;
@@ -4296,7 +4296,7 @@ static void MeasureMotion(uint8_t* base, Net& n)
         }
         m.dt = fresh ? 0.0f : dt;
         m.at = now;
-        if (!fresh && moved > 0.005f * 0.005f && far < SMOOTH_PAST * SMOOTH_PAST)
+        if (!fresh && moved > 0.005f * 0.005f && farSq < SMOOTH_PAST * SMOOTH_PAST)
         {
             out.moving++;
             out.uneven += uneven > ROUGH * ROUGH;

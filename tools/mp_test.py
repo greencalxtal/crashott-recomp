@@ -715,8 +715,9 @@ def delay_of(values):
 
 
 def start(profile, scenario, timeout, options, output):
-    command = [sys.executable, str(RUN_GAME), profile, "--no-build", "--exe", options.exe]
     side = side_of_profile(profile)
+    exe = (options.exe_host if side == "host" else options.exe_client) or options.exe
+    command = [sys.executable, str(RUN_GAME), profile, "--no-build", "--exe", exe]
     values = {"boot": f"level:{scenario['level']}", "timeout": timeout,
               "env.CRASH_MP_TEST": scenario["path"], "env.CRASH_MP_OBJECTIVE_PROBE": 1}
     if not scenario.get("invincible", True):
@@ -911,6 +912,8 @@ def main(argv=None):
     parser.add_argument("--all", action="store_true", help="run every scenario")
     parser.add_argument("--list", action="store_true", help="list the scenarios")
     parser.add_argument("--exe", default="build/CrashRecomp", help="game executable (default: %(default)s)")
+    parser.add_argument("--exe-host", help="the host's executable, when not --exe (tools/proton_game.py: the Windows build)")
+    parser.add_argument("--exe-client", help="the client's executable, when not --exe")
     parser.add_argument("--lag", type=int, metavar="MS", help=f"one-way delay of received packets (default {NETWORK['lag']})")
     parser.add_argument("--jitter", type=int, metavar="MS", help=f"extra random delay, up to MS (default {NETWORK['jitter']})")
     parser.add_argument("--loss", type=int, metavar="PCT", help=f"percentage of packets dropped (default {NETWORK['loss']})")

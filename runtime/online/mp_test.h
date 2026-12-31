@@ -5,6 +5,7 @@
 // both log their world, which tools/mp_test.py compares. Without that variable nothing here runs.
 
 #include "mp_proto.h"
+#include "../kernel/xinput_types.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -12,7 +13,7 @@
 #include <vector>
 
 struct PPCContext;
-struct XINPUT_GAMEPAD;
+// xinput_types.h, not a forward declaration: on Windows the type is <xinput.h>'s typedef of _XINPUT_GAMEPAD.
 
 namespace mp::test
 {
