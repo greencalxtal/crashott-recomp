@@ -1,0 +1,19 @@
+# level: L1_E1
+# timeout: 200
+# client_delay: 8
+# description: mojo room items (score, stat 24) collected by the host alone and by the client alone
+teleport host -57 -2 40
+wait client timeout 90
+together
+teleport all -58.5 -1 64
+lua all local function L(n, x, y, z) local p, r = tovector(x, y, z), tovector(0, 0, 0) Managers.WorldManager:AddWorldLocator(n, p, r) p:release() r:release() end L("MpR1", -60, -0.7, 57) L("MpR2", -54, -0.7, 57)
+lua all dev.objective("MpRA", function(o) o:DO_SpawnCollectable("MpRAGroup", "MpRAMojo", "Collectables:c_fakemojoL", "MpR1", 0) end)
+sleep 2
+collect host
+sleep 2
+lua all dev.objective("MpRB", function(o) o:DO_SpawnCollectable("MpRBGroup", "MpRBMojo", "Collectables:c_fakemojoL", "MpR2", 0) end)
+sleep 2
+collect client
+sleep 3
+checkpoint room_score
+observe 5 room_score_end

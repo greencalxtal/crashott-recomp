@@ -32,7 +32,7 @@ namespace mp::lobby
 {
     namespace
     {
-        constexpr uint32_t VERSION = 18;  // 18: the host tells the moving pieces' clocks and places (EVENT_MOVERS); 17: the host tells the state of the dropped items (rest, blinking); 16: the host creates the dropped items;15: the level in the packets, the host's mojo total; 14: host clock and moves in the records, places in the pads, mounting; 2: the password goes hashed (PasswordHash); 3: cutscene skips in the roster; 4: positions in the pads;
+        constexpr uint32_t VERSION = 19;  // 19: the host's mojo total carries the mojo room's score (EVENT_MOJO_TOTAL); 18: the host tells the moving pieces' clocks and places (EVENT_MOVERS); 17: the host tells the state of the dropped items (rest, blinking); 16: the host creates the dropped items;15: the level in the packets, the host's mojo total; 14: host clock and moves in the records, places in the pads, mounting; 2: the password goes hashed (PasswordHash); 3: cutscene skips in the roster; 4: positions in the pads;
                                          // 5: up to 8 players; 6: the players' colours (HELLO / PING: asked for, ROSTER: given);
                                          // 7: the players' skins (HELLO / PING / ROSTER); 8: cutscenes start together (PING: where a
                                          // client waits, ROSTER: the host's go);

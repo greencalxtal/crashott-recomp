@@ -46,6 +46,7 @@ def alive(row):
     """A big one goes to 0 hitpoints and fights on; only the others are dead at 0."""
     return row.hp != 0 or row.kind in TITANS
 STAT_MOJO = "21"
+SHARED_STATS = (STAT_MOJO, "24")  # the host's: mojo, mojo room score
 SILENT = 6500
 
 # Limits. Units are the game's (Crash is about 1.2 tall), times ms. Changed only by the calibration step.
@@ -809,7 +810,7 @@ def world(p):
         i = bisect.bisect_right(times, t)
         refs = p.host.world[max(0, i - 2):i + 1]
         if refs and p.t0 < t < p.t1 and not p.quiet(t):
-            mojo.append((t, all(r[4].get(STAT_MOJO, "0") != stats.get(STAT_MOJO, "0") for r in refs), 1.0))
+            mojo.append((t, any(all(r[4].get(s, "0") != stats.get(s, "0") for r in refs) for s in SHARED_STATS), 1.0))
             scene.append((t, all(r[2] != cut for r in refs), 1.0))
     for detector, samples in (("mojo", mojo), ("cutscene", scene)):
         for a, b, _ in lasting(samples, L["stat_ms"], 2500):

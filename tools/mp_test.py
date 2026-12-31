@@ -336,7 +336,7 @@ def compare_checkpoint(name, host, client):
     for stat in sorted(set(ours) | set(theirs), key=int):
         if ours.get(stat, "0") != theirs.get(stat, "0"):
             text = f"stat {stat}: host {ours.get(stat, '0')} client {theirs.get(stat, '0')}"
-            out["fails" if stat == mp_state.STAT_MOJO else "warns"].append(text)
+            out["fails" if stat in mp_state.SHARED_STATS else "warns"].append(text)
     for key in sorted(set(host["objectives"]) | set(client["objectives"])):
         a, b = host["objectives"].get(key), client["objectives"].get(key)
         if a != b:
