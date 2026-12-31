@@ -585,7 +585,9 @@ namespace
     {
         State& s = S();
         mp::objectives::StoryWait wait;
-        if (!mp::objectives::NextWait(ctx, base, wait))
+        float own[3];
+        bool placed = OwnPosition(ctx, base, own);
+        if (!mp::objectives::NextWait(ctx, base, placed ? own : nullptr, wait))
         {
             s.injected.push_back(std::string("goto ") + who + " enemy");
             return;
@@ -630,7 +632,8 @@ namespace
             s.injected.push_back("checkpoint auto" + std::to_string(++s.autoCheckpoints));
             return;
         }
-        const char* who = (s.autoTurn++ & 1) ? "client" : "host";
+        // With no client (a "# solo: yes" scenario) every turn is the host's.
+        const char* who = (s.autoTurn++ & 1) && s.clientHello ? "client" : "host";
         Actor a;
         // A group nobody has met: both players go to it and watch it before anybody hits, then fight it by hand.
         if (s.autoObserve > 0 && s.autoWindows < 8 && Nearest(ctx, base, "enemy", 40.0f, a) && !s.autoSeen.count(a.raw))
@@ -743,16 +746,18 @@ namespace
                 if (age < SETTLE)
                     return Status::Running;
                 run.phase = 1;
-                Status sent = Remote(run, c.text);
+                Status sent = s.clientHello ? Remote(run, c.text) : Status::Ok;
                 Checkpoint(ctx, base, Word(c, 1));
                 return sent;
             }
-            return Remote(run, c.text);
+            return s.clientHello ? Remote(run, c.text) : Status::Ok;
         }
         if (verb == "force")
         {
             mp::objectives::StoryWait wait;
-            if (!mp::objectives::NextWait(ctx, base, wait))
+            float own[3];
+            bool placed = OwnPosition(ctx, base, own);
+            if (!mp::objectives::NextWait(ctx, base, placed ? own : nullptr, wait))
                 return Status::Failed;
             mp::objectives::Force(wait.objective);
             return Status::Ok;
@@ -814,14 +819,16 @@ namespace
                     run.started = s.frame;
                     return Act(ctx, base, run) == Status::Ok ? Status::Running : Status::Failed;
                 }
-                return s.frame - run.started < FPS ? Status::Running : Remote(run, c.text);
+                if (s.frame - run.started < FPS)
+                    return Status::Running;
+                return s.clientHello ? Remote(run, c.text) : Status::Ok;
             }
             if (who == "client")
                 return Remote(run, c.text);
-            if (who == "all" && !run.id)
+            if (who == "all" && s.clientHello && !run.id)
                 Remote(run, c.text);
             Status mine = run.phase == 2 ? Status::Ok : Act(ctx, base, run);
-            if (who != "all" || mine != Status::Ok)
+            if (who != "all" || mine != Status::Ok || !s.clientHello)
                 return mine;
             run.phase = 2;
             return Remote(run, c.text);

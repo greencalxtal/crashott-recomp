@@ -48,6 +48,6 @@ namespace mp::objectives
     };
     // Fights to finish come first, then jacks, trigger volumes, interactions and the rest; within each, the
     // objectives in the order the level made them (its path). A wait already handed out 3 times is left alone.
-    bool NextWait(PPCContext& ctx, uint8_t* base, StoryWait& wait);
+    bool NextWait(PPCContext& ctx, uint8_t* base, const float* from, StoryWait& wait);
     void Force(uint64_t objective);  // that wait is met at its next update
 }

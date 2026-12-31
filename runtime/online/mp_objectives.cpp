@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstring>
 #include <deque>
+#include <map>
 #include <unordered_map>
 #include <vector>
 
@@ -78,6 +79,9 @@ namespace
         uint64_t updatedAt = 0, blockedAt = 0;
     };
     std::unordered_map<uint64_t, Seen> g_seen;
+    // How often NextWait has handed out each step. Kept across restarts: a looping objective (it arms itself again
+    // once done) would otherwise win over the rest of the level for ever.
+    std::map<std::pair<uint64_t, uint32_t>, uint32_t> g_handed;
     uint64_t g_stepsRun = 0, g_force = 0;
     uint32_t g_order = 0;  // objectives seen
     bool g_replaying = false;
@@ -448,7 +452,7 @@ namespace mp::objectives
         return true;
     }
 
-    bool NextWait(PPCContext& ctx, uint8_t* base, StoryWait& wait)
+    bool NextWait(PPCContext& ctx, uint8_t* base, const float* from, StoryWait& wait)
     {
         if (mp::net::GameRole() != mp::net::Role::Host)
             return false;
@@ -469,7 +473,18 @@ namespace mp::objectives
             case 0x82219E98: case 0x8221A020: case 0x8221A108: rank = 5; break;  // and / or / not: often watchers
             default: rank = 4; break;
             }
-            double score = seen.forced * 1e9 + rank * 1e6 + seen.order;
+            // A level arms all its volumes at once, so of those the nearest is the next one on the way: the first
+            // registered can be at the far end of the level.
+            double within = seen.order;
+            if (seen.check == 0x82219908)
+            {
+                float at[3];
+                within = 1e5 + seen.order;
+                if (from && VolumeCentre(ctx, base, seen.ptr, at))
+                    within = std::hypot(at[0] - from[0], at[1] - from[1], at[2] - from[2]);
+            }
+            auto handed = g_handed.find({ name, seen.index });
+            double score = (handed == g_handed.end() ? 0 : handed->second) * 1e9 + rank * 1e6 + within;
             if (!best || score < bestScore)
             {
                 best = name, bestScore = score, ptr = seen.ptr;
@@ -481,6 +496,7 @@ namespace mp::objectives
         if (wait.check == 0x82219908)
             wait.hasPosition = VolumeCentre(ctx, base, ptr, wait.pos);
         g_seen[best].forced++;
+        g_handed[{ best, wait.step }]++;
         return true;
     }
 

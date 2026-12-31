@@ -1,0 +1,10 @@
+# level: L1_E1
+# timeout: 560
+# client_delay: 8
+# solo: yes
+# description: play with the host alone, to tell an online fault from an autoplay one
+sleep 5
+autoplay 480 8 20 0
+photo end
+sleep 3
+checkpoint final
