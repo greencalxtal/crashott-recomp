@@ -881,6 +881,9 @@ own spawners and makes the host's item with `sub_821363E8`, giving it the host's
 name. A player that enters the level gets what lies around; an item the host's digest still has and the client lost is
 made again. Level items and objective spawns are not drops and are left alone.
 
+The host also decides when a drop comes to rest and starts blinking (`EVENT_DROP_STATE`: level, name, state, time,
+place). A client's copy has its life set to -1, so it never expires by itself; it goes when the host's is gone.
+
 The host announces itself (a 1-byte `EVENT_DROP`) to each player that enters the level; a client keeps making its own
 drops until it hears that, so a host with `CRASH_MP_DROPS=0` leaves the clients as they were. A level load clears the
 tables, and the host sends no removals while its level unloads.

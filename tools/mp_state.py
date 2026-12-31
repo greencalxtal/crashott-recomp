@@ -66,6 +66,9 @@ L = {
     "late_ms": 700, "hp_ms": 1500, "gone_ms": 2500, "loose_ms": 1000,  # a collectable on one machine only: about 1 s to arrive
     "visible_ms": 1000, "state_ms": 2500, "stat_ms": 3000,
     "target_ms": 1500,
+    "drop_near": 2.0, "drop_flight_ms": 150,  # a collectable in flight or at rest (states 1-3): where the host has it
+    "drop_rest": 0.5, "drop_rest_ms": 500,
+    "drop_blink_ms": 250, "drop_gone_ms": 300,  # plus 2 x lag, as the window of the other detectors
 }
 
 
@@ -143,7 +146,8 @@ def read_state(path, role):
                     if not all(map(math.isfinite, f)):  # a moment at a level's start; place() reports one that stays
                         side.broken[p[2]].append(int(p[1]))
                         continue
-                    side.rows[p[2]].append(Row(int(p[1]), p[2], p[3], p[4], tuple(f[:3]), tuple(f[3:6]), f[6], p[12],
+                    side.rows[p[2]].append(Row(int(p[1]), p[2], p[3], p[4], tuple(f[:3]), tuple(f[3:6]), f[6],
+                                               p[12].lstrip("0") or "0",  # mp_watch writes no tree as 00000000
                                                int(p[13]), float(p[14]), int(p[15]), float(p[16]), float(p[17]),
                                                int(p[18]), p[19], int(p[20])))
                 elif p[0] == "D":
@@ -683,6 +687,51 @@ def props(p):
             p.add("prop", "fail", p.client.rows[name][0], a, b, worst, 1.0, f"up to {worst:.1f} from its place on the host for {(b - a) / 1000:.1f} s")
 
 
+def drop_path(p):
+    """A dropped collectable (it passes through state 1) on both machines: where it lies, when it blinks and when it
+    goes are the same on both. Judged up to the first pickup (state 4 or 5) on either side: that is the host's to say."""
+    lag = p.delay - L["delay"]  # 2 x the run's lag
+    for name in p.both({COLLECTABLE}):
+        if not any(r.state == 1 for side in (p.host, p.client) for r in side.rows[name]):
+            continue
+        picked = [r.t for side in (p.host, p.client) for r in side.rows[name] if r.state in (4, 5)]
+        end = min(picked, default=p.t1)
+
+        def judged(t):
+            return p.t0 < t < min(p.t1, end) and not p.quiet(t)
+
+        samples = []  # (t, state, distance from the host's rows), the view being the client's
+        for row in p.client.rows[name]:
+            if judged(row.t) and row.state in (1, 2, 3):
+                refs = p.host.window(name, row.t - p.delay, row.t + 50)
+                if refs:
+                    samples.append((row.t, row.state, min(math.dist(r.pos, row.pos) for r in refs)))
+        for a, b, worst in lasting([(t, d > L["drop_near"], d) for t, _, d in samples], L["drop_flight_ms"], SILENT):
+            p.add("drop_path", "fail", p.client.rows[name][0], a, b, worst, L["drop_near"],
+                  f"up to {worst:.1f} from where the host has it, flying or at rest, for {(b - a) / 1000:.1f} s")
+        for a, b, worst in lasting([(t, s == 3 and d > L["drop_rest"], d) for t, s, d in samples], L["drop_rest_ms"], SILENT):
+            p.add("drop_path", "fail", p.client.rows[name][0], a, b, worst, L["drop_rest"],
+                  f"at rest {worst:.1f} from where the host has it for {(b - a) / 1000:.1f} s")
+
+        def moments(side, test):  # the times a row starts to pass the test, judged only
+            out, before = [], None
+            for row in side.rows[name]:
+                if judged(row.t) and test(row, before):
+                    out.append(row.t)
+                before = row
+            return out
+
+        blinks = {side.role: moments(side, lambda r, b: r.state == 6 and (b is None or b.state != 6)) for side in (p.host, p.client)}
+        gone = {side.role: [t for t in side.gone.get(name, ()) if judged(t)] for side in (p.host, p.client)}
+        for label, times, limit in (("blink", blinks, L["drop_blink_ms"] + lag), ("gone", gone, L["drop_gone_ms"] + lag)):
+            for side, other in ((p.client, "host"), (p.host, "client")):
+                for t in times[side.role]:
+                    near = min((abs(t - u) for u in times[other]), default=None)
+                    if near is None or near > limit:
+                        p.add("drop_path", "fail", side.rows[name][0], t, t, (near or 0) / 1000, limit / 1000,
+                              f"{label} on the {side.role} {(near or 0) / 1000:.2f} s from the {other}'s")
+
+
 def world(p):
     """Mojo and the other counters, cutscenes and rooms."""
     if not p.host.world or not p.client.world:
@@ -724,7 +773,8 @@ def exercised(p):
     p.info["exercised"] = {k: round(v, 1) for k, v in out.items()}
 
 
-DETECTORS = (zone, place, smooth, stuck, frozen, body, hover, accessories, riders, animation, life, props, world, exercised)
+DETECTORS = (zone, place, smooth, stuck, frozen, body, hover, accessories, riders, animation, life, props, drop_path, world,
+             exercised)
 LEGACY = (zone, stuck, frozen, exercised)
 SOLO = (frozen, body, hover, animation, exercised)  # one machine, no client: the game's own behaviour
 

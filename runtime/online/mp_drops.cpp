@@ -28,16 +28,21 @@ PPC_EXTERN_FUNC(sub_82095BB0);  // the launch message's destructor
 PPC_EXTERN_FUNC(sub_82093BE0);  // an actor message (msg, kind, actor, param); kind 2 = "go to param"
 PPC_EXTERN_FUNC(sub_82093C48);  // its destructor
 PPC_EXTERN_FUNC(sub_82090268);  // CActor: sends a message to its behaviours (actor, message)
+PPC_EXTERN_FUNC(sub_821514E0);  // a collectable's state change: (controller, actor, state); the clock is controller+192
 
 namespace
 {
     constexpr uint32_t LAUNCH_R7 = 0x8200213C;  // what the spawn loop passes
-    constexpr uint32_t LAUNCH_KIND = 4, GO_TO_KIND = 2;
+    constexpr uint32_t LAUNCH_KIND = 5, GO_TO_KIND = 2;
     constexpr uint8_t NOBODY = 0xFF;
     constexpr size_t HEAD = 4 + 8 + 1 + 4 + 12 + 12, TEMPLATE_MAX = 63;
     constexpr uint32_t MADE_PER_TICK = 8;
     constexpr uint64_t CREATE_FOR_MS = 2000, KEEP_QUEUED_MS = 60000;
     constexpr uint32_t MISSING_DIGESTS = 3;
+    constexpr size_t STATE_SIZE = 4 + 8 + 1 + 4 + 12;
+    constexpr uint64_t REST_WAIT_MS = 400;  // client: a word "at rest" waits this long for its own copy to come to rest
+    constexpr uint32_t CONTROLLER = 0x1C, C_TIME = 192, C_STATE = 196, C_LIFE = 216;  // actor and controller offsets
+    constexpr uint32_t STATE_REST = 3, STATE_BLINK = 6;
 
     struct Drop
     {
@@ -74,6 +79,19 @@ namespace
     constexpr uint64_t WIN_HOLDS_MS = 6000;          // longer than the host takes to give a claimed item (mp_net.cpp)
     // Claims and takes as they arrive (name, slot or winner), taken by Tick.
     std::vector<std::pair<uint64_t, uint32_t>> g_claimsIn, g_takenIn;
+
+    // The state words of the drops (EVENT_DROP_STATE). Host: the last state seen per drop, and the last word told.
+    struct Word
+    {
+        uint32_t level = 0;
+        uint8_t state = 0;
+        float time = 0, pos[3]{};
+        uint64_t since = 0;    // client: when it came
+        bool applied = false;  // client: done (again once Missing made the drop again)
+    };
+    std::unordered_map<uint64_t, uint8_t> g_hostState;
+    std::unordered_map<uint64_t, Word> g_hostWords;
+    std::unordered_map<uint64_t, Word> g_words;  // client: the host's last word per drop
 
     bool GuestPointer(uint32_t p) { return (p >= 0x40000000 && p < 0x7F000000) || (p >= 0xA0000000 && p < 0xC0000000); }
 
@@ -248,6 +266,9 @@ namespace
             call.r3.u64 = message;
             sub_82093C48(call, base);
         }
+        // Its life runs out on the host only: the host's removal comes as EVENT_GONE (its blinking is the host's word).
+        if (uint32_t controller = LoadBE32(actor + CONTROLLER); GuestPointer(controller))
+            StoreF(controller + C_LIFE, -1.0f);
         if (mp::Trace())
             Log("[mp][drop] made %s %016llX at (%.1f, %.1f, %.1f)", d.tmpl.c_str(), (unsigned long long)d.name,
                 d.pos[0], d.pos[1], d.pos[2]);
@@ -281,6 +302,19 @@ namespace
         PutName(data, name);
         data[8] = uint8_t(winner);
         mp::net::SendEvent(slot, mp::drops::EVENT_TAKEN, data, sizeof(data));
+    }
+
+    // Host, client: a drop's state word (u32 level, u64 name, u8 state, f32 time, 3 f32 place).
+    void SendState(uint32_t slot, uint64_t name, const Word& w)
+    {
+        uint8_t data[STATE_SIZE];
+        Put32(data, w.level);
+        PutName(data + 4, name);
+        data[12] = w.state;
+        PutF(data + 13, w.time);
+        for (int c = 0; c < 3; ++c)
+            PutF(data + 17 + c * 4, w.pos[c]);
+        mp::net::SendEvent(slot, mp::drops::EVENT_DROP_STATE, data, sizeof(data));
     }
 
     void SetWinner(uint64_t name, uint32_t slot)
@@ -365,6 +399,82 @@ namespace
         }
     }
 
+    // Host: a drop that came to rest or started blinking is told to the served clients, once per change of state.
+    void HostStates(const mp::drops::Link& link)
+    {
+        for (uint32_t actor : link.actors())
+        {
+            uint64_t name = link.name(actor);
+            auto it = g_live.find(name);
+            uint32_t controller = LoadBE32(actor + CONTROLLER), xf = LoadBE32(actor + 44);
+            if (it == g_live.end() || !GuestPointer(controller) || !GuestPointer(xf))
+                continue;
+            uint8_t state = uint8_t(LoadBE32(controller + C_STATE));
+            auto prev = g_hostState.find(name);
+            if (prev != g_hostState.end() && prev->second == state)
+                continue;
+            g_hostState[name] = state;
+            if (state != STATE_REST && state != STATE_BLINK)
+                continue;
+            Word w;
+            w.level = it->second.level;
+            w.state = state;
+            w.time = LoadF(controller + C_TIME);
+            for (int c = 0; c < 3; ++c)
+                w.pos[c] = LoadF(xf + 48 + c * 4);
+            g_hostWords[name] = w;
+            for (uint32_t slot = 1; slot < link.players && slot < mp::MAX_PLAYERS; ++slot)
+                if (g_sentTo & (1u << slot))
+                    SendState(slot, name, w);
+            if (mp::Trace())
+                Log("[mp][drop] %016llX state %u at %.1f s (%.1f, %.1f, %.1f)", (unsigned long long)name, unsigned(state),
+                    w.time, w.pos[0], w.pos[1], w.pos[2]);
+        }
+    }
+
+    // Client: the host's last word on each drop, put in place and set the way the host set it. A rest word waits for
+    // this machine's own copy to come to rest, REST_WAIT_MS at most. Not on a drop this machine's player touched or
+    // that the host gave to someone (their copy is taken anyway), nor while this copy is not in play (0, 4, 5).
+    void ApplyWords(PPCContext& ctx, uint8_t* base, const mp::drops::Link& link)
+    {
+        if (!link.place)
+            return;
+        uint64_t now = mp::NowMs();
+        for (auto& [name, w] : g_words)
+        {
+            if (w.applied || w.level != link.level || g_claimed.count(name) || g_winner.count(name))
+                continue;
+            uint32_t actor = FindActor(name);
+            uint32_t controller = actor ? LoadBE32(actor + CONTROLLER) : 0;
+            if (!GuestPointer(controller))
+                continue;
+            uint32_t local = LoadBE32(controller + C_STATE);
+            if (local == 0 || local == 4 || local == 5)
+                continue;
+            if (w.state == STATE_REST && local != STATE_REST && now - w.since < REST_WAIT_MS)
+                continue;
+            link.place(ctx, base, name, w.pos[0], w.pos[1], w.pos[2]);
+            PPCContext call = ctx;
+            call.r3.u64 = controller;
+            call.r4.u64 = actor;
+            call.r5.u64 = w.state;
+            sub_821514E0(call, base);
+            if (w.state == STATE_BLINK)
+                StoreF(controller + C_TIME, w.time);
+            w.applied = true;
+            if (mp::Trace())
+                Log("[mp][drop] %016llX set to state %u (was %u)", (unsigned long long)name, unsigned(w.state),
+                    unsigned(local));
+        }
+    }
+
+    void ForgetStates()
+    {
+        g_hostState.clear();
+        g_hostWords.clear();
+        g_words.clear();
+    }
+
     void ForgetWinners()
     {
         g_winner.clear();
@@ -407,6 +517,7 @@ namespace mp::drops
             // Who just came into this level is told that the host makes the drops (1 byte: the client stops making
             // its own), then gets what lies around (at rest, where it is now). A slot is served only once it could be.
             g_sentTo &= link.inPlay;  // who left the level is served again when it comes back
+            HostStates(link);         // the served clients: a drop at rest or blinking, the word once
             uint32_t fresh = link.inPlay & ~g_sentTo;
             if (!fresh)
                 return;
@@ -430,6 +541,8 @@ namespace mp::drops
                         d.pos[c] = LoadF(xf + 48 + c * 4);
                     d.speed = 0;
                     SendTo(slot, d);
+                    if (auto word = g_hostWords.find(d.name); word != g_hostWords.end())
+                        SendState(slot, d.name, word->second);  // after its drop: the last word it has
                 }
                 g_sentTo |= 1u << slot;
             }
@@ -456,6 +569,7 @@ namespace mp::drops
             Log("[mp][drop] could not make %s %016llX", q.drop.tmpl.c_str(), (unsigned long long)q.drop.name);
             return true;
         });
+        ApplyWords(ctx, base, link);
         if (!g_pendingTaken.empty() && !link.actors().empty())
             ApplyTakes(ctx, base);
     }
@@ -503,6 +617,21 @@ namespace mp::drops
         g_takenIn.push_back({ GetName(data), data[8] });
     }
 
+    void ReceiveState(const uint8_t* data, size_t size)
+    {
+        if (!Enabled() || size < STATE_SIZE)
+            return;
+        Word w;
+        w.level = Get32(data);
+        uint64_t name = GetName(data + 4);
+        w.state = data[12];
+        w.time = GetF(data + 13);
+        for (int c = 0; c < 3; ++c)
+            w.pos[c] = GetF(data + 17 + c * 4);
+        w.since = mp::NowMs();
+        g_words[name] = w;
+    }
+
     void Created(uint8_t* base, uint32_t templateName, uint32_t matrix, uint32_t actor)
     {
         if (!g_spawning || !GuestPointer(actor) || !matrix)  // the matrix and vector are on the game's stack
@@ -524,6 +653,9 @@ namespace mp::drops
     {
         g_live.erase(name);
         g_missing.erase(name);
+        g_hostState.erase(name);
+        g_hostWords.erase(name);
+        g_words.erase(name);
         std::erase_if(g_queue, [&](const Queued& q) { return q.drop.name == name; });
     }
 
@@ -557,6 +689,8 @@ namespace mp::drops
                 g_queue.push_back({ d, mp::NowMs(), 0 });
                 g_winner.erase(name);  // still on the host: whoever was said to have it did not get it
                 g_claimed.erase(name);
+                if (auto word = g_words.find(name); word != g_words.end())
+                    word->second.applied = false;  // made again: the last word goes on it again
                 if (mp::Trace())
                     Log("[mp][drop] %016llX is missing here: made again", (unsigned long long)name);
                 count = 0;
@@ -570,6 +704,10 @@ namespace mp::drops
     {
         g_link.level = level;
         std::erase_if(g_live, [&](const auto& e) { return e.second.level != level; });
+        // Words of this level may come before the level is loaded here (as the drops do): only the others go.
+        std::erase_if(g_words, [&](const auto& e) { return e.second.level != level; });
+        std::erase_if(g_hostWords, [&](const auto& e) { return e.second.level != level; });
+        std::erase_if(g_hostState, [&](const auto& e) { return !g_live.count(e.first); });
         g_taken.clear();
         g_missing.clear();
         g_sentTo = 0;
@@ -582,6 +720,7 @@ namespace mp::drops
         g_missing.clear();
         g_taken.clear();
         g_sentTo = 0;  // g_queue stays: its entries are for the level being loaded
+        ForgetStates();
         ForgetWinners();
     }
 
@@ -599,6 +738,7 @@ namespace mp::drops
         g_missing.clear();
         g_sentTo = 0;
         g_hostCreates = false;
+        ForgetStates();
         ForgetWinners();
         g_link = {};
     }

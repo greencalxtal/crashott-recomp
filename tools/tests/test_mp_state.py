@@ -55,7 +55,7 @@ def rows(role, fault=None):
                     continue
             p, b = i["pos"], i["body"]
             out.append(f"A {ms_} {name} {i['kind']} {i['parent']} {p[0]:.3f} {p[1]:.3f} {p[2]:.3f} {b[0]:.3f} {b[1]:.3f} {b[2]:.3f} "
-                       f"{i['yaw']:.1f} {'AA' if i['node'] else '0'} {i['node']} 0.10 0 {i['hp']} -1 {i['flags']} {i['target']} {i['state']}")
+                       f"{i['yaw']:.1f} {i.get('tree', 'AA' if i['node'] else '0')} {i['node']} 0.10 0 {i['hp']} -1 {i['flags']} {i['target']} {i['state']}")
         if frame % 60 == 0:
             mojo = 100 if not (fault and role == "client") else fault(t, "mojo", 100)
             out.append(f"W {ms_} L1_E1_R1 0 {frame} 21:{mojo}")
@@ -235,6 +235,60 @@ class Detectors(unittest.TestCase):
     def test_mojo(self):
         self.caught("mojo", lambda t, n, i: 90 if n == "mojo" and t > 10 else i)
 
+    def test_no_tree_on_one_side_is_no_move(self):
+        """mp_watch writes 'no tree' as 00000000: on one side only, that is nothing to compare, not a move that is wrong."""
+        def fault(t, name, i):
+            if name == E1 and 5 < t < 15:
+                i["tree"] = "00000000"
+            return i
+        self.assertNotIn("anim", self.failed(self.run_pair(fault)))
+
+    def run_drop(self, host_gone=13000, client_gone=13000, fault=None):
+        """A healthy pair with one dropped collectable; the client's copy may be changed by fault and go later."""
+        with tempfile.TemporaryDirectory() as folder:
+            h, c = Path(folder, "h.tsv"), Path(folder, "c.tsv")
+            h.write_text(rows("host") + coin("host", host_gone))
+            c.write_text(rows("client") + coin("client", client_gone, fault))
+            return ms.analyse(ms.read_state(h, "host"), ms.read_state(c, "client"))
+
+    def test_drop_path_healthy(self):
+        pair = self.run_drop()
+        self.assertNotIn("drop_path", self.failed(pair), ms.text_report(pair))
+
+    def test_drop_path_flight_off(self):
+        """Flying (state 1) 3 units from where the host has it for 0.9 s."""
+        pair = self.run_drop(fault=moved(dx=3.0, when=lambda t: 5 < t < 6))
+        self.assertIn("drop_path", self.failed(pair), ms.text_report(pair))
+
+    def test_drop_path_rest_off(self):
+        """Resting (state 3) 1 unit from where the host has it for 1.5 s: not far enough to be a flight fault."""
+        pair = self.run_drop(fault=moved(dy=1.0, when=lambda t: 7 < t < 8.5))
+        self.assertIn("drop_path", self.failed(pair), ms.text_report(pair))
+
+    def test_drop_path_blink_late(self):
+        """Blinking (state 6) starts 0.5 s after the host's: more than 250 ms."""
+        def late(t, item):
+            if 12 <= t < 12.5 and item["state"] == 6:
+                item["state"] = 3
+            return item
+        pair = self.run_drop(fault=late)
+        self.assertIn("drop_path", self.failed(pair), ms.text_report(pair))
+
+    def test_drop_path_gone_late(self):
+        """Gone 0.5 s after the host: more than 300 ms."""
+        pair = self.run_drop(client_gone=13500)
+        self.assertIn("drop_path", self.failed(pair), ms.text_report(pair))
+
+    def test_drop_path_after_pickup_not_judged(self):
+        """Picked up (state 4) on the client at 9 s, where it is shown 3 units off: after the pickup nothing is judged."""
+        def picked(t, item):
+            if t >= 9:
+                item["state"] = 4
+                item["pos"] = (item["pos"][0] + 3.0, item["pos"][1], item["pos"][2])
+            return item
+        pair = self.run_drop(fault=picked, client_gone=9500)
+        self.assertNotIn("drop_path", self.failed(pair), ms.text_report(pair))
+
     def run_extra(self, host_extra="", client_extra=""):
         """A healthy pair with extra rows on either side (a collectable, say)."""
         with tempfile.TemporaryDirectory() as folder:
@@ -262,6 +316,34 @@ class Detectors(unittest.TestCase):
         pair = self.run_extra(host_extra=glasses)
         self.assertNotIn("missing", self.failed(pair), ms.text_report(pair))
         self.assertTrue(any(f.detector == "missing" and f.level == "warn" for f in pair.found), ms.text_report(pair))
+
+
+DROP = "00000000000000D1"
+
+
+def coin(role, gone=13000, fault=None):
+    """A collectable dropped at 5 s, in one machine's file: flying down to the floor (state 1) until 6 s, resting (3)
+    until 12 s, blinking (6) after that, gone at `gone` ms. fault(t, item) changes the client's copy (item: pos, state)."""
+    out = []
+    for ms_ in range(5000, gone, 100):
+        item = dict(pos=(5.0, 1.0 + 2.0 * max(0, 6000 - ms_) / 1000, 5.0), state=1 if ms_ < 6000 else 3 if ms_ < 12000 else 6)
+        if fault and role == "client":
+            item = fault(ms_ / 1000, item)
+            if item is None:
+                continue
+        x, y, z = item["pos"]
+        out.append(f"A {ms_} {DROP} 82016A6C - {x:.3f} {y:.3f} {z:.3f} {x:.3f} {y:.3f} {z:.3f} 0.0 0 0 0.10 0 10 -1 31 - {item['state']}\n")
+    out.append(f"D {gone} {DROP}\n")
+    return "".join(out)
+
+
+def moved(dx=0.0, dy=0.0, when=lambda t: True):
+    def fault(t, item):
+        if when(t):
+            x, y, z = item["pos"]
+            item["pos"] = (x + dx, y + dy, z)
+        return item
+    return fault
 
 
 def pickup(times, name="00000000000000C1"):

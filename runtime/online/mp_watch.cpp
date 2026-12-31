@@ -25,7 +25,7 @@ namespace
                        RENDER = 0x8201609C, STATE_PROP = 0x8201641C, ATTACHABLE = 0x8200FCFC, CHARACTER_TREE = 0x82010474,
                        TREE = 0x82011B14, ACTOR = 0x820007A4;
     constexpr uint32_t RENDER_REACH = 0x100;
-    constexpr uint32_t ACCESSORY = 0x8201662C, FODDER = 0x82017D5C, CRASH = 0x82016BD4;
+    constexpr uint32_t ACCESSORY = 0x8201662C, FODDER = 0x82017D5C, CRASH = 0x82016BD4, COLLECTABLE = 0x82016A6C;
     constexpr uint64_t STILL_MS = 100, KEEP_MS = 5000, RESCAN_MS = 2000;
     constexpr float NEAR = 60.0f;  // of a player: characters further than this are written like props
 
@@ -401,10 +401,10 @@ namespace mp::watch
             for (uint32_t at : playerPlaces)
                 nearby |= Pointer(at) && std::abs(F(at + 48) - F(xf + 48)) + std::abs(F(at + 56) - F(xf + 56)) < NEAR;
             character = character && (nearby || r.kind == CRASH);
-            // The rest changes seldom: a sixth of it a frame.
+            // The rest changes seldom: a sixth of it a frame. Collectables are every frame: a drop is judged frame by frame.
             Last& last = s.last[name];
             last.seen = now;
-            if (!character && last.written && (s.frame + actor / 16) % 6)
+            if (!character && r.kind != COLLECTABLE && last.written && (s.frame + actor / 16) % 6)
                 continue;
             uint32_t mount = r.kind == CRASH ? MountOf(l) : 0;
             if (!fault.empty())
@@ -449,6 +449,9 @@ namespace mp::watch
                 uint32_t entity = LoadBE32(l.prop + 60), state = Pointer(entity) ? LoadBE32(entity + 20) : 0;  // sub_8214DFC0
                 r.state = Pointer(state) ? int(LoadBE32(state + 64)) : -1;
             }
+            // A collectable: 1-2 flying, 3 resting, 6 blinking, 4/5 picked up.
+            if (r.kind == COLLECTABLE)
+                r.state = int(LoadBE32(l.controller + 196));
             if (fault == "node" && mount && name != "P" + std::to_string(testapi::Slot()))
                 r.node = 1;
             else if (fault == "vanish" && r.stun >= 0)
@@ -462,7 +465,7 @@ namespace mp::watch
                     shown = r.hp, since = now;
                 r.hp = shown;
             }
-            if (last.written && now - last.written < (character ? STILL_MS : KEEP_MS) && Same(r, last.row))
+            if (last.written && now - last.written < (character || r.kind == COLLECTABLE ? STILL_MS : KEEP_MS) && Same(r, last.row))
                 continue;
             Write(name, r, now);
             last.row = r;

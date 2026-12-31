@@ -493,6 +493,18 @@ namespace
         std::unordered_set<uint64_t> hostHad;  // client: items the host's digests have listed
         uint32_t levelDigests = 0;    // client: world digests compared in this level
         std::unordered_map<uint64_t, uint32_t> movedFor;  // client: digests in a row a collectable was off the host's place
+        // Client: a GONE from the host for a name, the host's clock when it was sent and when it came here. Records
+        // sent before that clock are the actor that is gone, not a new one with the same name (ReceiveRecords).
+        struct Gone
+        {
+            uint32_t host = 0;
+            uint64_t at = 0;
+        };
+        std::unordered_map<uint64_t, Gone> goneAt;
+        // Client: an enemy this machine's game deleted without the host's GONE (it died here): when. Its name's
+        // newer records wait (FollowHost) until the host's new actor with that name is clear of it.
+        std::unordered_map<uint64_t, uint64_t> diedHere;
+        std::vector<uint64_t> forgetNext;  // client: names whose latest record is dropped at the next ClientApply
         std::atomic<bool> newSession{ false };  // SetRole (any thread); the game thread starts the streams again
         uint32_t gone = 0;                      // host: slots whose player left (bits)
     };
@@ -848,28 +860,47 @@ namespace
             return GuestPointer(j) && LoadBE32(j) == JACKING_VTABLE && LoadBE32(j + BEHAVIOUR_ACTOR) == actor &&
                    GuestPointer(LoadBE32(j + JACKING_STAMINA)) && GuestPointer(LoadBE32(j + JACKING_MAX));
         };
-        if (auto it = n.jackings.find(actor); it != n.jackings.end() && (!it->second || valid(it->second)))
+        // Only a meter found is kept: the game reuses an actor's address, and a titan can come where none had one.
+        if (auto it = n.jackings.find(actor); it != n.jackings.end() && valid(it->second))
             return it->second;
         uint32_t found = 0;
         for (uint32_t o = 0; o < 0x400 && !found; o += 4)
             if (uint32_t j = LoadBE32(controller + o); valid(j))
                 found = j;
-        n.jackings[actor] = found;
+        if (found)
+            n.jackings[actor] = found;
         return found;
     }
 
-    // The host's stun meter on this machine's titan, through the game's own change of it (sub_8211FD78), so
-    // it falls stunned as from hits. Only downwards: each machine's titan recovers by itself.
+    // This machine's player hit that actor just now.
+    bool OwnHit(Net& n, uint32_t actor)
+    {
+        auto it = n.lastHit.find(actor);
+        return it != n.lastHit.end() && it->second.player == 0 && mp::NowMs() - it->second.at < OWN_HIT_MS;
+    }
 
+    // The host's stun meter on this machine's titan, through the game's own change of it (sub_8211FD78), so
+    // it falls stunned as from hits, and rises to the host's where this machine is lower (not over its own hit, which
+    // the host has not seen yet). State 2 (stunned here) is left to the game: it is not forced to end.
     void ApplyStun(PPCContext& ctx, uint8_t* base, Net& n, uint32_t actor, float stun)
     {
         uint32_t jacking = stun < 0 ? 0 : FindJacking(n, actor);
-        if (!jacking || LoadBE32(jacking + JACKING_STATE) != 0)
+        if (!jacking || LoadBE32(jacking + JACKING_STATE) == 2)
             return;
         float local = LoadF(LoadBE32(jacking + JACKING_STAMINA));
         float wanted = stun * LoadF(LoadBE32(jacking + JACKING_MAX));
-        if (local - wanted <= 0.01f)
+        bool lower = local - wanted > 0.01f;
+        bool raise = wanted - local > 0.01f;
+        if (raise)
+        {
+            uint64_t name = NameOf(actor);
+            auto predicted = n.predictedUntil.find(name);
+            bool own = OwnHit(n, actor) || (predicted != n.predictedUntil.end() && mp::NowMs() < predicted->second);
+            raise = !own;
+        }
+        if (!lower && !raise)
             return;
+        uint32_t stateBefore = LoadBE32(jacking + JACKING_STATE);
         PPCContext call = ctx;
         call.r3.u64 = jacking;
         call.f1.f64 = double(wanted) - local;
@@ -877,7 +908,8 @@ namespace
         sub_8211FD78(call, base);
         n.applyingStun = false;
         if (mp::Trace())
-            Log("[mp] client: %08X stun meter %.1f -> %.1f (host)", actor, local, wanted);
+            Log("[mp] client: %08X stun meter %.1f -> %.1f (host %.2f), state %u -> %u", actor, local, wanted, stun,
+                stateBefore, LoadBE32(jacking + JACKING_STATE));
     }
 
     constexpr uint64_t BROKEN_HOLD_MS = 1500, ZERO_WAIT_MS = 400;
@@ -1232,7 +1264,7 @@ namespace
             float max = LoadF(LoadBE32(jacking + JACKING_MAX));
             if (state == 2)
                 r.stun = 0.0f;
-            else if (state == 0 && max > 0)
+            else if ((state == 0 || state == 1) && max > 0)  // 1: recovering, its meter rises as the host's does
                 r.stun = std::max(LoadF(LoadBE32(jacking + JACKING_STAMINA)) / max, 0.001f);
         }
         r.flags = 0;
@@ -1358,9 +1390,14 @@ namespace
 
     void ReceiveGone(Net& n, const uint8_t* data, size_t size)
     {
-        if (n.role != Role::Client || size < 8)
+        if (n.role != Role::Client || size < 12)
             return;
         uint64_t name = (uint64_t(Get32(data)) << 32) | Get32(data + 4);
+        // The host's clock when it sent this, and this machine's when it came: records the host sent before that
+        // clock are the actor that is gone (ReceiveRecords). Its death here is the host's now, not ours.
+        n.goneAt[name] = { Get32(data + 8), mp::NowMs() };
+        n.diedHere.erase(name);
+        mp::follow::Drop(name);
         mp::drops::Gone(name);
         for (uint32_t actor : Actors())
             if (NameOf(actor) == name)
@@ -1478,6 +1515,8 @@ namespace
                 ReceiveGone(n, data, size);
             else if (type == mp::drops::EVENT_DROP && n.role == Role::Client)
                 mp::drops::Receive(data, size);
+            else if (type == mp::drops::EVENT_DROP_STATE && n.role == Role::Client)
+                mp::drops::ReceiveState(data, size);
             else if (type == mp::drops::EVENT_CLAIM)
             {
                 if (n.role == Role::Host)
@@ -2412,9 +2451,9 @@ namespace
         for (const auto& [name, h] : host)
         {
             auto it = local.find(name);
-            if (h.kind != COLLECTABLE_VTABLE || it == local.end())
+            if (h.kind != COLLECTABLE_VTABLE || it == local.end() || mp::drops::Knows(name))
             {
-                n.movedFor.erase(name);
+                n.movedFor.erase(name);  // a host's drop is put at rest by its state words (mp_drops.cpp)
                 continue;
             }
             float dx = h.pos[0] - it->second.pos[0], dy = h.pos[1] - it->second.pos[1], dz = h.pos[2] - it->second.pos[2];
@@ -2686,6 +2725,9 @@ namespace
             {
                 Record r;
                 r.name = (uint64_t(Get32(p)) << 32) | Get32(p + 4);
+                // Sent before the host's GONE for this name: the actor that is gone, not the new one with its name.
+                if (auto gone = n.goneAt.find(r.name); gone != n.goneAt.end() && int32_t(Get32(buffer + 12) - gone->second.host) <= 0)
+                    continue;
                 for (int k = 0; k < 12; ++k)
                 {
                     uint32_t bits = Get32(p + 8 + k * 4);
@@ -2830,6 +2872,14 @@ namespace
     // and in a cutscene.
     void FollowHost(PPCContext& ctx, uint8_t* base, Net& n, uint32_t actor, uint64_t name, const Record& r)
     {
+        // This name died here (ActorDeleted) less than 2 s ago and the host has not said it is gone: this actor is
+        // the game's, not the host's (its samples are the dead one's).
+        if (auto died = n.diedHere.find(name); died != n.diedHere.end() && mp::NowMs() - died->second < 2000)
+        {
+            mp::follow::Release(name);
+            mp::actions::Free(actor);
+            return;
+        }
         if (mp::actions::RiderOf(actor) >= 0)
         {
             mp::follow::Release(name);
@@ -2925,6 +2975,10 @@ namespace
 
     void ClientApply(PPCContext& ctx, uint8_t* base, Net& n)
     {
+        // Enemies this machine's game deleted (ActorDeleted): their samples are not the next actor's.
+        for (uint64_t name : n.forgetNext)
+            n.latest.erase(name);
+        n.forgetNext.clear();
         if (n.latest.empty())
             return;
         // An actor the host removed (a dead enemy, a pickup taken) is no longer in its snapshots.
@@ -3187,13 +3241,6 @@ namespace mp
     }
 
     uint64_t SessionName(uint32_t actor) { return NameOf(actor); }
-
-    // This machine's player hit that actor just now.
-    bool OwnHit(Net& n, uint32_t actor)
-    {
-        auto it = n.lastHit.find(actor);
-        return it != n.lastHit.end() && it->second.player == 0 && NowMs() - it->second.at < OWN_HIT_MS;
-    }
 
     // A client's own drain of a titan's stun meter, to the host.
     void SendStun(uint32_t actor, double delta)
@@ -3909,6 +3956,9 @@ namespace mp
             memset(n.remoteInPlay, 0, sizeof(n.remoteInPlay));  // where they were in the last level
         }
         mp::follow::Reset();
+        n.goneAt.clear();
+        n.diedHere.clear();
+        n.forgetNext.clear();
         n.lastSequence = 0;
         n.level = LoadBE32(LEVEL_MANAGERS + LEVEL_INDEX) + 1;
         n.elsewhereSince = 0;
@@ -3980,6 +4030,9 @@ namespace mp
                 Events(i).Reset(), mp::actions::PlayerLeft(i);
             mp::objectives::SessionChanged();
             mp::drops::SessionReset();
+            n.goneAt.clear();
+            n.diedHere.clear();
+            n.forgetNext.clear();
             n.hostHad.clear();
             g_alias.clear();
             n.gone = 0;
@@ -4327,6 +4380,25 @@ namespace
         n.pendingRemove.push_back(name);
     }
 
+    // Client: a drop goes to a place through its physics (or its transform), as MoveCollectables puts one.
+    bool PlaceDrop(PPCContext& ctx, uint8_t* base, uint64_t name, float x, float y, float z)
+    {
+        for (uint32_t actor : Actors())
+            if (NameOf(actor) == name)
+            {
+                if (uint32_t physics = FindPhysics(N(), actor))
+                    TeleportPhysics(ctx, base, physics, x, y, z);
+                else if (uint32_t xf = LoadBE32(actor + 44); GuestPointer(xf))
+                {
+                    StoreF(xf + 48, x);
+                    StoreF(xf + 52, y);
+                    StoreF(xf + 56, z);
+                }
+                return true;
+            }
+        return false;
+    }
+
     mp::drops::Link DropsLink(Net& n)
     {
         mp::drops::Link link;
@@ -4347,6 +4419,7 @@ namespace
         link.playerActor = &PlayerActor;
         link.bring = &BringDrop;
         link.remove = &RemoveDrop;
+        link.place = &PlaceDrop;
         return link;
     }
 }
@@ -4572,12 +4645,24 @@ namespace mp::net
             mp::drops::Gone(name);
             if (g_unloading)
                 return;  // arriving late, it could take a level item of the new load with the same name
-            uint8_t data[8];
+            // 12 bytes: the name, then this machine's clock (NowMs, as the records' header) when it was sent.
+            uint8_t data[12];
             for (int i = 0; i < 8; ++i)
                 data[i] = uint8_t(name >> (56 - i * 8));
+            Put32(data + 8, uint32_t(mp::NowMs()));
             for (uint32_t k = 1; k < n.players; ++k)
                 mp::net::SendEvent(k, EVENT_GONE, data, sizeof(data));
             return;
+        }
+        if (LoadBE32(controller) == FODDER_VTABLE)
+        {
+            // Client: an enemy this machine's game deleted. Its newer records are dropped (ClientApply), and unless
+            // the host's GONE came for it just now, it died here: the next actor with its name waits (FollowHost).
+            uint64_t name = NameOf(actor), now = mp::NowMs();
+            n.forgetNext.push_back(name);
+            auto gone = n.goneAt.find(name);
+            if (gone == n.goneAt.end() || now - gone->second.at >= 2000)
+                n.diedHere[name] = now;
         }
         if (n.removing || LoadBE32(controller) != COLLECTABLE_VTABLE)
             return;

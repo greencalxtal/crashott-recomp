@@ -16,31 +16,32 @@ Cómo se comprueba cada cambio: [online-testing.md](online-testing.md). Cómo fu
 | 2 | Distancia máxima entre jugadores y cuenta atrás para volver | Implementada, probada en un PC |
 | 3 | Cinemáticas: las ven los dos | Inicio de nivel probado; mitad de nivel solo leído en el código |
 
-## Estado actual (31 de diciembre de 2026)
+## Estado actual (31 de diciembre de 2026, ronda de desincronizaciones)
 
-Todo probado en un solo PC, con dos o tres juegos a la vez.
+Todo probado en un solo PC. Protocolo 17: los dos ordenadores necesitan la misma versión. Sin commit.
 
 **Funciona** (prueba):
 
-- Los 23 tipos de enemigo, titán y jefe en el mismo sitio, altura y giro en las dos pantallas
-  (`tests/online/entities_*.mpt`). Los titanes dejaban de seguir al host al llegar a 0 de vida, que no los mata, y
-  los que disparan (Parafox, Stinky, Eelectric: clase `Projectile`) no se sincronizaban.
-- Objetos sueltos creados y repartidos por el host, sin cobros dobles (`drops_*`).
-- Cambiar de nivel, morir y volver, 6 s de parón de un lado (`death`, `stall`).
+- Los 23 tipos de enemigo, titán y jefe en el mismo sitio (`entities_*.mpt`; tras esta ronda solo se repitió L4_E2).
+- Objetos sueltos: el host los crea y reparte, y decide dónde reposan y cuándo parpadean; el cliente los lanza bien
+  (`drops_rest`, `drops_shared`, `drops_race`, también con latencia en `drops_rest`).
+- Barra de aturdimiento de los titanes (`entities_L4_E2`, `shared_fight`).
+- El 15-26 % de "animaciones distintas" era un error del detector.
 
-**Falla, por prioridad:**
+**Falla o sin confirmar, por prioridad:**
 
-1. Sin recorrer la mayoría de niveles con el arreglo de titanes: el recorrido (`play --level`) se paró en L2_E4.
-2. `quick` y `full` suspenden por animaciones de enemigos pequeños (15-26 % de las muestras): al aparecer, el cliente
-   los anima por su cuenta hasta que el del host hace su primer movimiento. El analizador antiguo no lo veía.
-3. Intermitente: un enemigo pequeño recreado al alejarse el host queda en otro sitio en el cliente (1 de 3 `quick`).
-4. La barra de aturdimiento de un titán difiere a veces. Las piezas móviles del escenario (`BreakingDamager`, L4_E2)
-   van desfasadas hasta 10 unidades. Cada máquina lanza sus propios disparos.
-5. Cinemáticas, vídeos y pantallas de fin de nivel en línea: sin probar. El progreso solo se guarda en el host.
-6. Sin probar: dos PC reales con este código, Windows, montar titanes distintos de Spike, peleas de jefe.
+1. Sin recorrer la mayoría de niveles (`play --level` se paró en L2_E4).
+2. El cliente se cerró 1 vez de 4 en `drops_return` (`sub_822F4EB8`, lee 0x18, al volver al nivel con cinemática).
+   En la línea base no salió en 2 pasadas. Causa sin saber.
+3. `quick` y `full` en rojo: un Strong con `hp`/`anim` hacia t=70 s (ya estaba) y algún objeto suelto distinto
+   (parpadeo, 0,6-1 unidades en reposo, o uno que solo tiene el host al final).
+4. Crash P1 invisible al volver de otro nivel o reiniciar (`drops_return`, `drops_restart`; ya estaba).
+5. `entities_L4_E2`: piezas móviles desfasadas hasta 10 unidades (`BreakingDamager`); un jugador salta en una pantalla y
+   no en la otra (`jump`), sin comparar con la línea base.
+6. Enemigo recreado en otro sitio: arreglado en el código; no ha salido, pero era intermitente.
+7. Cinemáticas, vídeos, fin de nivel, dos PC reales, Windows: sin probar. El progreso solo se guarda en el host.
 
-**Siguiente paso:** recorrer los niveles que faltan y arreglar solo lo que impida terminar la partida
-([online-drops-cases.md](online-drops-cases.md) queda detrás).
+**Siguiente paso:** recorrer los niveles que faltan y arreglar solo lo que impida terminar la partida.
 
 ## Fase 1: dos ordenadores reales
 

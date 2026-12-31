@@ -1,0 +1,18 @@
+# level: L1_E1
+# timeout: 200
+# client_delay: 8
+# description: the enemies' drops left lying (nobody collects them): where they rest, when they blink and when they go, on both machines
+# require: deaths=5
+teleport host -57 -2 40
+wait client timeout 90
+together
+teleport all -58.5 -1 64
+lua all dev.objective("MpDE", function(o) for i = 1, 5 do o:DO_SpawnEnemy("MpDEGroup", "MpDEEnemy" .. i, "Characters:Chiratta", "NIS_20", "", 20, false) end end)
+sleep 3
+lua host local s = objectManager:lookupObject(":Streamer") for i, v in ipairs({ {-60, -1, 72}, {-54, -1, 72}, {-57, -1, 70}, {-61, -1, 75}, {-54, -1, 69} }) do local n = "MpDEEnemy" .. i local a = s:GetActorByName(n) or s:GetActorByName("ref_" .. n) if a then a.m_BehaviourController.m_PhysicsBehaviour:Teleport(tovector(v[1], v[2] + 0.5, v[3])) end end
+wait fodder >= 5 timeout 10
+teleport all -57 -2 40
+sleep 3
+killall host fodder
+sleep 12
+checkpoint rest

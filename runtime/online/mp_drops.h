@@ -19,6 +19,9 @@ namespace mp::drops
     constexpr uint8_t EVENT_CLAIM = 29;
     // host -> clients: u64 name, u8 winner slot. Sent once per drop; a claimant that lost is told again.
     constexpr uint8_t EVENT_TAKEN = 30;
+    // host -> clients: u32 level, u64 name, u8 state (3 = at rest, 6 = blinking), f32 time (its state's clock), 3 f32
+    // place. Sent once when a drop comes to rest and once when it starts blinking; a late client gets the last one.
+    constexpr uint8_t EVENT_DROP_STATE = 31;
 
     // What mp_net.cpp knows, given every tick (the hooks run inside the game, without it).
     struct Link
@@ -36,6 +39,8 @@ namespace mp::drops
         // from its flight (its removal, as a client's collectable that the host lacks).
         bool (*bring)(PPCContext& ctx, uint8_t* base, uint64_t name, uint32_t playerIndex) = nullptr;
         void (*remove)(uint64_t name) = nullptr;
+        // Puts the item at that place through its physics (as the host's collectables are moved).
+        bool (*place)(PPCContext& ctx, uint8_t* base, uint64_t name, float x, float y, float z) = nullptr;
     };
 
     bool Enabled();  // CRASH_MP_DROPS=0: each machine drops its own, as before
@@ -46,6 +51,7 @@ namespace mp::drops
     void Receive(const uint8_t* data, size_t size);  // client: EVENT_DROP (1 byte: the host makes the drops)
     void ReceiveClaim(uint32_t slot, const uint8_t* data, size_t size);  // host: EVENT_CLAIM from that slot
     void ReceiveTaken(const uint8_t* data, size_t size);                 // client: EVENT_TAKEN
+    void ReceiveState(const uint8_t* data, size_t size);                 // client: EVENT_DROP_STATE
 
     // The game made a generated object (sub_821363E8): template = its name's guest string, matrix = its place.
     void Created(uint8_t* base, uint32_t templateName, uint32_t matrix, uint32_t actor);

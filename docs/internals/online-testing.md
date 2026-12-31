@@ -83,6 +83,7 @@ Reglas:
 | `drops_shared` | sin medir | Objetos de nivel (mojo, máscara dorada) recogidos solo por el host y solo por el cliente; luego los objetos que sueltan los enemigos muertos, recogidos por los dos. Termina con punto de control. |
 | `drops_race` | sin medir | Los dos teletransportados sobre el mismo objeto a la vez (`both`), tres objetos uno tras otro. Solo uno lo recibe. Luego tres enemigos sueltan objetos y los dos van a por cada uno a la vez (`both collect`). |
 | `drops_restart` | sin medir | Los enemigos sueltan objetos que se quedan en el suelo; el host vuelve a cargar L1_E1 (`level host`). Lo del cliente tras la recarga debe coincidir. |
+| `drops_rest` | sin medir | Los objetos se quedan en el suelo sin que nadie los recoja hasta desaparecer. Sitio, parpadeo y borrado deben coincidir (`drop_path`). |
 | `drops_return` | sin medir | Los enemigos sueltan objetos; el cliente va a L2_E1 y vuelve a L1_E1 (`level client`). Debe ver lo mismo que el host. Requiere `levels=2`. |
 | `play` | ~5 min | Un nivel de principio a fin con `autoplay 240 8 20 0` en los dos juegos (sin observar, punto de control cada 20 s, y uno final). Compara los puntos de control como cualquier escenario; además la sección Playthrough dice los niveles que cargó cada lado, los fallos fatales y la espera donde se quedó el objetivo. |
 
