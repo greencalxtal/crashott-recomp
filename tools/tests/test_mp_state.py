@@ -145,6 +145,45 @@ class Detectors(unittest.TestCase):
     def test_jump(self):
         self.caught("jump", lambda t, n, i: shift([E1], dx=1.2 * (int(t) % 2), body=True)(t, n, i))
 
+    def test_charge_is_not_a_jump(self):
+        """P1 charges: 26 units/s on the host (what it shows) and 19 on its own machine (the client). Motion, not a jump."""
+        real = world
+
+        def path(t):  # the host's picture: 26 units/s from 5 s to 10 s, then still
+            return 3.0 + 26.0 * min(max(t - 5, 0), 5)
+
+        def charged(t):
+            s = real(t)
+            s["P1"] = (CRASH, "-", (path(t), 0.0, 2.0), 0.0, WALK, 30)
+            return s
+
+        def own(t, name, i):  # its own machine: 19 units/s
+            if name == "P1":
+                i["pos"] = i["body"] = (3.0 + 19.0 * min(max(t - 5, 0), 5), 0.0, 2.0)
+            return i
+        with mock.patch.dict(globals(), world=charged):
+            pair = self.run_pair(own)
+            self.assertNotIn("jump", self.failed(pair), ms.text_report(pair))
+            with mock.patch.dict(ms.L, {"jump_own_share": 99.0}):  # the same run without the rule: it is a jump
+                self.assertIn("jump", self.failed(self.run_pair(own)))
+
+    def test_still_player_jumping_on_the_client_is_a_jump(self):
+        real = world
+
+        def still(t):
+            s = real(t)
+            s["P0"] = (CRASH, "-", (0.0, 0.0, 0.0), 90.0, WALK, 30)
+            return s
+        with mock.patch.dict(globals(), world=still):
+            pair = self.run_pair(lambda t, n, i: shift(["P0"], dx=1.2 * (int(t) % 2), body=True)(t, n, i))
+        self.assertIn("jump", self.failed(pair), ms.text_report(pair))
+
+    def test_moving_piece_late_by_8_seconds_fails(self):
+        self.assertIn("mover", self.failed(self.run_piece(late=8.0)))
+
+    def test_moving_piece_late_by_100_ms_passes(self):
+        self.assertNotIn("mover", self.failed(self.run_piece(late=0.1)))
+
     def test_stuck_and_treadmill(self):
         held = {}
 
@@ -255,6 +294,30 @@ class Detectors(unittest.TestCase):
         pair = self.run_drop()
         self.assertNotIn("drop_path", self.failed(pair), ms.text_report(pair))
 
+    def run_rest(self, host_rest, end_off):
+        """The client's copy lies from 6 s, 1 unit off; the host's comes to rest at host_rest ms; after it the client's is end_off away."""
+        def lines(role):
+            out = []
+            for ms_ in range(5000, 13000, 100):
+                resting = ms_ >= (host_rest if role == "host" else 6000)
+                x = 5.0 if role == "host" else 6.0 if ms_ < host_rest + 100 else 5.0 + end_off
+                state = 6 if ms_ >= 12000 else 3 if resting else 2 if ms_ >= 5500 else 1
+                out.append(f"A {ms_} {DROP} 82016A6C - {x:.3f} 1.000 5.000 {x:.3f} 1.000 5.000 0.0 0 0 0.10 0 10 -1 31 - {state}\n")
+            return "".join(out) + f"D 13000 {DROP}\n"
+        with tempfile.TemporaryDirectory() as folder:
+            h, c = Path(folder, "h.tsv"), Path(folder, "c.tsv")
+            h.write_text(rows("host") + lines("host"))
+            c.write_text(rows("client") + lines("client"))
+            return ms.analyse(ms.read_state(h, "host"), ms.read_state(c, "client"))
+
+    def test_drop_path_client_rests_first(self):
+        pair = self.run_rest(host_rest=6900, end_off=0.0)
+        self.assertNotIn("drop_path", self.failed(pair), ms.text_report(pair))
+
+    def test_drop_path_stays_off_after_both_rest(self):
+        self.assertIn("drop_path", self.failed(self.run_rest(host_rest=6900, end_off=1.0)))
+
+
     def test_drop_path_flight_off(self):
         """Flying (state 1) 3 units from where the host has it for 0.9 s."""
         pair = self.run_drop(fault=moved(dx=3.0, when=lambda t: 5 < t < 6))
@@ -288,6 +351,14 @@ class Detectors(unittest.TestCase):
             return item
         pair = self.run_drop(fault=picked, client_gone=9500)
         self.assertNotIn("drop_path", self.failed(pair), ms.text_report(pair))
+
+    def run_piece(self, late):
+        """A healthy pair plus a moving piece; the client shows it `late` seconds behind."""
+        with tempfile.TemporaryDirectory() as folder:
+            h, c = Path(folder, "h.tsv"), Path(folder, "c.tsv")
+            h.write_text(rows("host") + piece("host"))
+            c.write_text(rows("client") + piece("client", late))
+            return ms.analyse(ms.read_state(h, "host"), ms.read_state(c, "client"))
 
     def run_extra(self, host_extra="", client_extra=""):
         """A healthy pair with extra rows on either side (a collectable, say)."""
@@ -344,6 +415,20 @@ def moved(dx=0.0, dy=0.0, when=lambda t: True):
             item["pos"] = (x + dx, y + dy, z)
         return item
     return fault
+
+
+PIECE = "%016X" % 0xB1
+
+
+def piece(role, late=0.0):
+    """A moving piece of the level (kind 820168AC) swinging 4 units each side, a row every 100 ms. The client
+    shows it `late` seconds behind where the host has it."""
+    out = []
+    for ms_ in range(0, SECONDS * 1000, 100):
+        t = ms_ / 1000 - (late if role == "client" else 0.0)
+        x = 4 * math.sin(t * 0.5)
+        out.append(f"A {1000 + ms_} {PIECE} 820168AC - {x:.3f} 0.000 0.000 {x:.3f} 0.000 0.000 0.0 0 0 0.10 0 10 -1 31 - -1\n")
+    return "".join(out)
 
 
 def pickup(times, name="00000000000000C1"):

@@ -69,6 +69,9 @@ L = {
     "drop_near": 2.0, "drop_flight_ms": 150,  # a collectable in flight or at rest (states 1-3): where the host has it
     "drop_rest": 0.5, "drop_rest_ms": 500,
     "drop_blink_ms": 250, "drop_gone_ms": 300,  # plus 2 x lag, as the window of the other detectors
+    "jump_own_ms": 350, "jump_own_share": 0.6,  # a player's jump the reference made itself (own_speed) is no jump
+    "mover_reach": 1.0, "mover_dist": 2.0, "mover_ms": 1500,  # a moving piece: the client's place vs the host's lately
+    "mover_enter_ms": 5000, "mover_ahead_ms": 100,
 }
 
 
@@ -359,6 +362,21 @@ def place(p):
                     p.add(detector, "fail", view.rows[name][0], a, b, worst, lim, f"on the {view.role}: up to {worst:.2f} {what} for {(b - a) / 1000:.1f} s")
 
 
+def own_speed(p, name, t):
+    """The fastest the reference moved around t (units/s), between two of its rows 30 to 60 ms apart; 0 if none."""
+    ref = p.reference(name, p.t0)[0]
+    rows = [r for r in ref.rows.get(name, ()) if t - L["jump_own_ms"] <= r.t <= t + L["jump_own_ms"]]
+    best = 0.0
+    for i, a in enumerate(rows):
+        for b in rows[i + 1:]:
+            dt = b.t - a.t
+            if dt > 60:
+                break
+            if dt >= 30:
+                best = max(best, math.dist(a.pos, b.pos) / dt * 1000)
+    return best
+
+
 def smooth(p):
     """Jumps and to-and-fro on screen that the reference does not have."""
     total = {}
@@ -370,6 +388,9 @@ def smooth(p):
                     if (p.reference(name, p.t0)[0] is side) != own:
                         continue
                     n, k, secs, bursts = motion(p, side, name)
+                    if label == "players" and not own:  # a jump the reference made too (a charge) is motion, not a jump
+                        bursts = [b for b in bursts if own_speed(p, name, b[0]) < L["jump_own_share"] * b[1]]
+                        n = len(bursts)
                     jumps, turns, moving = jumps + n, turns + k, moving + secs
                     worst += [(name, *b) for b in bursts]
             total[label, own] = (jumps, turns, moving)
@@ -709,27 +730,64 @@ def drop_path(p):
         for a, b, worst in lasting([(t, d > L["drop_near"], d) for t, _, d in samples], L["drop_flight_ms"], SILENT):
             p.add("drop_path", "fail", p.client.rows[name][0], a, b, worst, L["drop_near"],
                   f"up to {worst:.1f} from where the host has it, flying or at rest, for {(b - a) / 1000:.1f} s")
-        for a, b, worst in lasting([(t, s == 3 and d > L["drop_rest"], d) for t, s, d in samples], L["drop_rest_ms"], SILENT):
+        rest = []  # by time (what lies still writes few rows), once the host's copy has been at rest for p.delay
+        for t in range(int(p.t0), int(min(p.t1, end)), 50):
+            mine = p.client.at(name, t)
+            if mine and mine.state == 3 and judged(t):
+                refs = p.host.window(name, t - p.delay, t)
+                if refs and all(r.state in (3, 6) for r in refs):
+                    d = min(math.dist(r.pos, mine.pos) for r in refs)
+                    rest.append((t, d > L["drop_rest"], d))
+        for a, b, worst in lasting(rest, L["drop_rest_ms"]):
             p.add("drop_path", "fail", p.client.rows[name][0], a, b, worst, L["drop_rest"],
                   f"at rest {worst:.1f} from where the host has it for {(b - a) / 1000:.1f} s")
 
-        def moments(side, test):  # the times a row starts to pass the test, judged only
+        def moments(side, test):  # the times a row starts to pass the test
             out, before = [], None
             for row in side.rows[name]:
-                if judged(row.t) and test(row, before):
+                if test(row, before):
                     out.append(row.t)
                 before = row
             return out
 
         blinks = {side.role: moments(side, lambda r, b: r.state == 6 and (b is None or b.state != 6)) for side in (p.host, p.client)}
-        gone = {side.role: [t for t in side.gone.get(name, ()) if judged(t)] for side in (p.host, p.client)}
+        gone = {side.role: list(side.gone.get(name, ())) for side in (p.host, p.client)}
         for label, times, limit in (("blink", blinks, L["drop_blink_ms"] + lag), ("gone", gone, L["drop_gone_ms"] + lag)):
             for side, other in ((p.client, "host"), (p.host, "client")):
                 for t in times[side.role]:
+                    if not judged(t):
+                        continue  # the other side's may be just past the edge of what is judged: it still matches
                     near = min((abs(t - u) for u in times[other]), default=None)
                     if near is None or near > limit:
                         p.add("drop_path", "fail", side.rows[name][0], t, t, (near or 0) / 1000, limit / 1000,
                               f"{label} on the {side.role} {(near or 0) / 1000:.2f} s from the {other}'s")
+
+
+MOVER = "820168AC"  # a piece of the level that moves on its own (its class is not named in the code yet)
+
+
+def mover(p):
+    """A moving piece the client shows where the host had it more than a moment ago: far from every place the host
+    had it in the window [t - delay, t + 100 ms]. Judged only where both sides have it, and not in the first moments."""
+    for name in p.both({MOVER}):
+        if reach([r for r in p.host.rows[name] if p.usable(r)]) <= L["mover_reach"]:
+            continue
+        samples = []
+        for t in range(max(p.t0, p.client.born + L["mover_enter_ms"]), p.t1 + 1, 50):
+            row = p.client.at(name, t)
+            if row is None or p.quiet(t):
+                continue
+            row = row._replace(t=t)
+            if not p.usable(row):
+                continue
+            ahead = [r for r in p.host.window(name, t - p.delay, t + L["mover_ahead_ms"]) if p.usable(r)]
+            if not ahead:
+                continue
+            d = min(math.dist(r.pos, row.pos) for r in ahead)
+            samples.append((t, d > L["mover_dist"], d))
+        for a, b, worst in lasting(samples, L["mover_ms"]):
+            p.add("mover", "fail", p.client.rows[name][0], a, b, worst, L["mover_dist"],
+                  f"on the client: up to {worst:.2f} units from where the host had it, for {(b - a) / 1000:.1f} s")
 
 
 def world(p):
@@ -773,8 +831,8 @@ def exercised(p):
     p.info["exercised"] = {k: round(v, 1) for k, v in out.items()}
 
 
-DETECTORS = (zone, place, smooth, stuck, frozen, body, hover, accessories, riders, animation, life, props, drop_path, world,
-             exercised)
+DETECTORS = (zone, place, smooth, stuck, frozen, body, hover, accessories, riders, animation, life, props, drop_path, mover,
+             world, exercised)
 LEGACY = (zone, stuck, frozen, exercised)
 SOLO = (frozen, body, hover, animation, exercised)  # one machine, no client: the game's own behaviour
 
