@@ -96,6 +96,23 @@ class Detectors(unittest.TestCase):
         self.assertEqual(ms.required(pair, "moving_enemies=2 ride_seconds_P1=10 deaths=1 accessories=1"), [])
         self.assertTrue(ms.required(pair, "moving_enemies=99"))
 
+    def test_two_steady_clocks(self):
+        # Windows under Wine against Linux: the two steady clocks are seconds apart, the wall clock is one.
+        with tempfile.TemporaryDirectory() as folder:
+            sides = []
+            for role, clock in (("host", 0), ("client", 4255)):
+                out = [f"# v1 role={role} slot=0 clock={1000 + clock} unix=1800000000000"]
+                for line in rows(role).splitlines()[1:]:
+                    p = line.split()
+                    p[1] = str(int(p[1]) + clock)
+                    out.append(" ".join(p))
+                Path(folder, role).write_text("\n".join(out) + "\n")
+                sides.append(ms.read_state(Path(folder, role), role))
+        pair = ms.analyse(*sides)
+        self.assertEqual(self.failed(pair), set(), ms.text_report(pair))
+        self.assertEqual(sides[0].marks[0][0], sides[1].marks[0][0])
+        self.assertEqual(sides[0].bad + sides[1].bad, 0)
+
     def test_zone(self):
         self.caught("zone", shift(["P1"], dx=60, when=lambda t: t < 8))
 

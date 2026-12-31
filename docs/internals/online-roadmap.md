@@ -16,30 +16,30 @@ Cómo se comprueba cada cambio: [online-testing.md](online-testing.md). Cómo fu
 | 2 | Distancia máxima entre jugadores y cuenta atrás para volver | Implementada, probada en un PC |
 | 3 | Cinemáticas: las ven los dos | Inicio de nivel probado; mitad de nivel solo leído en el código |
 
-## Estado actual (31 de diciembre de 2026, pruebas con latencia y autoplay)
+## Estado actual (31 de diciembre de 2026, pruebas de Windows con Proton)
 
-Todo probado en un solo PC. Protocolo 18: los dos ordenadores necesitan la misma versión.
+Todo en un solo PC, con 60 ms de ida, 0-20 ms de variación y 1 % de pérdidas. Protocolo 18: los dos ordenadores
+necesitan la misma versión. Proton no es Windows real.
 
-`mp_test.py` simula por defecto 60 ms de ida, 0-20 ms de variación y 1 % de pérdidas (Tailscale por relé; es una
-estimación). `play --all-levels` recorre los niveles y da una tabla.
+**Funciona** (prueba):
 
-**Funciona** (prueba, con esa latencia):
-
-- `full`, `quick`, `controls` y `drops_return` pasan.
-- `quick` termina L1_E1 y pasa a L1_E2 en los dos lados.
-- Cierre del cliente al volver al nivel, titán que recuperaba vida y piezas móviles: arreglados (probados sin latencia).
+- Linux contra Linux: `quick` y `full` pasan.
+- Windows contra Windows (Proton): `quick`, `full`, `controls` y `drops_return` pasan.
+- Windows contra Linux, con cualquiera de los dos de anfitrión: `quick` y `full` pasan; `controls` pasa con anfitrión
+  Windows. La desincronización anterior era del comparador: el reloj monotónico de Wine y el de Linux diferían 4,3 s.
+- El build de Windows vuelve a compilar (`59d39c7` no compilaba).
 
 **Falla o sin confirmar, por prioridad:**
 
-1. `play --level L1_E1` no termina: el autoplay ya fuerza pasos (2 veces), pero se queda en `6DE1AE75B58BAF86`. Los
-   jugadores salen KO en varios puntos de control; sin saber si eso reinicia los objetivos.
-2. `autoplay` no pulsa nada al acabar un nivel: no se sabe qué pantalla sale (mirar `[mp] menu: frontend node`).
-3. Piezas móviles con un jugador encima: falta un comando del director para subirlo (`board`).
-4. Niveles sin recorrer con latencia y con `entities_*` (`entities_L4_E2` y `L4_E4` estaban en rojo sin latencia).
-5. Tras la recarga, el HUD marcó 40 en una pantalla y 160 en la otra.
-6. Cinemáticas, vídeos, fin de nivel, dos PC reales, Windows: sin probar. El progreso solo se guarda en el host.
+1. Juego cruzado sin probar en un Windows real ni entre dos PC.
+2. `play --level L1_E1` no termina: se queda en `6DE1AE75B58BAF86`, con jugadores KO en varios puntos de control.
+3. `autoplay` no pulsa nada al acabar un nivel.
+4. Piezas móviles con un jugador encima: falta un comando `board` del director.
+5. Niveles sin recorrer con latencia y con `entities_*`.
+6. Tras la recarga, el HUD marcó 40 en una pantalla y 160 en la otra.
+7. Cinemáticas, vídeos, fin de nivel, dos PC reales, Windows real: sin probar. El progreso solo se guarda en el host.
 
-**Siguiente paso:** averiguar el bloqueo de L1_E1 (con `implementador-dificil`, no Haiku) y después `--all-levels`.
+**Siguiente paso:** probar Windows contra Linux con dos PC reales antes de publicarlo como juego cruzado.
 
 ## Fase 1: dos ordenadores reales
 

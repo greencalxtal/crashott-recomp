@@ -433,8 +433,8 @@ namespace
                 Move(ctx, base, a.pos[0] + dx, a.pos[1] + 0.3f, a.pos[2] + dz);
             else if (beat > 10 && OwnPosition(ctx, base, own))
             {
-                float wx = a.pos[0] - own[0], wz = a.pos[2] - own[2], far = std::sqrt(wx * wx + wz * wz), lx, ly;
-                if (far > 0.1f && (beat < 20 || far > 2.2f) && mp::testapi::StickTo(wx / far, wz / far, lx, ly))
+                float wx = a.pos[0] - own[0], wz = a.pos[2] - own[2], gap = std::sqrt(wx * wx + wz * wz), lx, ly;
+                if (gap > 0.1f && (beat < 20 || gap > 2.2f) && mp::testapi::StickTo(wx / gap, wz / gap, lx, ly))
                     s.lx = int16_t(lx * 32767), s.ly = int16_t(ly * 32767), s.stickUntil = s.frame + PULSE;
                 if (Passed(prev, age, FPS / 2))
                     s.buttons = Button(stunned ? "B" : "X"), s.buttonsUntil = s.frame + FPS / 10;

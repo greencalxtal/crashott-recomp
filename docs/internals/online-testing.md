@@ -76,6 +76,21 @@ Reglas:
   informe.
 - Para recompilar mientras corre una batería, copiar antes el ejecutable y pasar `--exe build/<copia>`.
 
+### Windows desde Linux (Proton, solo para pruebas)
+
+Hace falta llvm-mingw (la versión de `tools/toolchain.py`) y compilar en `build/win` con CMake
+(`CMAKE_SYSTEM_NAME=Windows`), con `dxcompiler.dll` y las DLL de FFmpeg de `tools/setup.py` junto al exe. El código
+incluye cabeceras con mayúsculas (`Windows.h`): en Linux se resuelven con cabeceras puente en `build/win/shim`.
+
+```bash
+python3 tools/mp_test.py quick --exe tools/proton_game.py          # Windows contra Windows
+python3 tools/mp_test.py full --exe-host tools/proton_game.py      # anfitrión Windows, cliente Linux
+```
+
+El reloj monotónico de Wine no coincide con el de Linux. Por eso cada `state_*.tsv` anota en su cabecera el reloj
+del proceso (`clock=`) y la hora del sistema (`unix=`), y `tools/mp_state.py` compara por la hora del sistema. En una
+mezcla, los dos ejecutables tienen que estar recompilados con esa cabecera.
+
 ## Escenarios
 
 | Escenario | Dura | Cubre |
