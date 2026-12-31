@@ -18,7 +18,7 @@ Cómo se comprueba cada cambio: [online-testing.md](online-testing.md). Cómo fu
 
 ## Estado actual (31 de diciembre de 2026, segunda ronda de desincronizaciones)
 
-Todo probado en un solo PC. Protocolo 18: los dos ordenadores necesitan la misma versión. Sin commit.
+Todo probado en un solo PC. Protocolo 18: los dos ordenadores necesitan la misma versión.
 
 **Funciona** (prueba):
 
