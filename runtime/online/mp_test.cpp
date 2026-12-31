@@ -41,11 +41,11 @@ namespace
     // Controller classes (private/symbols/rtti.json).
     constexpr uint32_t NPC = 0x82017B04, JACKABLE = 0x82017B8C, FODDER = 0x82017D5C, STRONG = 0x82017E5C,
                        BEAR = 0x82017F0C, CAPTAIN = 0x82017CDC, BOSS = 0x82017C5C, COLLECTABLE = 0x82016A6C,
-                       BREAKABLE = 0x82016794;
+                       BREAKABLE = 0x82016794, SHOOTER = 0x82017DDC;
 
     bool IsKind(const std::string& kind, uint32_t c)
     {
-        bool titan = c == JACKABLE || c == STRONG || c == BEAR || c == CAPTAIN;
+        bool titan = c == JACKABLE || c == STRONG || c == BEAR || c == CAPTAIN || c == SHOOTER;
         if (kind == "titan" || kind == "ridden")  // ridden: one with a player on it
             return titan;
         if (kind == "enemy")

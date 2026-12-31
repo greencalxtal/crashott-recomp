@@ -31,11 +31,13 @@ Finding = namedtuple("Finding", "detector level name kind t0 t1 value limit text
 VISIBLE, ON_GROUND, IN_PLAY, HAS_PHYSICS, HAS_RENDER, OUT, STUNNED = 1, 2, 4, 8, 16, 32, 64
 NAMES = {"82017B04": "NPC", "82017B8C": "titan", "82017D5C": "fodder", "82017E5C": "strong", "82017F0C": "bear",
          "82017CDC": "captain", "82017C5C": "boss", "82016A6C": "collectable", "82016794": "breakable",
-         "8201662C": "accessory", "82017DDC": "projectile", "82016BD4": "crash", "8201740C": "interactable",
+         "8201662C": "accessory", "82017DDC": "shooter", "82016BD4": "crash", "8201740C": "interactable",
+         "82016984": "cheerleader",
          "82018CCC": "switch", "820184E4": "script", "8201670C": "breakablebase"}
-TITANS = {"82017B8C", "82017E5C", "82017F0C", "82017CDC"}
+# 82017DDC is the game's "Projectile" class: the jackable titans that shoot (Parafox), not their shots.
+TITANS = {"82017B8C", "82017E5C", "82017F0C", "82017CDC", "82017DDC"}
 ENEMIES = TITANS | {"82017B04", "82017D5C", "82017C5C"}
-ACCESSORY, CRASH, COLLECTABLE, PROJECTILE = "8201662C", "82016BD4", "82016A6C", "82017DDC"
+ACCESSORY, CRASH, COLLECTABLE = "8201662C", "82016BD4", "82016A6C"
 
 
 def alive(row):
@@ -623,8 +625,6 @@ def life(p):
     """On both, with the same hitpoints, stun, visibility and target, and dying at the same time."""
     for name in sorted(set(p.host.rows) | set(p.client.rows)):
         kind = (p.host.rows.get(name) or p.client.rows.get(name))[0].kind
-        if kind == PROJECTILE:
-            continue  # thrown by each machine on its own
         # A collectable (an orb, a pickup) must be on the other machine within about a second of being on this one,
         # flying included: a dropped one fails. Anything else gets the longer grace of gone_ms.
         loose = kind == COLLECTABLE
@@ -662,7 +662,7 @@ def life(p):
                     if refs:
                         samples.append((row.t, all(differs(row, r) for r in refs), 1.0))
             for a, b, _ in lasting(samples, L[key], SILENT):
-                p.add(detector, "warn" if kind in (COLLECTABLE, PROJECTILE) else level, p.client.rows[name][0], a, b, (b - a) / 1000, L[key] / 1000,
+                p.add(detector, "warn" if kind == COLLECTABLE else level, p.client.rows[name][0], a, b, (b - a) / 1000, L[key] / 1000,
                       f"{detector} differs for {(b - a) / 1000:.1f} s")
         deaths = [next((r.t for a, r in zip(s.rows[name], s.rows[name][1:]) if a.hp > 0 and r.hp == 0), None) for s in (p.host, p.client)]
         if None not in deaths and kind in ENEMIES and abs(deaths[0] - deaths[1]) > L["late_ms"] + p.delay - L["delay"]:
@@ -672,7 +672,7 @@ def life(p):
 
 def props(p):
     """Doors, platforms, switches: in the same place."""
-    for name in p.both(set(NAMES) - ENEMIES - {CRASH, COLLECTABLE, ACCESSORY, PROJECTILE}):
+    for name in p.both(set(NAMES) - ENEMIES - {CRASH, COLLECTABLE, ACCESSORY}):
         samples = []
         for row in p.client.rows[name]:
             refs = p.host.window(name, row.t - p.delay, row.t + 50)
@@ -769,6 +769,33 @@ def required(pair, text):
     """'# require: moving_enemies=3 moving_seconds=20': what is short, as text."""
     have = pair.info.get("exercised", {})
     return [f"{k}: {have.get(k, 0)} of {v}" for k, v in (w.split("=") for w in text.split()) if have.get(k, 0) < float(v)]
+
+
+# Characters a scenario may spawn that are no enemy and each machine shows on its own: the bosses watching a fight.
+CHEERLEADER = "82016984"
+SPAWN_RE = re.compile(r'DO_SpawnEnemy\("[^"]+", "([^"]+)",')  # a name written out: not one built with ..
+
+
+def actor_name(text):
+    """An actor's name in the state files: the game's 64 bit hash of the name the script gave it."""
+    h = 0
+    for c in text.encode():
+        h = (h * 65599 ^ (c - 256 if c > 127 else c)) & (2 ** 64 - 1)
+    return "%016X" % h
+
+
+def spawned(pair, script):
+    """Everything the scenario spawns by name is on both machines and of a class the online moves: what is not would
+    pass every detector, having nothing to be compared with."""
+    out = []
+    for name in dict.fromkeys(SPAWN_RE.findall(script)):
+        for side in (pair.host, pair.client):
+            rows = next((side.rows[n] for n in (actor_name(name), actor_name("ref_" + name)) if n in side.rows), None)
+            if not rows:
+                out.append(f"spawned {name}: not in the {side.role}'s state")
+            elif rows[0].kind not in ENEMIES | {CHEERLEADER}:
+                out.append(f"spawned {name}: class {rows[0].kind} is not one the online moves")
+    return out
 
 
 def text_report(pair, shown=6):

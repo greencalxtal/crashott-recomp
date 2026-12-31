@@ -177,7 +177,7 @@ namespace
     {
         switch (kind)
         {
-        case 0x82017B04: case 0x82017B8C: case FODDER: case 0x82017E5C: case 0x82017F0C: case 0x82017CDC: case 0x82017C5C:
+        case 0x82017B04: case 0x82017B8C: case FODDER: case 0x82017E5C: case 0x82017F0C: case 0x82017CDC: case 0x82017C5C: case 0x82017DDC:
         case ACCESSORY: case CRASH:
             return true;
         }

@@ -123,6 +123,16 @@ class Detectors(unittest.TestCase):
         with mock.patch.dict(globals(), world=hurt):
             self.caught("apart", shift({T1}, dx=6.0))
 
+    def test_spawned(self):
+        # What a scenario spawns must be there to be compared, and of a class the online moves.
+        script = 'o:DO_SpawnEnemy("g", "Gone", "Characters:Parafox", "at", "", 20, false)'
+        self.assertEqual(2, len(ms.spawned(self.run_pair(), script)))
+        self.assertEqual([], ms.spawned(self.run_pair(), 'o:DO_SpawnEnemy("g", "Built" .. i, "c", "at", "", 20, false)'))
+        with mock.patch.object(ms, "actor_name", lambda text: E1):
+            self.assertEqual([], ms.spawned(self.run_pair(), script))
+            with mock.patch.object(ms, "ENEMIES", set()):
+                self.assertIn("not one the online moves", ms.spawned(self.run_pair(), script)[0])
+
     def test_floating(self):
         self.caught("height", shift([E1], dy=1.5, body=True))
 

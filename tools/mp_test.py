@@ -61,10 +61,10 @@ WAIT_GRACE = 150        # past the game's timeout before run_game is killed (its
 CLASSES = {
     "82017B04": "NPC", "82017B8C": "titan", "82017D5C": "fodder", "82017E5C": "strong", "82017F0C": "bear",
     "82017CDC": "captain", "82017C5C": "boss", "82016A6C": "collectable", "82016794": "breakable",
-    "8201662C": "accessory", "82017DDC": "projectile",
+    "8201662C": "accessory", "82017DDC": "shooter",
 }
 # Classes whose presence, position and hp fail a test; the others only warn.
-CHECKED = {"NPC", "titan", "fodder", "strong", "bear", "captain", "boss", "collectable", "breakable"}
+CHECKED = {"NPC", "titan", "fodder", "strong", "bear", "captain", "boss", "shooter", "collectable", "breakable"}
 
 TEST_TAG = "[mp][test] "
 NUM = r"[^,\s]+"
@@ -387,6 +387,8 @@ def compare_states(result, host, client, options):
         found = [f for f in pair.found if f.detector == detector and f.level == "fail"]
         result["fails"].append(f"{detector} x{len(found)}: {found[0].kind} {found[0].name}: {found[0].text}")
     result["missing"] += mp_state.required(pair, require)
+    if not options.get("solo"):
+        result["missing"] += mp_state.spawned(pair, options.get("script", ""))
 
 
 def analyse(name, host_path, client_path, errors=(), loads=None, states=None, options=None):
@@ -775,6 +777,7 @@ def run_scenario(scenario, options, out):
     result = analyse(scenario["name"], logs["host"], logs.get("client"), errors, loads, states,
                      {"lag": (options.lag or 0) + (options.jitter or 0), "require": scenario["require"],
                       "solo": scenario["solo"], "controls": scenario["controls"], "reloads": scenario.get("reloads"),
+                      "script": scenario["path"].read_text(encoding="utf-8", errors="replace"),
                       "fps": {side: frame_limit(options, profile) for side, profile in profiles.items()}})
     result["pictures"] = side_by_side(folder, runs)
     result["level"], result["level_forced"] = scenario["level"], scenario["level_forced"]

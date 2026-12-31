@@ -273,6 +273,7 @@ namespace
         case 0x82017D5C:  // Fodder
         case 0x82017E5C:  // Strong
         case 0x82017F0C:  // Bear
+        case 0x82017DDC:  // Projectile: the jackable ones that shoot (Parafox), an enemy and not a shot
         case 0x82017CDC:  // Captain
         case 0x82017C5C:  // Boss
             return true;

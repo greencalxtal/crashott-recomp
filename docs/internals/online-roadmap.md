@@ -23,7 +23,8 @@ Todo probado en un solo PC, con dos o tres juegos a la vez.
 **Funciona** (prueba):
 
 - Los 23 tipos de enemigo, titán y jefe en el mismo sitio, altura y giro en las dos pantallas
-  (`tests/online/entities_*.mpt`). Los titanes dejaban de seguir al host al llegar a 0 de vida, que no los mata.
+  (`tests/online/entities_*.mpt`). Los titanes dejaban de seguir al host al llegar a 0 de vida, que no los mata, y
+  los que disparan (Parafox, Stinky, Eelectric: clase `Projectile`) no se sincronizaban.
 - Objetos sueltos creados y repartidos por el host, sin cobros dobles (`drops_*`).
 - Cambiar de nivel, morir y volver, 6 s de parón de un lado (`death`, `stall`).
 
@@ -33,7 +34,8 @@ Todo probado en un solo PC, con dos o tres juegos a la vez.
 2. `quick` y `full` suspenden por animaciones de enemigos pequeños (15-26 % de las muestras): al aparecer, el cliente
    los anima por su cuenta hasta que el del host hace su primer movimiento. El analizador antiguo no lo veía.
 3. Intermitente: un enemigo pequeño recreado al alejarse el host queda en otro sitio en el cliente (1 de 3 `quick`).
-4. La barra de aturdimiento de un titán y la munición de proyectiles difieren a veces.
+4. La barra de aturdimiento de un titán difiere a veces. Las piezas móviles del escenario (`BreakingDamager`, L4_E2)
+   van desfasadas hasta 10 unidades. Cada máquina lanza sus propios disparos.
 5. Cinemáticas, vídeos y pantallas de fin de nivel en línea: sin probar. El progreso solo se guarda en el host.
 6. Sin probar: dos PC reales con este código, Windows, montar titanes distintos de Spike, peleas de jefe.
 
