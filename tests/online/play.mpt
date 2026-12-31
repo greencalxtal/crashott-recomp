@@ -1,0 +1,7 @@
+# level: L1_E1
+# timeout: 300
+# client_delay: 8
+# description: one level played start to end by autoplay on both machines (--level NAME runs another one)
+wait client timeout 120
+autoplay 240 8 20 0
+checkpoint final

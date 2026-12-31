@@ -379,6 +379,46 @@ class Launch(unittest.TestCase):
         self.assertEqual((code, result["fails"]), (0, []))
         self.assertFalse(any("client" in p.name for p in self.runs.iterdir()))
 
+    def test_loaded_levels(self):
+        event = "[test] event level_start (frame 10, input clock 1.00 s, tick 5): {} (index {})"
+        boot = "[test] boot: straight into level L1_E1 (no save)"
+        self.assertEqual(mp_test.loaded_levels(boot + "\n"), ["L1_E1"])
+        # With the event as well, the boot line (the same first level) is not counted twice.
+        text = boot + "\n" + event.format("L1_E1", 0) + "\n" + event.format("L1_E2", 1) + "\n"
+        self.assertEqual(mp_test.loaded_levels(text), ["L1_E1", "L1_E2"])
+        self.assertEqual(mp_test.loaded_levels("nothing here\n"), [])
+
+    def test_playthrough_levels_crash_and_stuck_wait(self):
+        event = "[test] event level_start (frame {f}, input clock 1.00 s, tick 5): {level} (index {i})"
+        host = log("host", extra=[event.format(f=10, level="L1_E1", i=0), event.format(f=900, level="L1_E2", i=1),
+                                  "[mp][test] wait id=00000000000000AB step=3 check=0 try=0"])
+        client = log("client", extra=[event.format(f=10, level="L1_E1", i=0), "[fatal] device lost"])
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "h.log").write_text(host)
+            (Path(folder) / "c.log").write_text(client)
+            result = mp_test.analyse("fight", Path(folder) / "h.log", Path(folder) / "c.log")
+        play = result["playthrough"]
+        self.assertEqual(play["levels"], {"host": ["L1_E1", "L1_E2"], "client": ["L1_E1"]})
+        self.assertEqual(play["fatal"], {"host": 0, "client": 1})
+        self.assertEqual(play["stuck"], {"host": "wait id=00000000000000AB step=3 (x1)"})
+        self.assertFalse(play["objectives_differ"])
+        row = mp_test.playthrough_row({"scenario": "fight", "playthrough": play, "level": "L1_E1"})
+        self.assertEqual(row[1:8], ["L1_E1", "L1_E1 > L1_E2", "L1_E1", "no", 0, 1, "host: wait id=00000000000000AB step=3 (x1)"])
+        self.assertIn("## Playthrough", mp_test.report_markdown([result]))
+
+    def test_level_option_overrides_the_header(self):
+        code, result = self.run_one("--level", "L1_E3")
+        args = (self.runs / "20260101-000000_mp_test_host" / "args").read_text().splitlines()
+        self.assertIn("boot=level:L1_E3", args)
+        self.assertEqual((result["level"], result["level_forced"]), ("L1_E3", True))
+        text = (self.dir / "out" / "report.md").read_text()
+        self.assertIn("| fight | L1_E3 (--level) | none logged | none logged | yes |", text)
+
+    def test_bad_level_name_rejected(self):
+        for bad in ("L1 E2", "L1-E2", ""):
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                mp_test.main(["fight", "--level", bad])
+
 
 if __name__ == "__main__":
     unittest.main()

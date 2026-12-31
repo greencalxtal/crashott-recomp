@@ -42,6 +42,7 @@ Opciones del lanzador (`tools/mp_test.py`):
 | `--fps-host N` / `--fps-client N` | Límite de imágenes por segundo de la ventana del host o del cliente (`fps_limit` de `run_game.py`). Sin ella, el que fija su perfil en `config/run.toml` (`mp_test_host` y `mp_test_client`, 60). El informe dice a cuántos fps corrió cada lado, en la columna «fps limit». |
 | `--env CLAVE=VALOR` | Variable para los dos juegos (repetible). |
 | `--env-host CLAVE=VALOR` / `--env-client CLAVE=VALOR` | Variable solo para el juego del host o solo para el del cliente (repetible). |
+| `--level NAME` | Nivel para los dos juegos en lugar de la cabecera `# level:` de cada escenario (p. ej. `L1_E2`). El informe lo marca con «(--level)» en la sección Playthrough. |
 
 Un valor sin `=` o un fps que no sea un entero positivo se rechaza antes de lanzar nada. La cabecera `# env:` del
 escenario pone variables en los dos juegos, igual que `--env`.
@@ -83,11 +84,34 @@ Reglas:
 | `drops_race` | sin medir | Los dos teletransportados sobre el mismo objeto a la vez (`both`), tres objetos uno tras otro. Solo uno lo recibe. Luego tres enemigos sueltan objetos y los dos van a por cada uno a la vez (`both collect`). |
 | `drops_restart` | sin medir | Los enemigos sueltan objetos que se quedan en el suelo; el host vuelve a cargar L1_E1 (`level host`). Lo del cliente tras la recarga debe coincidir. |
 | `drops_return` | sin medir | Los enemigos sueltan objetos; el cliente va a L2_E1 y vuelve a L1_E1 (`level client`). Debe ver lo mismo que el host. Requiere `levels=2`. |
+| `play` | ~5 min | Un nivel de principio a fin con `autoplay 240 8 20 0` en los dos juegos (sin observar, punto de control cada 20 s, y uno final). Compara los puntos de control como cualquier escenario; además la sección Playthrough dice los niveles que cargó cada lado, los fallos fatales y la espera donde se quedó el objetivo. |
+
+Para jugar otro nivel sin editar el escenario: `python3 tools/mp_test.py play --level L1_E2`. Cada nivel es una pasada.
+
+`autoplay` solo pelea, recoge, espera a los pasos de objetivo (`Unblock`) y pone puntos de control. No pulsa
+ningún botón de menú: si el nivel acaba con una pantalla de fin (cuenta de resultados, `EpisodeComplete`) o con el
+HUB (que pide Y para `StartNextLevel`), el juego se queda ahí hasta que se acaba el tiempo. El director tiene el verbo
+`press` para pulsar, pero `autoplay` no lo usa. Tampoco envía ninguna orden para saltar cinemáticas; si el lobby las
+salta en algún caso, no está comprobado. Por eso la sección Playthrough muestra un solo nivel por pasada.
 
 Los escenarios de objetos (`drops_*`) usan `Collectables:c_mojoL` y `Collectables:c_freeJack` (máscara dorada). No hay
 plantilla confirmada de vida extra en el repositorio: no se prueba.
 
 Los `.mpt` se generan con un script (`build/test_plan/gen.py`, fuera del repositorio); se pueden editar a mano.
+
+## Todas las entidades
+
+```bash
+python3 tools/mp_test.py tests/online/entities_*.mpt
+```
+
+Ocho partidas cortas, una por nivel, que entre todas generan los 23 tipos de enemigo, titán y jefe junto a los dos
+jugadores. Van en niveles distintos porque un personaje solo tiene sus animaciones en un nivel que lo use (generarlo en
+otro cierra el juego), y en partidas separadas porque generar después de `level all` también lo cierra (cambiar de
+nivel sin generar funciona). No cubre objetos, plataformas ni montar los titanes.
+
+Un titán llega a 0 de vida con un golpe fuerte y sigue vivo: solo en los enemigos pequeños (`Fodder`) 0 es muerte.
+El juego (`DiesAtZero`) y el analizador (`alive`) lo tienen en cuenta.
 
 ## Cuándo pasar qué
 
@@ -95,6 +119,7 @@ Los `.mpt` se generan con un script (`build/test_plan/gen.py`, fuera del reposit
 |---|---|
 | Cualquiera del online | las dos pruebas de Python y `quick` |
 | Actores, golpes, muertes, titanes, niveles | + `full` |
+| Enemigos o titanes (seguimiento, vida, animaciones) | + `tests/online/entities_*.mpt` |
 | Red (paquetes, canal, interpolación) | + `quick --lag 80 --jitter 30 --loss 5` |
 | `mp_state.py` o `mp_watch.cpp` | + `controls` |
 
@@ -106,7 +131,7 @@ Cada fallo sale en `report.md` con el detector, el instante y el actor. Los lím
 | Detector | Salta cuando |
 |---|---|
 | `zone` | Los jugadores no están juntos al entrar el cliente. |
-| `apart`, `height`, `yaw` | Algo está en otro sitio, a otra altura o mirando a otro lado durante más de 1 s. |
+| `apart`, `height`, `yaw` | Algo está en otro sitio, a otra altura o mirando a otro lado durante más de 1 s. Se muestrea por tiempo: lo que está parado escribe pocas líneas y cuenta igual. |
 | `jump` | Se mueve a saltos bastante más que en su propia máquina. |
 | `twitch` | Vibra adelante y atrás (microcorrecciones). |
 | `stuck`, `frozen`, `treadmill` | Allí anda y aquí no; se queda clavado; anda sin avanzar. |
@@ -171,7 +196,7 @@ fallos del guion de fallos del juego y repite lo dudoso.
 
 ## Límites conocidos (2026-12-30)
 
-No cubre: jefes, titanes distintos de Spike, cinemáticas (los perfiles de prueba las saltan), muerte y reaparición
+No cubre: las peleas de jefe (los jefes solo se generan sueltos), cinemáticas (los perfiles de prueba las saltan), muerte y reaparición
 de un jugador, mandos reales, dos PC por red real, Windows, guardado entre sesiones ni salir y volver a entrar.
 
 Fallos que se han visto y siguen abiertos:

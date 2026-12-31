@@ -10,6 +10,7 @@
 #include <ppc_config.h>
 #include "../cpu/ppc_registers.h"
 
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -363,7 +364,7 @@ namespace
         {
             int hit = 0;
             for (const Actor& a : mp::testapi::Actors(ctx, base))
-                if (IsKind(Word(c, 2).empty() ? "enemy" : Word(c, 2), a.kind) && a.hitpoints > 0)
+                if (IsKind(Word(c, 2).empty() ? "enemy" : Word(c, 2), a.kind) && (a.hitpoints > 0 || IsKind("titan", a.kind)))
                     hit += mp::testapi::Damage(ctx, base, a.actor, 0);
             run.detail = std::to_string(hit) + " hit";
             return Status::Ok;
@@ -632,7 +633,7 @@ namespace
             s.injected.push_back("engage all 6");
             return;
         }
-        if (Nearest(ctx, base, "enemy", 40.0f, a) && a.hitpoints > 0 && s.autoTurn % 4 != 0)
+        if (Nearest(ctx, base, "enemy", 40.0f, a) && (a.hitpoints > 0 || IsKind("titan", a.kind)) && s.autoTurn % 4 != 0)
             s.injected.push_back(std::string("hit ") + who + " enemy");
         else if (Nearest(ctx, base, "pickup", 30.0f, a) && s.autoTurn % 3 == 0)
             s.injected.push_back(std::string("collect ") + who);

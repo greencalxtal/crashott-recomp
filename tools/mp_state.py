@@ -36,6 +36,11 @@ NAMES = {"82017B04": "NPC", "82017B8C": "titan", "82017D5C": "fodder", "82017E5C
 TITANS = {"82017B8C", "82017E5C", "82017F0C", "82017CDC"}
 ENEMIES = TITANS | {"82017B04", "82017D5C", "82017C5C"}
 ACCESSORY, CRASH, COLLECTABLE, PROJECTILE = "8201662C", "82016BD4", "82016A6C", "82017DDC"
+
+
+def alive(row):
+    """A big one goes to 0 hitpoints and fights on; only the others are dead at 0."""
+    return row.hp != 0 or row.kind in TITANS
 STAT_MOJO = "21"
 SILENT = 6500
 
@@ -258,21 +263,25 @@ class Pair:
         """In the common time, alive and, for a player, in play."""
         if row is None or not self.t0 <= row.t <= self.t1 or row.flags & OUT:
             return False
-        return bool(row.flags & IN_PLAY) if row.name.startswith("P") else row.hp != 0
+        return bool(row.flags & IN_PLAY) if row.name.startswith("P") else alive(row)
 
     def views(self, name, step=50):
-        """(view side, view row, the reference's rows it may be showing), at most every `step` ms."""
-        last = {}
+        """(view side, view row, the reference's rows it may be showing), every `step` ms. By time, not by the rows
+        written: something standing still writes few of them, and in the wrong place is just as wrong."""
         for view in (self.host, self.client):
-            for row in view.rows[name]:
-                if row.t - last.get(view, -step) < step or not self.usable(row):
+            times = view.times.get(name)
+            if not times:
+                continue
+            for t in range(max(self.t0, times[0]), min(self.t1, times[-1]) + 1, step):
+                row = view.at(name, t)
+                row = row and row._replace(t=t)
+                if not self.usable(row):
                     continue
-                ref, shown = self.reference(name, row.t)
+                ref, shown = self.reference(name, t)
                 if shown is not view:
                     continue
-                last[view] = row.t
-                rows = [r for r in ref.window(name, row.t - self.delay, row.t + 50) if self.usable(r)]
-                if rows and not self.quiet(row.t):
+                rows = [r for r in ref.window(name, t - self.delay, t + 50) if self.usable(r._replace(t=t))]
+                if rows and not self.quiet(t):
                     yield ref, view, row, rows
 
     def quiet(self, t):
@@ -285,7 +294,7 @@ class Pair:
                 # One side's own level change: the other follows seconds later (mp_net.cpp FollowHostLevel).
                 # Until the scenario saw the client in again ("wait client"), however long its load took.
                 for m in side.marks:
-                    if re.search(r"\blevel (host|client)\b", m[1]):
+                    if re.search(r"\blevel (host|client|all)\b", m[1]):
                         back = next((b[0] for b in side.marks if b[0] > m[0] and re.match(r'end "wait client.* ok', b[1])), None)
                         side.calm.append((m[0], back + 3000 if back else m[0] + L["follow_ms"]))
                 side.calm += [(m[0] - 50, m[0] + 400) for m in side.marks if m[1].startswith("photo")]
@@ -443,7 +452,7 @@ def frozen(p):
             t = p.t0
             while t + size < p.t1:
                 rows = [r for r in side.window(name, t, t + size) if r.t >= t - 1000]
-                if len(rows) > 8 and all(r.hp != 0 and not r.flags & STUNNED for r in rows):
+                if len(rows) > 8 and all(alive(r) and not r.flags & STUNNED for r in rows):
                     middle = rows[len(rows) // 2]
                     near = []
                     for player in p.players():

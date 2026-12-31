@@ -1,0 +1,19 @@
+# level: L1_E1
+# timeout: 200
+# client_delay: 8
+# description: the session survives a freeze of either game. Proves: the client's game thread stops 6 s, then one fight is played by both; the host's stops 6 s, then another fight; the checkpoint after that still matches on both sides. Fails if a frozen side ends the session or drops out of play.
+teleport host -58.5 -1 64
+wait client timeout 90
+together
+teleport all -58.5 -1 64
+lua all dev.objective("MpT", function(o) for i = 1, 3 do o:DO_SpawnEnemy("MpTGroup", "MpTEnemy" .. i, "Characters:Chiratta", "NIS_20", "", 20, false) end end)
+sleep 3
+lua host local s = objectManager:lookupObject(":Streamer") for i, v in ipairs({ {-57, -1, 70}, {-61, -1, 72}, {-54, -1, 69} }) do local n = "MpTEnemy" .. i local a = s:GetActorByName(n) or s:GetActorByName("ref_" .. n) if a then a.m_BehaviourController.m_PhysicsBehaviour:Teleport(tovector(v[1], v[2] + 0.5, v[3])) end end
+wait fodder >= 3 timeout 10
+stall client 6
+both engage host 10 || engage client 10
+sleep 3
+stall host 6
+both engage host 10 || engage client 10
+sleep 3
+checkpoint end

@@ -1,0 +1,40 @@
+# level: L4_E2
+# timeout: 300
+# client_delay: 8
+# description: Rabbit, Spike, Shurtle, Sludge, Ratcicle, Battler, Grizzly, Roller, Scorporilla, Shellephant, Stinky: spawned where this level spawns them; same place, facing, moves, hitpoints and deaths on
+#   both screens while they walk and while both players hit them. All kinds: mp_test.py tests/online/entities_*.mpt
+#   (one run a level: a character only has its animations in its own level, and spawning after a level change crashes).
+wait client timeout 90
+together
+sleep 2
+lua all dev.objective("MpE1", function(o) o:DO_SpawnEnemy("MpE1", "MpE1_Rabbit", "Characters:Rabbit", "L4_E2_Locator1", "", 20, false) o:DO_SpawnEnemy("MpE1", "MpE1_Spike", "Characters:Spike", "L4_E2_Locator1", "", 20, false) o:DO_SpawnEnemy("MpE1", "MpE1_Shurtle", "Characters:Shurtle", "L4_E2_Locator1", "", 20, false) o:DO_SpawnEnemy("MpE1", "MpE1_Sludge", "Characters:Sludge", "L4_E2_Locator1", "", 20, false) end)
+sleep 2
+lua host local s, p, at = objectManager:lookupObject(":Streamer"), dev.player(0):GetTransformRow(3), { {-3, 4}, {3, 4}, {-2, 7}, {2, 7} } for i, n in ipairs({ "MpE1_Rabbit", "MpE1_Spike", "MpE1_Shurtle", "MpE1_Sludge" }) do local a = s:GetActorByName(n) or s:GetActorByName("ref_" .. n) devprint("entity " .. n .. " " .. tostring(a ~= nil)) if a then local ok, why = pcall(function() a.m_BehaviourController.m_PhysicsBehaviour:Teleport(tovector(p.x + at[i][1], p.y + 0.5, p.z + at[i][2])) end) if not ok then devprint("entity " .. n .. " not moved: " .. tostring(why)) end end end
+sleep 4
+checkpoint g1_walk
+both engage host 8 || engage client 8
+sleep 2
+checkpoint g1_fought
+killall host enemy
+sleep 4
+lua all dev.objective("MpE2", function(o) o:DO_SpawnEnemy("MpE2", "MpE2_Ratcicle", "Characters:Ratcicle", "L4_E2_Locator1", "", 20, false) o:DO_SpawnEnemy("MpE2", "MpE2_Battler", "Characters:Battler", "L4_E2_Locator1", "", 20, false) o:DO_SpawnEnemy("MpE2", "MpE2_Grizzly", "Characters:Grizzly", "L4_E2_Locator1", "", 20, false) o:DO_SpawnEnemy("MpE2", "MpE2_Roller", "Characters:Roller", "L4_E2_Locator1", "", 20, false) end)
+sleep 2
+lua host local s, p, at = objectManager:lookupObject(":Streamer"), dev.player(0):GetTransformRow(3), { {-3, 4}, {3, 4}, {-2, 7}, {2, 7} } for i, n in ipairs({ "MpE2_Ratcicle", "MpE2_Battler", "MpE2_Grizzly", "MpE2_Roller" }) do local a = s:GetActorByName(n) or s:GetActorByName("ref_" .. n) devprint("entity " .. n .. " " .. tostring(a ~= nil)) if a then local ok, why = pcall(function() a.m_BehaviourController.m_PhysicsBehaviour:Teleport(tovector(p.x + at[i][1], p.y + 0.5, p.z + at[i][2])) end) if not ok then devprint("entity " .. n .. " not moved: " .. tostring(why)) end end end
+sleep 4
+checkpoint g2_walk
+both engage host 8 || engage client 8
+sleep 2
+checkpoint g2_fought
+killall host enemy
+sleep 4
+lua all dev.objective("MpE3", function(o) o:DO_SpawnEnemy("MpE3", "MpE3_Scorporilla", "Characters:Scorporilla", "L4_E2_Locator1", "", 20, false) o:DO_SpawnEnemy("MpE3", "MpE3_Shellephant", "Characters:Shellephant", "L4_E2_Locator1", "", 20, false) o:DO_SpawnEnemy("MpE3", "MpE3_Stinky", "Characters:Stinky", "L4_E2_Locator1", "", 20, false) end)
+sleep 2
+lua host local s, p, at = objectManager:lookupObject(":Streamer"), dev.player(0):GetTransformRow(3), { {-3, 4}, {3, 4}, {-2, 7}, {2, 7} } for i, n in ipairs({ "MpE3_Scorporilla", "MpE3_Shellephant", "MpE3_Stinky" }) do local a = s:GetActorByName(n) or s:GetActorByName("ref_" .. n) devprint("entity " .. n .. " " .. tostring(a ~= nil)) if a then local ok, why = pcall(function() a.m_BehaviourController.m_PhysicsBehaviour:Teleport(tovector(p.x + at[i][1], p.y + 0.5, p.z + at[i][2])) end) if not ok then devprint("entity " .. n .. " not moved: " .. tostring(why)) end end end
+sleep 4
+checkpoint g3_walk
+both engage host 8 || engage client 8
+sleep 2
+checkpoint g3_fought
+killall host enemy
+sleep 4
+observe 4 rest

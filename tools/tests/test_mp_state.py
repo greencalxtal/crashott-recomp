@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve()
 sys.path[:0] = [str(HERE.parent), str(HERE.parents[1])]
@@ -100,6 +101,27 @@ class Detectors(unittest.TestCase):
 
     def test_apart(self):
         self.caught("apart", shift([E1], dx=12, body=True))
+
+    def test_apart_standing_still(self):
+        # Something that stands still writes a row only now and then: in the wrong place it must still be caught.
+        def fault(t, name, i):
+            if name == E1 and 5 < t < 15:
+                if round(t * 60) % 120:
+                    return None
+                i["pos"] = i["body"] = (40.0, 0.0, 40.0)
+            return i
+        self.caught("apart", fault)
+
+    def test_apart_big_one_at_zero_hitpoints(self):
+        # A big one goes to 0 hitpoints and fights on: it is judged like any other.
+        real = world
+
+        def hurt(t):
+            s = real(t)
+            s[T1] = s[T1][:-1] + (0,)
+            return s
+        with mock.patch.dict(globals(), world=hurt):
+            self.caught("apart", shift({T1}, dx=6.0))
 
     def test_floating(self):
         self.caught("height", shift([E1], dy=1.5, body=True))

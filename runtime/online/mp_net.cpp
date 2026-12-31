@@ -282,6 +282,14 @@ namespace
         return false;
     }
 
+    // 0 hitpoints is death only for the small enemies (Fodder): a big one (Strong and the other titans) goes to 0
+    // with a hard enough hit and fights on, so it stays the host's to move.
+    bool DiesAtZero(uint32_t actor)
+    {
+        uint32_t controller = LoadBE32(actor + 0x1C);
+        return GuestPointer(controller) && LoadBE32(controller) == FODDER_VTABLE;
+    }
+
     bool IsAccessory(uint32_t actor)
     {
         uint32_t controller = LoadBE32(actor + 0x1C);
@@ -2830,7 +2838,8 @@ namespace
         uint32_t physics = FindPhysics(n, actor), damageable = FindDamageable(n, actor), xform = LoadBE32(actor + 44);
         auto predicted = n.predictedUntil.find(name);
         bool own = predicted != n.predictedUntil.end() && mp::NowMs() < predicted->second;
-        bool dying = r.hitpoints == 0 || (damageable && LoadF(LoadBE32(damageable + DAMAGEABLE_HITPOINTS)) <= 0);
+        bool dying = DiesAtZero(actor) &&
+            (r.hitpoints == 0 || (damageable && LoadF(LoadBE32(damageable + DAMAGEABLE_HITPOINTS)) <= 0));
         if (!physics || own || dying || cutscenes::CutscenePlaying())
         {
             mp::follow::Release(name);
@@ -3038,7 +3047,7 @@ namespace
                 float off = std::sqrt(ex * ex + ey * ey + ez * ez);
                 uint64_t& snapAt = n.characterSnapAt[name];
                 bool snap = drift > n.characterSnap && mp::NowMs() - snapAt >= CHARACTER_SNAP_MS;
-                if (r.hitpoints != 0 && (follow ? off > FOLLOW_PAST : snap))
+                if ((r.hitpoints != 0 || !DiesAtZero(it->second)) && (follow ? off > FOLLOW_PAST : snap))
                     if (uint32_t physics = FindPhysics(n, it->second))
                     {
                         TeleportPhysics(ctx, base, physics, at[0], at[1], at[2]);

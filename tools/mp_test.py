@@ -4,6 +4,7 @@
     python3 tools/mp_test.py --list
     python3 tools/mp_test.py NAME... | --all [--exe EXE] [--lag MS] [--jitter MS] [--loss PCT] [--out DIR]
                              [--fps-host N] [--fps-client N] [--env K=V] [--env-host K=V] [--env-client K=V]
+                             [--level NAME]
     python3 tools/mp_test.py --compare HOST_LOG CLIENT_LOG [--out DIR]
 
 A scenario is a text file: header lines "# level: L1_E1", "# timeout: 200" (seconds, host), "# client_delay: 12",
@@ -30,6 +31,7 @@ from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import mp_coverage  # noqa: E402  (its LEVEL_RE: the level each run.log loaded)
 import mp_state  # noqa: E402
 import objective_compare  # noqa: E402
 
@@ -106,7 +108,8 @@ def read_scenario(path):
         delay = int(header.get("client_delay", DEFAULT_CLIENT_DELAY))
     except ValueError as error:
         raise SystemExit(f"{path}: invalid header ({error})")
-    return {"name": path.stem, "path": path.resolve(), "level": header.get("level", ""), "timeout": timeout,
+    return {"name": path.stem, "path": path.resolve(), "level": header.get("level", ""), "level_forced": False,
+            "timeout": timeout,
             "client_delay": delay, "description": header.get("description", ""),
             "require": header.get("require", ""), "solo": header.get("solo", "") == "yes",
             "controls": header.get("controls", "") == "yes",
@@ -347,6 +350,13 @@ def double_rewards(host_text, client_text):
             if won[name] - {CLIENT_PLAYER}]
 
 
+def loaded_levels(text):
+    """The levels a run.log loaded, in order. The "level_start" event is the load itself; the one-time "boot:
+    straight into level" line is used only for a log that has no event (it names the same first level)."""
+    events = [m[1] for m in mp_coverage.LEVEL_RE.finditer(text) if "event level_start" in m.group(0)]
+    return events or [m[1] for m in mp_coverage.LEVEL_RE.finditer(text)]
+
+
 def compare_objectives(host_path, client_path):
     """(failed, output of tools/objective_compare.py). Neither log having steps is not a mismatch."""
     if not objective_compare.parse(host_path) and not objective_compare.parse(client_path):
@@ -394,6 +404,7 @@ def analyse(name, host_path, client_path, errors=(), loads=None, states=None, op
             if load is not None and load > 2 * cpus:  # two games and the runner are part of the load
                 result["unreliable"].append(f"load {load:.1f} at the {when} with {cpus} CPUs")
     logs, texts = {}, {}
+    stuck, objectives_differ = {}, None  # the playthrough section (report.md)
     for side, path in (("host", host_path), ("client", client_path))[:1 if options.get("solo") else 2]:
         if path is None or not Path(path).is_file():
             result["fails"].append(f"{side}: no log")
@@ -407,6 +418,8 @@ def analyse(name, host_path, client_path, errors=(), loads=None, states=None, op
         if metrics["avg_ms"] is not None and metrics["avg_ms"] > limit:
             result["unreliable"].append(f"{side}: average frame {metrics['avg_ms']:.1f} ms")
         waits = Counter(re.findall(r"\[test\] (wait id=\w+ step=\d+)", text)).most_common(1)
+        if waits:
+            stuck[side] = f"{waits[0][0]} (x{waits[0][1]})"
         if waits and waits[0][1] >= STUCK_WAITS:  # the level was not played beyond there
             result["missing"].append(f"autoplay never got past \"{waits[0][0]}\" (asked {waits[0][1]} times)")
         for line in log["fatal"][:5]:
@@ -444,10 +457,17 @@ def analyse(name, host_path, client_path, errors=(), loads=None, states=None, op
             result["fails"].append(f"double reward: item {name} won by player {', '.join(map(str, players))} "
                                    "and also taken by the client")
         failed, result["objectives"] = compare_objectives(host_path, client_path)
+        objectives_differ = failed
         if failed and options.get("reloads"):
             result["warns"].append("objective steps differ: the scenario reloads the client's level, which runs them again")
         elif failed:
             result["fails"].append("objective steps differ (tools/objective_compare.py)")
+    result["playthrough"] = {
+        "levels": {side: loaded_levels(text) for side, text in texts.items()},
+        "fatal": {side: len(log["fatal"]) for side, log in logs.items()},
+        "stuck": stuck,
+        "objectives_differ": objectives_differ,  # None: the two logs were not both there to compare
+    }
     if options.get("controls"):
         result["fails"] = list(errors) + [f for f in result["fails"] if " step " in f or "log" in f or "done line" in f
                                           or f.startswith("double reward")]
@@ -473,6 +493,26 @@ def shown(value):
     return "-" if value is None else f"{value:.2f}" if isinstance(value, float) else value
 
 
+def playthrough_row(r):
+    """One scenario's line of the playthrough table: the levels each game loaded, crashes, the wait it stopped at."""
+    p = r.get("playthrough") or {}
+    levels, fatal, stuck = p.get("levels", {}), p.get("fatal", {}), p.get("stuck", {})
+    host, client = levels.get("host"), levels.get("client")
+
+    def sequence(names):
+        return "-" if names is None else " > ".join(names) if names else "none logged"
+
+    level = r.get("level") or "-"
+    if r.get("level_forced"):
+        level += " (--level)"
+    differ = p.get("objectives_differ")
+    return [r["scenario"], level, sequence(host), sequence(client),
+            "-" if client is None else "yes" if host == client else "no",
+            fatal.get("host", "-"), fatal.get("client", "-"),
+            "; ".join(f"{side}: {wait}" for side, wait in stuck.items()) or "none",
+            {True: "differ", False: "same", None: "-"}[differ]]
+
+
 def report_markdown(results):
     passed = sum(r["passed"] for r in results)
     unreliable = sum(r["status"] == UNRELIABLE for r in results)
@@ -495,6 +535,10 @@ def report_markdown(results):
             row = [r["scenario"], side, shown(r.get("fps", {}).get(side)), m["frames"], shown(m["avg_ms"]), shown(m["max_ms"]),
                    shown(m["over_50"]), shown(m["moved"]), shown(m["max_off"]), shown(load.get("start")), shown(load.get("end"))]
             lines.append("| " + " | ".join(cell(v) for v in row) + " |")
+    lines += ["", "## Playthrough", "", "| scenario | level | host levels | client levels | same levels | crash or fatal host "
+                  "| crash or fatal client | stuck objective wait | objectives |", "|---|---|---|---|---|---|---|---|---|"]
+    for r in results:
+        lines.append("| " + " | ".join(cell(v) for v in playthrough_row(r)) + " |")
     for r in results:
         if not (r["fails"] or r["warns"] or r["unreliable"] or r["state"] or r["missing"]):
             continue
@@ -733,6 +777,7 @@ def run_scenario(scenario, options, out):
                       "solo": scenario["solo"], "controls": scenario["controls"], "reloads": scenario.get("reloads"),
                       "fps": {side: frame_limit(options, profile) for side, profile in profiles.items()}})
     result["pictures"] = side_by_side(folder, runs)
+    result["level"], result["level_forced"] = scenario["level"], scenario["level_forced"]
     return result
 
 
@@ -758,6 +803,12 @@ def key_value(text):
     key, sep, value = text.partition("=")
     if not sep or not key.strip():
         raise argparse.ArgumentTypeError(f"expected KEY=VALUE, got {text!r}")
+    return text
+
+
+def level_name(text):
+    if not re.fullmatch(r"[A-Za-z0-9_]+", text):
+        raise argparse.ArgumentTypeError(f"expected a level name such as L1_E2, got {text!r}")
     return text
 
 
@@ -788,6 +839,8 @@ def main(argv=None):
                         help="a variable for the client's game only (repeatable)")
     parser.add_argument("--fps-host", type=positive, metavar="N", help="frame limit of the host's game (default: its profile's)")
     parser.add_argument("--fps-client", type=positive, metavar="N", help="frame limit of the client's game (default: its profile's)")
+    parser.add_argument("--level", type=level_name, metavar="NAME",
+                        help="level for both games instead of each scenario's '# level:' (e.g. L1_E2); the report says so")
     parser.add_argument("--state", nargs=2, metavar=("HOST", "CLIENT"), help="with --compare: their state_*.tsv[.gz]")
     parser.add_argument("--out", metavar="DIR", help="output folder (default: build/mp_tests/<timestamp>)")
     parser.add_argument("--compare", nargs=2, metavar=("HOST_LOG", "CLIENT_LOG"), help="only analyse two logs")
@@ -817,6 +870,9 @@ def main(argv=None):
             parser.error(f"unknown scenario: {', '.join(unknown)}" if unknown else
                          f"no scenario to run (names, or --all with files in {SCENARIOS})")
         scenarios = [read_scenario(available[n]) for n in names]
+        if options.level:  # both games boot this level (start() passes scenario["level"] as the boot spec)
+            for scenario in scenarios:
+                scenario["level"], scenario["level_forced"] = options.level, True
         lock = lock_runner()
         signal.signal(signal.SIGTERM, interrupt)
         results = []

@@ -16,6 +16,30 @@ Cómo se comprueba cada cambio: [online-testing.md](online-testing.md). Cómo fu
 | 2 | Distancia máxima entre jugadores y cuenta atrás para volver | Implementada, probada en un PC |
 | 3 | Cinemáticas: las ven los dos | Inicio de nivel probado; mitad de nivel solo leído en el código |
 
+## Estado actual (31 de diciembre de 2026)
+
+Todo probado en un solo PC, con dos o tres juegos a la vez.
+
+**Funciona** (prueba):
+
+- Los 23 tipos de enemigo, titán y jefe en el mismo sitio, altura y giro en las dos pantallas
+  (`tests/online/entities_*.mpt`). Los titanes dejaban de seguir al host al llegar a 0 de vida, que no los mata.
+- Objetos sueltos creados y repartidos por el host, sin cobros dobles (`drops_*`).
+- Cambiar de nivel, morir y volver, 6 s de parón de un lado (`death`, `stall`).
+
+**Falla, por prioridad:**
+
+1. Sin recorrer la mayoría de niveles con el arreglo de titanes: el recorrido (`play --level`) se paró en L2_E4.
+2. `quick` y `full` suspenden por animaciones de enemigos pequeños (15-26 % de las muestras): al aparecer, el cliente
+   los anima por su cuenta hasta que el del host hace su primer movimiento. El analizador antiguo no lo veía.
+3. Intermitente: un enemigo pequeño recreado al alejarse el host queda en otro sitio en el cliente (1 de 3 `quick`).
+4. La barra de aturdimiento de un titán y la munición de proyectiles difieren a veces.
+5. Cinemáticas, vídeos y pantallas de fin de nivel en línea: sin probar. El progreso solo se guarda en el host.
+6. Sin probar: dos PC reales con este código, Windows, montar titanes distintos de Spike, peleas de jefe.
+
+**Siguiente paso:** recorrer los niveles que faltan y arreglar solo lo que impida terminar la partida
+([online-drops-cases.md](online-drops-cases.md) queda detrás).
+
 ## Fase 1: dos ordenadores reales
 
 Todo lo medido hasta ahora es con los dos juegos en el mismo PC. Instalar **la misma versión** en los dos.
@@ -181,21 +205,6 @@ jugador está junto al otro en las dos pantallas.
 3. Arreglar lo que salga: que el host avise de qué cinemática empieza y el cliente la lance aunque no la haya
    disparado.
 4. Escenario de prueba sin saltar cinemáticas que falle si una máquina ve una y la otra no.
-
-## Dónde quedó (30 de diciembre, tras la segunda ronda)
-
-Todo probado en un solo PC, con dos o tres juegos a la vez. Queda pendiente:
-
-- **Objetos sueltos.** Hecho: solo el host los crea, el cliente copia cada uno con el mismo nombre
-  (`CRASH_MP_DROPS=0` vuelve a lo anterior) y el host decide quién se queda cada uno, así que no se cobra dos veces.
-  El cliente los ve aparecer con el retraso de la red. Los objetos puestos por el nivel los recibe cada jugador que
-  los toque. Lo que falta: [online-drops-cases.md](online-drops-cases.md).
-- **Cinemáticas de mitad de nivel.** Según el código llegan al cliente al repetir los objetivos, pero el cliente no
-  espera a que terminen para seguir con el paso siguiente. Los vídeos no se envían. Sin probar.
-- **Con 3 o más jugadores**, el aviso de distancia del host lo decide el último cliente que habló.
-- **Sin probar:** dos PC reales, Windows (aquí no hay compilador), volver a entrar a media partida, titanes distintos
-  de Spike y jefes.
-- Las tres pulsaciones de pausa sin efecto de la primera ronda siguen sin explicación; ahora quedan en el registro.
 
 ## Fallos conocidos (sin fase asignada)
 
