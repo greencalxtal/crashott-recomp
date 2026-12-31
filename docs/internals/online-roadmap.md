@@ -18,28 +18,33 @@ Cómo se comprueba cada cambio: [online-testing.md](online-testing.md). Cómo fu
 
 ## Estado actual (31 de diciembre de 2026, pruebas de Windows con Proton)
 
-Todo en un solo PC, con 60 ms de ida, 0-20 ms de variación y 1 % de pérdidas. Protocolo 18: los dos ordenadores
+Todo en un solo PC, con 60 ms de ida, 0-20 ms de variación y 1 % de pérdidas. Protocolo 19: los dos ordenadores
 necesitan la misma versión. Proton no es Windows real.
 
 **Funciona** (prueba):
 
-- Linux contra Linux: `quick` y `full` pasan.
+- Linux contra Linux: `quick` y `full` pasan (repetidas con el autoplay nuevo).
 - Windows contra Windows (Proton): `quick`, `full`, `controls` y `drops_return` pasan.
 - Windows contra Linux, con cualquiera de los dos de anfitrión: `quick` y `full` pasan; `controls` pasa con anfitrión
   Windows. La desincronización anterior era del comparador: el reloj monotónico de Wine y el de Linux diferían 4,3 s.
 - El build de Windows vuelve a compilar (`59d39c7` no compilaba).
+- Linux, protocolo 19: la puntuación de las salas de mojo (estadística 24) es la del anfitrión; pasan `mojo_room`,
+  `quick` y `full`. Windows y cruzado, sin repetir con este protocolo. L2_E4 y L3_E3 usan el mismo contador, sin probar.
 
 **Falla o sin confirmar, por prioridad:**
 
 1. Juego cruzado sin probar en un Windows real ni entre dos PC.
-2. `play --level L1_E1` no termina: se queda en `6DE1AE75B58BAF86`, con jugadores KO en varios puntos de control.
+2. `play --level L1_E1` sigue sin pasar de nivel. El atasco en `6DE1AE75B58BAF86` era del autoplay (también salía con
+   el host solo: elegía el volumen más lejano y el jugador caía al vacío); ahora va al más cercano y llega a la sala
+   de mojo sin forzar objetivos. Falta saber cómo sale de ella y cómo se llega a R6 y R7. Con 480 s quedan caídas
+   con KO. Nuevo en `play` online: `drop_path` (parpadeo de recogibles distinto, hacia t=286 s), sin investigar.
 3. `autoplay` no pulsa nada al acabar un nivel.
 4. Piezas móviles con un jugador encima: falta un comando `board` del director.
 5. Niveles sin recorrer con latencia y con `entities_*`.
-6. Tras la recarga, el HUD marcó 40 en una pantalla y 160 en la otra.
+6. Tras la recarga, el HUD marcó 40 en una pantalla y 160 en la otra. Quizá fuera la sala de mojo; sin confirmar.
 7. Cinemáticas, vídeos, fin de nivel, dos PC reales, Windows real: sin probar. El progreso solo se guarda en el host.
 
-**Siguiente paso:** probar Windows contra Linux con dos PC reales antes de publicarlo como juego cruzado.
+**Siguiente paso:** ver en la sala de mojo y en R5 qué haría una persona para seguir (`play_solo`); después, probar Windows contra Linux con dos PC reales antes de publicarlo como juego cruzado.
 
 ## Fase 1: dos ordenadores reales
 

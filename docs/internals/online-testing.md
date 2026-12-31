@@ -47,7 +47,7 @@ Opciones del lanzador (`tools/mp_test.py`):
 | Opción | Efecto |
 |---|---|
 | `--lag MS` / `--jitter MS` / `--loss PCT` | Red de cada juego (por defecto 60, 20 y 1). Cada una sustituye solo su valor; `--lag 0 --jitter 0 --loss 0` la quita. La `# env:` del escenario o `--env` que fije `CRASH_MP_LAG/JITTER/LOSS` gana a estas opciones. El informe dice con qué valores corrió cada juego. |
-| `--all-levels` | Corre el escenario una vez por cada nivel de la historia (carpetas `L<n>_E<n>` de los archivos del juego), cada una en `<fecha>/<nivel>/`. El informe añade la tabla «Levels»: terminado (los dos pasaron al siguiente nivel), atascado (se quedó en un objetivo) o cerrado (un fallo fatal o falta un log). No se combina con `--level` ni `--compare`. Tarda el escenario por nivel: con `play`, unos 5 min cada uno. |
+| `--all-levels` | Corre el escenario una vez por cada nivel de la historia (carpetas `L<n>_E<n>` de los archivos del juego), cada una en `<fecha>/<nivel>/`. El informe añade la tabla «Levels»: terminado (los dos pasaron al siguiente nivel), atascado (se quedó en un objetivo) o cerrado (un fallo fatal o falta un log). No se combina con `--level` ni `--compare`. Tarda el escenario por nivel: con `play`, hasta unos 9 min cada uno. |
 | `--fps-host N` / `--fps-client N` | Límite de imágenes por segundo de la ventana del host o del cliente (`fps_limit` de `run_game.py`). Sin ella, el que fija su perfil en `config/run.toml` (`mp_test_host` y `mp_test_client`, 60). El informe dice a cuántos fps corrió cada lado, en la columna «fps limit». |
 | `--env CLAVE=VALOR` | Variable para los dos juegos (repetible). |
 | `--env-host CLAVE=VALOR` / `--env-client CLAVE=VALOR` | Variable solo para el juego del host o solo para el del cliente (repetible). |
@@ -105,11 +105,13 @@ mezcla, los dos ejecutables tienen que estar recompilados con esa cabecera.
 | `probe` | ~1 min | El banco está puesto: uno de cada cosa en las dos máquinas. |
 | `baseline` | ~1 min | El juego solo, sin online, en la misma pelea: de ahí salen los límites. |
 | `drops_shared` | sin medir | Objetos de nivel (mojo, máscara dorada) recogidos solo por el host y solo por el cliente; luego los objetos que sueltan los enemigos muertos, recogidos por los dos. Termina con punto de control. |
+| `mojo_room` | sin medir | Objetos de la sala de mojo (puntuación, estadística 24) recogidos solo por el host y solo por el cliente. El total de los dos debe coincidir. Termina con punto de control. |
 | `drops_race` | sin medir | Los dos teletransportados sobre el mismo objeto a la vez (`both`), tres objetos uno tras otro. Solo uno lo recibe. Luego tres enemigos sueltan objetos y los dos van a por cada uno a la vez (`both collect`). |
 | `drops_restart` | sin medir | Los enemigos sueltan objetos que se quedan en el suelo; el host vuelve a cargar L1_E1 (`level host`). Lo del cliente tras la recarga debe coincidir. |
 | `drops_rest` | sin medir | Los objetos se quedan en el suelo sin que nadie los recoja hasta desaparecer. Sitio, parpadeo y borrado deben coincidir (`drop_path`). |
 | `drops_return` | sin medir | Los enemigos sueltan objetos; el cliente va a L2_E1 y vuelve a L1_E1 (`level client`). Debe ver lo mismo que el host. Requiere `levels=2`. |
-| `play` | ~5 min | Un nivel de principio a fin con `autoplay 240 8 20 0` en los dos juegos (sin observar, punto de control cada 20 s, y uno final). Compara los puntos de control como cualquier escenario; además la sección Playthrough dice los niveles que cargó cada lado, los fallos fatales y la espera donde se quedó el objetivo. Con `--all-levels` lo corre en todos los niveles y da la tabla «Levels». |
+| `play` | ~9 min | Un nivel de principio a fin con `autoplay 480 8 20 0` en los dos juegos (sin observar, punto de control cada 20 s, y uno final). Compara los puntos de control como cualquier escenario; además la sección Playthrough dice los niveles que cargó cada lado, los fallos fatales y la espera donde se quedó el objetivo. Con `--all-levels` lo corre en todos los niveles y da la tabla «Levels». |
+| `play_solo` | ~9 min | `play` con el host solo. Sirve para saber si un atasco es del online o del autoplay. |
 
 Para jugar otro nivel sin editar el escenario: `python3 tools/mp_test.py play --level L1_E2`. Cada nivel es una pasada.
 
