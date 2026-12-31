@@ -41,6 +41,7 @@
 #include "mp_actions.h"
 #include "mp_colors.h"
 #include "mp_drops.h"
+#include "mp_movers.h"
 #include "mp_follow.h"
 #include "mp_hybrid.h"
 #include "mp_lobby.h"
@@ -1517,6 +1518,8 @@ namespace
                 mp::drops::Receive(data, size);
             else if (type == mp::drops::EVENT_DROP_STATE && n.role == Role::Client)
                 mp::drops::ReceiveState(data, size);
+            else if (type == mp::movers::EVENT_MOVERS && n.role == Role::Client)
+                mp::movers::Receive(data, size);
             else if (type == mp::drops::EVENT_CLAIM)
             {
                 if (n.role == Role::Host)
@@ -3964,10 +3967,12 @@ namespace mp
         n.elsewhereSince = 0;
         mp::actions::Reset();
         mp::drops::NewLevel(n.level);
+        mp::movers::NewLevel(n.level);
         memset(n.lookDone, 0, sizeof(n.lookDone));
         memset(n.interests, 0, sizeof(n.interests));
         memset(n.lastSnap, 0, sizeof(n.lastSnap));
         memset(n.snapRepeats, 0, sizeof(n.snapRepeats));
+        mp::OwnCrashNewLevel();
         Log("[mp] net: level up as %s, player %u of %u", n.role == Role::Host ? "host" : "client", n.slot + 1, n.players);
     }
 
@@ -3981,6 +3986,7 @@ namespace mp
         N().pickups.clear();  // the last level's pending pickups (cases 11, 12)
         g_alias.clear();
         mp::drops::Reloaded();  // cases 5, 6: the drop table starts again
+        mp::movers::Reloaded();
         objectives::LevelLoaded();
         test::LevelLoaded();
     }
@@ -4030,6 +4036,7 @@ namespace mp
                 Events(i).Reset(), mp::actions::PlayerLeft(i);
             mp::objectives::SessionChanged();
             mp::drops::SessionReset();
+            mp::movers::SessionReset();
             n.goneAt.clear();
             n.diedHere.clear();
             n.forgetNext.clear();
@@ -4422,6 +4429,40 @@ namespace
         link.place = &PlaceDrop;
         return link;
     }
+
+    mp::movers::Link MoversLink(Net& n)
+    {
+        mp::movers::Link link;
+        link.host = n.role == Role::Host;
+        link.client = n.role == Role::Client;
+        link.players = n.players;
+        link.mySlot = n.slot;
+        link.level = n.level;
+        {
+            std::lock_guard<std::mutex> lock(n.padMutex);
+            for (uint32_t slot = 0; slot < mp::MAX_PLAYERS && slot < 32; ++slot)
+                if (n.remoteInPlay[slot])
+                    link.inPlay |= 1u << slot;
+        }
+        link.name = &NameOf;
+        return link;
+    }
+}
+
+// CPathFollowingBehaviour's update (the moving pieces): this = r3, the actor = r4, f1 = the time step.
+extern "C" PPC_FUNC(__imp__sub_8212B080);
+PPC_FUNC(sub_8212B080)
+{
+    if (!mp::movers::Enabled() || !mp::Enabled() || N().role == Role::None || !mp::InLevel())
+    {
+        __imp__sub_8212B080(ctx, base);
+        return;
+    }
+    uint32_t self = ctx.r3.u32, actor = ctx.r4.u32;
+    mp::movers::Link link = MoversLink(N());
+    mp::movers::Before(ctx, base, link, self, actor);
+    __imp__sub_8212B080(ctx, base);
+    mp::movers::After(base, link, self, actor);
 }
 
 // CActorManager::vf10: the actors' update; on a client the host's transforms go in right after it.
@@ -4444,6 +4485,8 @@ PPC_FUNC(sub_82092668)
         ApplyRemovals(ctx, base, N());
     if (mp::InLevel())
         mp::drops::Tick(ctx, base, DropsLink(N()));
+    if (mp::InLevel())
+        mp::movers::Tick(MoversLink(N()));
 }
 
 // CAIManager::vf10 / CObjectiveManager::vf10: skipped on a client with CRASH_MP_SUPPRESS, once its

@@ -16,32 +16,32 @@ Cómo se comprueba cada cambio: [online-testing.md](online-testing.md). Cómo fu
 | 2 | Distancia máxima entre jugadores y cuenta atrás para volver | Implementada, probada en un PC |
 | 3 | Cinemáticas: las ven los dos | Inicio de nivel probado; mitad de nivel solo leído en el código |
 
-## Estado actual (31 de diciembre de 2026, ronda de desincronizaciones)
+## Estado actual (31 de diciembre de 2026, segunda ronda de desincronizaciones)
 
-Todo probado en un solo PC. Protocolo 17: los dos ordenadores necesitan la misma versión. Sin commit.
+Todo probado en un solo PC. Protocolo 18: los dos ordenadores necesitan la misma versión. Sin commit.
 
 **Funciona** (prueba):
 
-- Los 23 tipos de enemigo, titán y jefe en el mismo sitio (`entities_*.mpt`; tras esta ronda solo se repitió L4_E2).
-- Objetos sueltos: el host los crea y reparte, y decide dónde reposan y cuándo parpadean; el cliente los lanza bien
-  (`drops_rest`, `drops_shared`, `drops_race`, también con latencia en `drops_rest`).
-- Barra de aturdimiento de los titanes (`entities_L4_E2`, `shared_fight`).
-- El 15-26 % de "animaciones distintas" era un error del detector.
+- `mp_test.py full`, `quick` y `controls` pasan.
+- Cierre del cliente al volver al nivel (partícula sin cámara): el caso se dio 5 veces en una `drops_return` y el
+  cliente siguió. Tu Crash se vuelve a ver tras la recarga (`drops_return`, `drops_restart`).
+- Titán muerto que recuperaba vida al desmontar el cliente (`quick`).
+- Piezas móviles (`mp_movers.cpp`): sin fallo `mover` en `entities_L4_E2` y `L4_E4`; con `CRASH_MP_MOVERS=0` sale.
+- Enemigos, titanes y jefes en el mismo sitio (`entities_*`; en esta ronda solo L4_E2 y L4_E4), objetos sueltos
+  repartidos por el host (`drops_*`) y barra de aturdimiento (`shared_fight`).
 
 **Falla o sin confirmar, por prioridad:**
 
 1. Sin recorrer la mayoría de niveles (`play --level` se paró en L2_E4).
-2. El cliente se cerró 1 vez de 4 en `drops_return` (`sub_822F4EB8`, lee 0x18, al volver al nivel con cinemática).
-   En la línea base no salió en 2 pasadas. Causa sin saber.
-3. `quick` y `full` en rojo: un Strong con `hp`/`anim` hacia t=70 s (ya estaba) y algún objeto suelto distinto
-   (parpadeo, 0,6-1 unidades en reposo, o uno que solo tiene el host al final).
-4. Crash P1 invisible al volver de otro nivel o reiniciar (`drops_return`, `drops_restart`; ya estaba).
-5. `entities_L4_E2`: piezas móviles desfasadas hasta 10 unidades (`BreakingDamager`); un jugador salta en una pantalla y
-   no en la otra (`jump`), sin comparar con la línea base.
-6. Enemigo recreado en otro sitio: arreglado en el código; no ha salido, pero era intermitente.
-7. Cinemáticas, vídeos, fin de nivel, dos PC reales, Windows: sin probar. El progreso solo se guarda en el host.
+2. Piezas móviles con un jugador encima: sin probar (ascensores y plataformas, L3_E3 o L4_E4).
+3. `entities_L4_E2` en rojo con y sin piezas, con fallos que cambian entre pasadas: puntos de control de enemigos,
+   algún objeto que vuela por otro sitio (`drop_path`, hasta 37 unidades una vez), `hp` suelto. Una vez, un enemigo
+   0,52 unidades alto (`height`), que no se repitió en 4 pasadas.
+4. `entities_L4_E4`: accesorio a 1,04 de su dueño y `hp` de una pieza rompible (ya estaban).
+5. En una captura tras la recarga, el HUD marca 40 en una pantalla y 160 en la otra; el mojo del registro coincide.
+6. Cinemáticas, vídeos, fin de nivel, dos PC reales, Windows: sin probar. El progreso solo se guarda en el host.
 
-**Siguiente paso:** recorrer los niveles que faltan y arreglar solo lo que impida terminar la partida.
+**Siguiente paso:** escenario con un jugador montado en una plataforma móvil y recorrer los niveles que faltan.
 
 ## Fase 1: dos ordenadores reales
 

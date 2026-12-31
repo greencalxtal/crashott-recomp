@@ -106,6 +106,8 @@ namespace mp
     // A cutscene ended (settings/skip_cinematics.cpp): online, shortly after, every player is put next to
     // the host's (the game places players 1 and 2; players 3-8 would stay where they were).
     void CinematicDone();
+    // A new level starts (mp_net.cpp): player 1's Crash is shown again once it is seen or shown by the fallback.
+    void OwnCrashNewLevel();
     // A player who left the session: hidden, without collision nor AI target, out of play (on every machine).
     void RemovePlayer(PPCContext& ctx, uint8_t* base, uint32_t index);
     void RestorePlayer(PPCContext& ctx, uint8_t* base, uint32_t index);  // its seat was taken again: back, hidden until it plays

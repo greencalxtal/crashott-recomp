@@ -43,6 +43,7 @@
 #include "../kernel/kernel.h"
 #include "../kernel/memory.h"
 #include "../kernel/xinput_types.h"
+#include "../settings/skip_cinematics.h"
 
 #include <ppc_config.h>
 
@@ -132,6 +133,11 @@ namespace
     // level's spawn moves it: in play 500 ms after PlayersTick first sees it in a level.
     uint32_t g_p1 = 0;
     uint64_t g_p1Since = 0;
+
+    // Player 1's own Crash after a level change: g_ownSeen once its render shows (bit 0x40 of render +24);
+    // g_ownHiddenSince when it was first seen hidden in play with no cutscene (the fallback after 2 s).
+    bool g_ownSeen = false;
+    uint64_t g_ownHiddenSince = 0;
 
     void KnockOut(uint32_t index, const char* why)
     {
@@ -982,6 +988,47 @@ namespace mp
         }
     }
 
+    // Player 1's Crash hidden after a level change (HideCrash's behaviours off, the render included) is shown again:
+    // the render's own behaviour (vf11 with 1) is switched on. Only +224 is touched; the others stay as they are.
+    void ShowOwnCrash(PPCContext& ctx, uint8_t* base, const char* why)
+    {
+        uint32_t crash = PlayerCrash(0);
+        if (!crash || LoadBE32(crash + 300) != 2 || g_ownSeen)
+            return;
+        uint32_t render = LoadBE32(crash + 224);
+        if (!GuestPointer(render))
+            return;
+        if (*g_memory.Translate(render + 24) & 0x40)
+        {
+            g_ownSeen = true;
+            return;
+        }
+        // The behaviour bits as they are before they are switched on (read first, logged with the switch).
+        std::string on;
+        for (uint32_t offset : {224u, 180u, 220u, 208u, 216u, 212u, 244u, 240u, 228u, 236u})
+        {
+            uint32_t behaviour = LoadBE32(crash + offset);
+            bool bit = GuestPointer(behaviour) && (*g_memory.Translate(behaviour + 24) & 0x40);
+            on += " " + std::to_string(offset) + (bit ? ":on" : ":off");
+        }
+        Log("[mp] own Crash %08X was hidden: shown (%s), behaviours on:%s", crash, why, on.c_str());
+        uint32_t vtable = LoadBE32(render);
+        uint32_t function = vtable >= 0x82000000 && vtable < 0x82600000 ? LoadBE32(vtable + 44) : 0;  // vf11
+        PPCFunc* setEnabled = function >= PPC_CODE_BASE && function < PPC_CODE_BASE + PPC_CODE_SIZE ? PPC_LOOKUP_FUNC(base, function) : nullptr;
+        if (!setEnabled)
+            return;
+        PPCContext call = ctx;
+        call.r3.u64 = render;
+        call.r4.u64 = 1;
+        setEnabled(call, base);
+    }
+
+    void OwnCrashNewLevel()
+    {
+        g_ownSeen = false;
+        g_ownHiddenSince = 0;
+    }
+
     void CinematicDone()
     {
         if (Managed())
@@ -1003,6 +1050,7 @@ namespace mp
         uint32_t xform = GuestPointer(actor) ? LoadBE32(actor + 44) : 0;
         if (!GuestPointer(xform) || !PlayerOnFoot(0))
             return;
+        ShowOwnCrash(ctx, base, "after the cutscene");
         float spot[3] = {LoadF(xform + 48), LoadF(xform + 52), LoadF(xform + 56)};
         for (uint32_t i = 0; i < MAX_PLAYERS; ++i)
         {
@@ -1022,6 +1070,26 @@ namespace mp
             return;
         if (uint32_t p1 = PlayerCrash(0); p1 != g_p1)
             g_p1 = p1, g_p1Since = GameMs();
+        // Player 1's Crash after a level change: seen once its render shows; in a level with no cutscene it is
+        // shown here after 2 s hidden in play (the fallback), and that retry is made every 2 s while it stays hidden.
+        uint32_t own = PlayerCrash(0);
+        uint32_t ownRender = own ? LoadBE32(own + 224) : 0;
+        if (!own)
+            g_ownHiddenSince = 0;
+        else if (GuestPointer(ownRender) && (*g_memory.Translate(ownRender + 24) & 0x40))
+            g_ownSeen = true;
+        else if (LoadBE32(own + 300) == 2 && !g_ownSeen && !cutscenes::CutscenePlaying())
+        {
+            if (!g_ownHiddenSince)
+                g_ownHiddenSince = GameMs();
+            if (GameMs() - g_ownHiddenSince >= 2000)
+            {
+                ShowOwnCrash(ctx, base, "fallback");
+                g_ownHiddenSince = GameMs();
+            }
+        }
+        else
+            g_ownHiddenSince = 0;
         SpawnPlayers(ctx, base);
         // Players 3-8 come with the template's maximum (90), players 1 and 2 with the game's (30 at the
         // start, more with the upgrades): they get player 1's.

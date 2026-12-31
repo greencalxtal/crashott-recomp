@@ -744,7 +744,11 @@ namespace mp::actions
                 continue;
             }
             if (titanMove)
-                g_npcs[target].node.sequence++;
+            {
+                Npc& npc = g_npcs[target];
+                npc.node = { npc.node.sequence + 1, e.a, e.b, e.check1, e.check2 };
+                npc.any = true;
+            }
             if (mp::Trace())
                 Log("[act] slot %u %snode %u exit %u (applied)", slot + 1, titanMove ? "titan " : "", e.a, e.b);
             if (titanMove && (e.kind == RIDE_NODE || IsPair(node)) && !LoadBE32(context->second + CONTEXT_PARTNER))

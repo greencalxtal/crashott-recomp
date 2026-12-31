@@ -50,6 +50,8 @@ extern "C" PPC_FUNC(__imp__sub_8224ED20);  // CStreamManager::AddRoom(name)
 extern "C" PPC_FUNC(__imp__sub_82250510);  // CStreamManager::Update
 extern "C" PPC_FUNC(__imp__sub_82257BE8);  // room: is the camera near its hull
 extern "C" PPC_FUNC(__imp__sub_8224E760);  // CStreamManager: room change check (0 = keep the current room)
+extern "C" PPC_FUNC(__imp__sub_8233D5C0);  // oriented particle (reads the camera's view; r7 = particle)
+extern "C" PPC_FUNC(__imp__sub_8233D6A0);  // oriented particle (reads the camera's view; r5 = particle)
 PPC_EXTERN_FUNC(sub_8224EA30);             // sorted intersection (out, a, b)
 PPC_EXTERN_FUNC(sub_8224E968);             // sorted difference (out, a, b)
 PPC_EXTERN_FUNC(sub_8224E520);             // room whose hull holds a position (sm, pos, hint)
@@ -333,4 +335,49 @@ PPC_FUNC(sub_82257BE8)
             return;
         }
     }
+}
+
+namespace
+{
+    // An oriented particle reads the camera's view through the global at 0x824FC4CC (camera -> view at +8). With
+    // no view the game crashed: the particle keeps the angle it has and the original is not called.
+    bool ParticleViewMissing()
+    {
+        uint32_t a = LoadBE32(0x824FC4CC);
+        uint32_t c = a ? LoadBE32(a) : 0;
+        uint32_t view = c ? LoadBE32(c + 8) : 0;
+        return !a || !c || !view;
+    }
+
+    void NoteParticleWithoutView(const char* function)
+    {
+        static int logged = 0;
+        if (logged++ < 5)
+            Log("[fx] oriented particle without a view: angle kept (%s)", function);
+    }
+}
+
+// Each hook: with a view the original runs unchanged; without one the particle's angle (+20) takes its target (+28).
+PPC_FUNC(sub_8233D5C0)
+{
+    uint32_t particle = ctx.r7.u32;
+    if (!ParticleViewMissing())
+    {
+        __imp__sub_8233D5C0(ctx, base);
+        return;
+    }
+    StoreBE32(particle + 20, LoadBE32(particle + 28));
+    NoteParticleWithoutView("sub_8233D5C0");
+}
+
+PPC_FUNC(sub_8233D6A0)
+{
+    uint32_t particle = ctx.r5.u32;
+    if (!ParticleViewMissing())
+    {
+        __imp__sub_8233D6A0(ctx, base);
+        return;
+    }
+    StoreBE32(particle + 20, LoadBE32(particle + 28));
+    NoteParticleWithoutView("sub_8233D6A0");
 }
