@@ -33,12 +33,21 @@ python3 tools/mp_test.py full
 python3 tools/mp_test.py controls
 python3 tools/mp_test.py quick --fps-host 60 --fps-client 30
 python3 tools/mp_test.py quick --env-client CRASH_DEV_ONE_HIT_TITANS=1
+python3 tools/mp_test.py play --all-levels
 ```
+
+Red por defecto: cada pasada corre con `--lag 60 --jitter 20 --loss 1`. Es una estimación para jugar por Tailscale o
+VPN, no una medida: unos 50 ms de ida y vuelta en el mismo continente, unos 15 ms de Wi-Fi y, si Tailscale va por un
+relé DERP (más lento que la conexión directa), unos 50 ms más; eso da ~115 ms, o sea ~60 ms de ida. Jitter 0-20 ms y
+1 % de pérdidas. Caso peor para probar a mano: `--lag 150 --jitter 40 --loss 2` (relé lejano, otro continente).
+Fuentes: https://tailscale.com/docs/reference/connection-types; las cifras de ping y Wi-Fi son de guías, no medidas.
 
 Opciones del lanzador (`tools/mp_test.py`):
 
 | Opción | Efecto |
 |---|---|
+| `--lag MS` / `--jitter MS` / `--loss PCT` | Red de cada juego (por defecto 60, 20 y 1). Cada una sustituye solo su valor; `--lag 0 --jitter 0 --loss 0` la quita. La `# env:` del escenario o `--env` que fije `CRASH_MP_LAG/JITTER/LOSS` gana a estas opciones. El informe dice con qué valores corrió cada juego. |
+| `--all-levels` | Corre el escenario una vez por cada nivel de la historia (carpetas `L<n>_E<n>` de los archivos del juego), cada una en `<fecha>/<nivel>/`. El informe añade la tabla «Levels»: terminado (los dos pasaron al siguiente nivel), atascado (se quedó en un objetivo) o cerrado (un fallo fatal o falta un log). No se combina con `--level` ni `--compare`. Tarda el escenario por nivel: con `play`, unos 5 min cada uno. |
 | `--fps-host N` / `--fps-client N` | Límite de imágenes por segundo de la ventana del host o del cliente (`fps_limit` de `run_game.py`). Sin ella, el que fija su perfil en `config/run.toml` (`mp_test_host` y `mp_test_client`, 60). El informe dice a cuántos fps corrió cada lado, en la columna «fps limit». |
 | `--env CLAVE=VALOR` | Variable para los dos juegos (repetible). |
 | `--env-host CLAVE=VALOR` / `--env-client CLAVE=VALOR` | Variable solo para el juego del host o solo para el del cliente (repetible). |
@@ -85,11 +94,13 @@ Reglas:
 | `drops_restart` | sin medir | Los enemigos sueltan objetos que se quedan en el suelo; el host vuelve a cargar L1_E1 (`level host`). Lo del cliente tras la recarga debe coincidir. |
 | `drops_rest` | sin medir | Los objetos se quedan en el suelo sin que nadie los recoja hasta desaparecer. Sitio, parpadeo y borrado deben coincidir (`drop_path`). |
 | `drops_return` | sin medir | Los enemigos sueltan objetos; el cliente va a L2_E1 y vuelve a L1_E1 (`level client`). Debe ver lo mismo que el host. Requiere `levels=2`. |
-| `play` | ~5 min | Un nivel de principio a fin con `autoplay 240 8 20 0` en los dos juegos (sin observar, punto de control cada 20 s, y uno final). Compara los puntos de control como cualquier escenario; además la sección Playthrough dice los niveles que cargó cada lado, los fallos fatales y la espera donde se quedó el objetivo. |
+| `play` | ~5 min | Un nivel de principio a fin con `autoplay 240 8 20 0` en los dos juegos (sin observar, punto de control cada 20 s, y uno final). Compara los puntos de control como cualquier escenario; además la sección Playthrough dice los niveles que cargó cada lado, los fallos fatales y la espera donde se quedó el objetivo. Con `--all-levels` lo corre en todos los niveles y da la tabla «Levels». |
 
 Para jugar otro nivel sin editar el escenario: `python3 tools/mp_test.py play --level L1_E2`. Cada nivel es una pasada.
 
-`autoplay` solo pelea, recoge, espera a los pasos de objetivo (`Unblock`) y pone puntos de control. No pulsa
+`autoplay` solo pelea, recoge, espera a los pasos de objetivo (`Unblock`) y pone puntos de control. Si el mismo paso
+de un objetivo sale tres veces sin avanzar, lo da por hecho y lo apunta en el registro
+(`[mp][test] forced objective=…`): un nivel con muchos forzados no demuestra que una persona pueda pasarlo. No pulsa
 ningún botón de menú: si el nivel acaba con una pantalla de fin (cuenta de resultados, `EpisodeComplete`) o con el
 HUB (que pide Y para `StartNextLevel`), el juego se queda ahí hasta que se acaba el tiempo. El director tiene el verbo
 `press` para pulsar, pero `autoplay` no lo usa. Tampoco envía ninguna orden para saltar cinemáticas; si el lobby las

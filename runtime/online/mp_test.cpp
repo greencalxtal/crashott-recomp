@@ -7,6 +7,7 @@
 #include "../kernel/input.h"
 #include "../kernel/memory.h"
 #include "../kernel/xinput_types.h"
+#include <map>
 #include <ppc_config.h>
 #include "../cpu/ppc_registers.h"
 
@@ -150,6 +151,7 @@ namespace
         std::unordered_set<uint64_t> autoSeen;  // enemies already watched before the fight
         float autoObserve = 0;                  // seconds each new group is watched (0 = none)
         int autoWindows = 0;
+        std::map<std::pair<uint64_t, uint32_t>, int> waitAttempts;  // Unblock: times each (objective, step) was asked
         // client
         std::deque<std::pair<uint32_t, std::string>> commands;
         bool clientRunning = false;
@@ -590,6 +592,17 @@ namespace
         }
         Log("[mp][test] wait id=%016llX step=%u check=%08X try=%u", (unsigned long long)wait.objective, wait.step,
             wait.check, wait.tries);
+        // The director's own count: waits take turns and a looping objective resets wait.tries, so neither shows
+        // that a step has not moved.
+        int attempt = ++s.waitAttempts[{ wait.objective, wait.step }];
+        if (attempt >= 3)
+        {
+            Log("[mp][test] forced objective=%016llX step=%u check=%08X after=%d", (unsigned long long)wait.objective,
+                wait.step, wait.check, attempt);
+            mp::objectives::Force(wait.objective);
+            s.waitAttempts.erase({ wait.objective, wait.step });
+            return;
+        }
         if (wait.tries == 0 && wait.hasPosition)
         {
             char text[96];
@@ -603,8 +616,7 @@ namespace
         }
         else if (wait.tries == 0 && (wait.check == 0x82217BD8 || wait.check == 0x82217D00))  // group, enemies alive
             s.injected.push_back("killall host enemy");
-        else
-            mp::objectives::Force(wait.objective);
+        // else: nothing this time; the third attempt on the same wait forces it (above)
     }
 
     // Autoplay: the players fight what is near, take what lies around, and when nothing in the level has moved for

@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -253,6 +254,10 @@ import os, sys, time
 from pathlib import Path
 runs, profile = Path({runs!r}), sys.argv[1]
 folder = runs / ("20260101-000000_" + profile)
+n = 1
+while folder.exists():  # a later run of the same profile gets its own folder, as the real timestamps would
+    folder = runs / ("20260101-000000_%s_%d" % (profile, n))
+    n += 1
 folder.mkdir(parents=True)
 role = profile.rsplit("_", 1)[1]
 (folder / "args").write_text("\\n".join(sys.argv[1:]) + "\\n" + os.environ.get("LD_LIBRARY_PATH", ""))
@@ -309,7 +314,7 @@ class Launch(unittest.TestCase):
                              f"env.CRASH_MP_TEST={(self.scenarios / 'fight.mpt').resolve()}",
                              "env.CRASH_MP_OBJECTIVE_PROBE=1", "env.CRASH_MP_LAG=80", "env.CRASH_MP_LOSS=2"):
                 self.assertIn(expected, args)
-            self.assertFalse(any("JITTER" in a for a in args))
+            self.assertIn("env.CRASH_MP_JITTER=20", args)  # not given: the default still applies
             if sys.platform.startswith("linux"):
                 self.assertTrue(args[-1].startswith(str(mp_test.ROOT / "dist")))
 
@@ -418,6 +423,107 @@ class Launch(unittest.TestCase):
         for bad in ("L1 E2", "L1-E2", ""):
             with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 mp_test.main(["fight", "--level", bad])
+
+    def host_args(self, role="host"):
+        return (self.runs / f"20260101-000000_mp_test_{role}" / "args").read_text().splitlines()
+
+    def test_default_network_is_realistic_and_reported(self):
+        code, result = self.run_one()
+        args = self.host_args()
+        for expected in ("env.CRASH_MP_LAG=60", "env.CRASH_MP_JITTER=20", "env.CRASH_MP_LOSS=1"):
+            self.assertIn(expected, args)
+        network = {"lag": 60, "jitter": 20, "loss": 1}
+        self.assertEqual(result["network"], {"host": network, "client": network})
+        self.assertIn("- fight: host lag 60 ms, jitter 20 ms, loss 1 %; client lag 60 ms, jitter 20 ms, loss 1 %",
+                      (self.dir / "out" / "report.md").read_text())
+
+    def test_zero_turns_the_network_off(self):
+        code, result = self.run_one("--lag", "0", "--jitter", "0", "--loss", "0")
+        args = self.host_args()
+        for expected in ("env.CRASH_MP_LAG=0", "env.CRASH_MP_JITTER=0", "env.CRASH_MP_LOSS=0"):
+            self.assertIn(expected, args)
+        self.assertEqual(result["network"]["host"], {"lag": 0, "jitter": 0, "loss": 0})
+
+    def test_scenario_env_and_flags_win_over_the_defaults(self):
+        code, result = self.run_one("--loss", "2", "--env-client", "CRASH_MP_LOSS=3", header="# env: CRASH_MP_LAG=5\n")
+        host, client = self.host_args(), self.host_args("client")
+        self.assertIn("env.CRASH_MP_LAG=5", host)  # the scenario's own line beats the default
+        self.assertNotIn("env.CRASH_MP_LAG=60", host)
+        self.assertIn("env.CRASH_MP_LOSS=2", host)  # --loss
+        self.assertIn("env.CRASH_MP_LOSS=3", client)  # --env-client beats --loss
+        self.assertNotIn("env.CRASH_MP_LOSS=2", client)
+        self.assertEqual(result["network"], {"host": {"lag": 5, "jitter": 20, "loss": 2},
+                                             "client": {"lag": 5, "jitter": 20, "loss": 3}})
+
+    def test_all_levels_runs_each_level_in_its_folder(self):
+        assets = self.dir / "assets"
+        for name in ("L1_E1", "L1_E2", "AI_pathfind"):
+            (assets / "levels" / name).mkdir(parents=True)
+        out = self.dir / "out"
+        with contextlib.redirect_stdout(io.StringIO()), mock.patch("signal.signal"), \
+                mock.patch.object(mp_test, "ASSETS", assets):
+            mp_test.main(["fight", "--all-levels", "--out", str(out)])
+        self.assertTrue((out / "L1_E1" / "fight" / "host.log").is_file())
+        self.assertTrue((out / "L1_E2" / "fight" / "client.log").is_file())
+        self.assertFalse((out / "AI_pathfind").exists())
+        text = (out / "report.md").read_text()
+        self.assertIn("## Levels", text)
+        self.assertIn("| L1_E1 | atascado |", text)
+        self.assertIn("| L1_E2 | atascado |", text)
+        self.assertIn("## L1_E2/fight", text)
+
+    def test_all_levels_needs_the_game_files_and_no_other_level(self):
+        with contextlib.redirect_stderr(io.StringIO()), mock.patch.object(mp_test, "ASSETS", self.dir / "nothing"):
+            with self.assertRaises(SystemExit):
+                mp_test.main(["fight", "--all-levels"])
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            mp_test.main(["fight", "--all-levels", "--level", "L1_E2"])
+
+
+class Network(unittest.TestCase):
+    def options(self, **given):
+        values = {"lag": None, "jitter": None, "loss": None, "env": [], "env_host": [], "env_client": []}
+        return SimpleNamespace(**{**values, **given})
+
+    def test_defaults_flags_and_env_order(self):
+        scenario = {"env": []}
+        self.assertEqual(mp_test.network(scenario, self.options(), "host"), {"lag": 60, "jitter": 20, "loss": 1})
+        self.assertEqual(mp_test.network(scenario, self.options(lag=0), "host")["lag"], 0)
+        scenario = {"env": ["CRASH_MP_LAG=5"]}
+        self.assertEqual(mp_test.network(scenario, self.options(lag=80), "host")["lag"], 5)
+        values = mp_test.network(scenario, self.options(env=["CRASH_MP_LAG=7"], env_host=["CRASH_MP_LOSS=4"]), "host")
+        self.assertEqual((values["lag"], values["loss"]), (7, 4))
+        self.assertEqual(mp_test.network(scenario, self.options(env_host=["CRASH_MP_LOSS=4"]), "client")["loss"], 1)
+        self.assertEqual(mp_test.network({"env": ["CRASH_OTHER=9"]}, self.options(), "host")["lag"], 60)
+
+    def test_delay_is_lag_plus_jitter(self):
+        self.assertEqual(mp_test.delay_of({"lag": 60, "jitter": 20, "loss": 1}), 80)
+        self.assertEqual(mp_test.delay_of({"lag": 5, "jitter": "x", "loss": 0}), 5)
+
+    def test_compare_does_not_invent_a_network(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            (folder / "h.log").write_text(log())
+            (folder / "c.log").write_text(log("client"))
+            with contextlib.redirect_stdout(io.StringIO()):
+                mp_test.main(["--compare", str(folder / "h.log"), str(folder / "c.log"), "--out", str(folder / "out")])
+            result = json.loads((folder / "out" / "report.json").read_text())["scenarios"][0]
+            self.assertIsNone(result["network"])
+            self.assertIn("not known", (folder / "out" / "report.md").read_text())
+
+
+class Levels(unittest.TestCase):
+    def result(self, host=None, client=None, fatal=(0, 0), fails=()):
+        levels = {side: list(names) for side, names in (("host", host), ("client", client)) if names is not None}
+        return {"fails": list(fails), "playthrough": {"levels": levels, "fatal": dict(zip(("host", "client"), fatal))}}
+
+    def test_verdicts(self):
+        two = ["L1_E1", "L1_E2"]
+        self.assertEqual(mp_test.level_verdict(self.result(two, two)), "terminado")
+        self.assertEqual(mp_test.level_verdict(self.result(two, ["L1_E1"])), "atascado")
+        self.assertEqual(mp_test.level_verdict(self.result(two, two, fatal=(0, 1))), "cerrado")
+        self.assertEqual(mp_test.level_verdict(self.result(two, two, fails=["client: no log"])), "cerrado")
+        self.assertEqual(mp_test.level_verdict(self.result(client=two)), "cerrado")
 
 
 if __name__ == "__main__":

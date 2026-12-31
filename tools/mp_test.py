@@ -4,8 +4,13 @@
     python3 tools/mp_test.py --list
     python3 tools/mp_test.py NAME... | --all [--exe EXE] [--lag MS] [--jitter MS] [--loss PCT] [--out DIR]
                              [--fps-host N] [--fps-client N] [--env K=V] [--env-host K=V] [--env-client K=V]
-                             [--level NAME]
+                             [--level NAME | --all-levels]
     python3 tools/mp_test.py --compare HOST_LOG CLIENT_LOG [--out DIR]
+
+Every game runs over a home connection with a VPN unless told otherwise: --lag 60 --jitter 20 --loss 1 (NETWORK).
+Each option replaces its own value; 0 for all three is a perfect connection. --all-levels runs each scenario once per
+story level (the L<n>_E<n> folders of the game files), each in OUT/<level>/, and the report gets a table of the levels:
+terminado (both games went on to the next level), atascado (stopped short) or cerrado (a crash, a fatal line or no log).
 
 A scenario is a text file: header lines "# level: L1_E1", "# timeout: 200" (seconds, host), "# client_delay: 12",
 "# description: ...", "# env: KEY=VALUE ..." (both games), then the commands the in-game director runs (not interpreted
@@ -57,6 +62,12 @@ DEFAULT_TIMEOUT = 200
 DEFAULT_CLIENT_DELAY = 12
 CLIENT_EXTRA = 15       # client timeout = host timeout - client_delay + this
 WAIT_GRACE = 150        # past the game's timeout before run_game is killed (its own grace is 90 s)
+
+# The network every game runs over by default: one way in ms, extra random ms, percent of packets dropped.
+# Estimate, not a measurement: ~115 ms round trip over Tailscale (see docs/internals/online-testing.md).
+NETWORK = {"lag": 60, "jitter": 20, "loss": 1}
+ASSETS = ROOT / "private" / "assets" / "raw" / "default"  # the game files (tools/assets.py); levels in ASSETS/levels
+LEVEL_FOLDER = re.compile(r"L\d+_E\d+[A-Z]?")  # the story levels among those folders (not AI_pathfind, SoundTest...)
 
 CLASSES = {
     "82017B04": "NPC", "82017B8C": "titan", "82017D5C": "fodder", "82017E5C": "strong", "82017F0C": "bear",
@@ -399,6 +410,7 @@ def analyse(name, host_path, client_path, errors=(), loads=None, states=None, op
               "load": None, "state": "", "findings": [], "missing": [], "pictures": []}
     options = options or {}
     result["fps"] = dict(options.get("fps", {}))  # the frame limit each side ran at (report.md)
+    result["network"] = options.get("network")  # {side: lag, jitter, loss} each game ran with; None for --compare
     if loads:
         cpus = os.cpu_count() or 1
         result["load"] = {"start": loads[0], "end": loads[1], "cpus": cpus}
@@ -508,11 +520,34 @@ def playthrough_row(r):
     if r.get("level_forced"):
         level += " (--level)"
     differ = p.get("objectives_differ")
-    return [r["scenario"], level, sequence(host), sequence(client),
+    return [label(r), level, sequence(host), sequence(client),
             "-" if client is None else "yes" if host == client else "no",
             fatal.get("host", "-"), fatal.get("client", "-"),
             "; ".join(f"{side}: {wait}" for side, wait in stuck.items()) or "none",
             {True: "differ", False: "same", None: "-"}[differ]]
+
+
+def label(r):
+    return r["scenario"] + (f" at {r['level']}" if r.get("sweep") else "")
+
+
+def network_text(network):
+    if not network:
+        return "not known (--compare: the logs do not say)"
+    return "; ".join(f"{side} lag {v['lag']} ms, jitter {v['jitter']} ms, loss {v['loss']} %" for side, v in network.items())
+
+
+def level_verdict(r):
+    """terminado: both games loaded the level after it (went on to the next). cerrado: a fatal line, a missing log or
+    no game of the pair loaded it. atascado: the games stopped short of the next level (see the stuck objective)."""
+    p = r.get("playthrough") or {}
+    levels = p.get("levels", {})
+    crashed = any(p.get("fatal", {}).values()) or any(f.endswith(": no log") for f in r["fails"])
+    if crashed or "host" not in levels:
+        return "cerrado"
+    if all(len(names) > 1 for names in levels.values()):
+        return "terminado"
+    return "atascado"
 
 
 def report_markdown(results):
@@ -520,7 +555,9 @@ def report_markdown(results):
     unreliable = sum(r["status"] == UNRELIABLE for r in results)
     lines = ["# Online test report", "",
              f"{passed} of {len(results)} scenario(s) passed, {unreliable} unreliable.", "",
-             "| scenario | result | failed steps | checkpoint | host | client | missing | drift max | drift mean "
+             "Connection each game ran with (lag, jitter, loss):", ""]
+    lines += [f"- {label(r)}: {network_text(r.get('network'))}" for r in results] + [""]
+    lines += ["| scenario | result | failed steps | checkpoint | host | client | missing | drift max | drift mean "
              "| player drift max | hp diffs |",
              "|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in results:
@@ -537,6 +574,17 @@ def report_markdown(results):
             row = [r["scenario"], side, shown(r.get("fps", {}).get(side)), m["frames"], shown(m["avg_ms"]), shown(m["max_ms"]),
                    shown(m["over_50"]), shown(m["moved"]), shown(m["max_off"]), shown(load.get("start")), shown(load.get("end"))]
             lines.append("| " + " | ".join(cell(v) for v in row) + " |")
+    swept = [r for r in results if r.get("sweep")]
+    if swept:
+        counts = Counter(level_verdict(r) for r in swept)
+        lines += ["", "## Levels", "", f"{counts['terminado']} terminado, {counts['atascado']} atascado, "
+                  f"{counts['cerrado']} cerrado of {len(swept)} level(s). The last level of the game has no next one, "
+                  "so it cannot be terminado.", "",
+                  "| level | result | host levels | client levels | same levels | crash or fatal host "
+                  "| crash or fatal client | stuck objective wait | scenario |", "|---|---|---|---|---|---|---|---|---|"]
+        for r in swept:
+            row = [r["level"], level_verdict(r)] + playthrough_row(r)[2:8] + [r["status"]]
+            lines.append("| " + " | ".join(cell(v) for v in row) + " |")
     lines += ["", "## Playthrough", "", "| scenario | level | host levels | client levels | same levels | crash or fatal host "
                   "| crash or fatal client | stuck objective wait | objectives |", "|---|---|---|---|---|---|---|---|---|"]
     for r in results:
@@ -544,7 +592,7 @@ def report_markdown(results):
     for r in results:
         if not (r["fails"] or r["warns"] or r["unreliable"] or r["state"] or r["missing"]):
             continue
-        lines += ["", f"## {r['scenario']}"]
+        lines += ["", f"## {r.get('folder', label(r))}"]
         if r["unreliable"]:
             lines += ["", f"{UNRELIABLE}:", ""] + [f"- {u}" for u in r["unreliable"]]
         if r["fails"]:
@@ -554,7 +602,7 @@ def report_markdown(results):
         if r["state"]:
             lines += ["", "Frame by frame (tools/mp_state.py):", "", r["state"]]
         if r["pictures"]:
-            lines += ["", f"Pictures, host left and client right: {r['scenario']}/pairs.html", ""] + [f"- {p}" for p in r["pictures"]]
+            lines += ["", f"Pictures, host left and client right: {r.get('folder', r['scenario'])}/pairs.html", ""] + [f"- {p}" for p in r["pictures"]]
         for cp in r["checkpoints"]:
             if cp["offenders"]:
                 lines += ["", f"Checkpoint {cp['name']}, first {min(OFFENDERS_SHOWN, len(cp['offenders']))} of "
@@ -644,6 +692,28 @@ def frame_limit(options, profile):
     return given if given is not None else profile_fps(profile)
 
 
+def network(scenario, options, side):
+    """The lag, jitter and loss one game runs with, in the order start() sets them: NETWORK, then --lag, --jitter,
+    --loss, then the scenario's '# env:', then --env and --env-host / --env-client (the last one given wins)."""
+    values = dict(NETWORK)
+    for key in NETWORK:
+        given = getattr(options, key)
+        if given is not None:
+            values[key] = given
+    one_side = options.env_host if side == "host" else options.env_client
+    for pair in scenario.get("env", []) + options.env + one_side:
+        key, _, value = pair.partition("=")
+        name = key[len("CRASH_MP_"):].lower()
+        if key.startswith("CRASH_MP_") and name in NETWORK:
+            values[name] = int(value) if value.isdigit() else value
+    return values
+
+
+def delay_of(values):
+    """Lag plus jitter in ms: how late a packet may come, the tolerance of the state comparison (0 if not a number)."""
+    return sum(v for v in (values["lag"], values["jitter"]) if isinstance(v, int))
+
+
 def start(profile, scenario, timeout, options, output):
     command = [sys.executable, str(RUN_GAME), profile, "--no-build", "--exe", options.exe]
     side = side_of_profile(profile)
@@ -651,9 +721,8 @@ def start(profile, scenario, timeout, options, output):
               "env.CRASH_MP_TEST": scenario["path"], "env.CRASH_MP_OBJECTIVE_PROBE": 1}
     if not scenario.get("invincible", True):
         values["dev_invincible"] = "false"
-    for key, value in (("LAG", options.lag), ("JITTER", options.jitter), ("LOSS", options.loss)):
-        if value is not None:
-            values[f"env.CRASH_MP_{key}"] = value
+    for key, value in network(scenario, options, side).items():  # NETWORK, or what --lag/--jitter/--loss/env said
+        values[f"env.CRASH_MP_{key.upper()}"] = value
     given = options.fps_host if side == "host" else options.fps_client
     if given is not None:  # otherwise the profile's own limit (config/run.toml) stands
         values["fps_limit"] = given
@@ -774,11 +843,13 @@ def run_scenario(scenario, options, out):
                 state.unlink()
     if scenario["solo"]:
         states["client"] = states.get("host")  # itself: only the detectors of one machine run
+    sides = {side: network(scenario, options, side) for side in profiles}
     result = analyse(scenario["name"], logs["host"], logs.get("client"), errors, loads, states,
-                     {"lag": (options.lag or 0) + (options.jitter or 0), "require": scenario["require"],
+                     {"lag": max(delay_of(values) for values in sides.values()), "require": scenario["require"],
                       "solo": scenario["solo"], "controls": scenario["controls"], "reloads": scenario.get("reloads"),
                       "script": scenario["path"].read_text(encoding="utf-8", errors="replace"),
-                      "fps": {side: frame_limit(options, profile) for side, profile in profiles.items()}})
+                      "fps": {side: frame_limit(options, profile) for side, profile in profiles.items()},
+                      "network": sides})
     result["pictures"] = side_by_side(folder, runs)
     result["level"], result["level_forced"] = scenario["level"], scenario["level_forced"]
     return result
@@ -825,15 +896,24 @@ def positive(text):
     return value
 
 
+def game_levels():
+    """The story levels of the game: the level folders the game files were extracted to (tools/assets.py)."""
+    folder = ASSETS / "levels"
+    names = sorted(p.name for p in folder.glob("*") if p.is_dir() and LEVEL_FOLDER.fullmatch(p.name)) if folder.is_dir() else []
+    if not names:
+        raise SystemExit(f"no level folders in {folder} (the game files, extracted by tools/assets.py)")
+    return names
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Runs the online test scenarios of tests/online/*.mpt.")
     parser.add_argument("names", nargs="*", metavar="NAME", help="scenarios to run")
     parser.add_argument("--all", action="store_true", help="run every scenario")
     parser.add_argument("--list", action="store_true", help="list the scenarios")
     parser.add_argument("--exe", default="build/CrashRecomp", help="game executable (default: %(default)s)")
-    parser.add_argument("--lag", type=int, metavar="MS", help="one-way delay of received packets")
-    parser.add_argument("--jitter", type=int, metavar="MS", help="extra random delay, up to MS")
-    parser.add_argument("--loss", type=int, metavar="PCT", help="percentage of packets dropped")
+    parser.add_argument("--lag", type=int, metavar="MS", help=f"one-way delay of received packets (default {NETWORK['lag']})")
+    parser.add_argument("--jitter", type=int, metavar="MS", help=f"extra random delay, up to MS (default {NETWORK['jitter']})")
+    parser.add_argument("--loss", type=int, metavar="PCT", help=f"percentage of packets dropped (default {NETWORK['loss']})")
     parser.add_argument("--env", action="append", default=[], type=key_value, metavar="KEY=VALUE",
                         help="a variable for both games (A/B runs): the shell's CRASH_* never reach them")
     parser.add_argument("--env-host", action="append", default=[], type=key_value, metavar="KEY=VALUE",
@@ -844,12 +924,16 @@ def main(argv=None):
     parser.add_argument("--fps-client", type=positive, metavar="N", help="frame limit of the client's game (default: its profile's)")
     parser.add_argument("--level", type=level_name, metavar="NAME",
                         help="level for both games instead of each scenario's '# level:' (e.g. L1_E2); the report says so")
+    parser.add_argument("--all-levels", action="store_true",
+                        help="run each scenario once per story level of the game, each in OUT/<level>/ (use with play)")
     parser.add_argument("--state", nargs=2, metavar=("HOST", "CLIENT"), help="with --compare: their state_*.tsv[.gz]")
     parser.add_argument("--out", metavar="DIR", help="output folder (default: build/mp_tests/<timestamp>)")
     parser.add_argument("--compare", nargs=2, metavar=("HOST_LOG", "CLIENT_LOG"), help="only analyse two logs")
     options = parser.parse_args(argv)
+    if options.all_levels and (options.level or options.compare):
+        parser.error("--all-levels takes each level from the game's own list: not with --level or --compare")
 
-    out = Path(options.out).resolve() if options.out else OUTPUT / datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    out =Path(options.out).resolve() if options.out else OUTPUT / datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     if options.list:
         for path in scenario_files():
             s = read_scenario(path)
@@ -876,15 +960,20 @@ def main(argv=None):
         if options.level:  # both games boot this level (start() passes scenario["level"] as the boot spec)
             for scenario in scenarios:
                 scenario["level"], scenario["level_forced"] = options.level, True
+        levels = game_levels() if options.all_levels else [None]
         lock = lock_runner()
         signal.signal(signal.SIGTERM, interrupt)
         results = []
         try:
             for scenario in scenarios:
-                print(f"== {scenario['name']} (up to {scenario['timeout']} s)", flush=True)
-                results.append(run_scenario(scenario, options, out))
-                print(f"   {results[-1]['status']}", flush=True)
-                write_report(out, results)   # partial reports survive an interrupted run
+                for level in levels:
+                    job = dict(scenario, level=level, level_forced=True) if level else scenario
+                    print(f"== {scenario['name']}{' at ' + level if level else ''} (up to {scenario['timeout']} s)", flush=True)
+                    results.append(run_scenario(job, options, out / level if level else out))
+                    if level:
+                        results[-1].update(sweep=True, folder=f"{level}/{scenario['name']}")
+                    print(f"   {results[-1]['status']}", flush=True)
+                    write_report(out, results)   # partial reports survive an interrupted run
         except KeyboardInterrupt:
             print("interrupted")
             return 130
@@ -893,7 +982,7 @@ def main(argv=None):
 
     write_report(out, results)
     for r in results:
-        print(f"{r['status']} {r['scenario']}")
+        print(f"{r['status']} {label(r)}")
         for failure in r["unreliable"] + r["fails"][:8] + r["missing"]:
             print(f"     {failure}")
     print(f"report: {out / 'report.md'}")

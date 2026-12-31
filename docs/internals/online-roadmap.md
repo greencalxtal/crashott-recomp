@@ -16,32 +16,30 @@ Cómo se comprueba cada cambio: [online-testing.md](online-testing.md). Cómo fu
 | 2 | Distancia máxima entre jugadores y cuenta atrás para volver | Implementada, probada en un PC |
 | 3 | Cinemáticas: las ven los dos | Inicio de nivel probado; mitad de nivel solo leído en el código |
 
-## Estado actual (31 de diciembre de 2026, segunda ronda de desincronizaciones)
+## Estado actual (31 de diciembre de 2026, pruebas con latencia y autoplay)
 
 Todo probado en un solo PC. Protocolo 18: los dos ordenadores necesitan la misma versión.
 
-**Funciona** (prueba):
+`mp_test.py` simula por defecto 60 ms de ida, 0-20 ms de variación y 1 % de pérdidas (Tailscale por relé; es una
+estimación). `play --all-levels` recorre los niveles y da una tabla.
 
-- `mp_test.py full`, `quick` y `controls` pasan.
-- Cierre del cliente al volver al nivel (partícula sin cámara): el caso se dio 5 veces en una `drops_return` y el
-  cliente siguió. Tu Crash se vuelve a ver tras la recarga (`drops_return`, `drops_restart`).
-- Titán muerto que recuperaba vida al desmontar el cliente (`quick`).
-- Piezas móviles (`mp_movers.cpp`): sin fallo `mover` en `entities_L4_E2` y `L4_E4`; con `CRASH_MP_MOVERS=0` sale.
-- Enemigos, titanes y jefes en el mismo sitio (`entities_*`; en esta ronda solo L4_E2 y L4_E4), objetos sueltos
-  repartidos por el host (`drops_*`) y barra de aturdimiento (`shared_fight`).
+**Funciona** (prueba, con esa latencia):
+
+- `full`, `quick`, `controls` y `drops_return` pasan.
+- `quick` termina L1_E1 y pasa a L1_E2 en los dos lados.
+- Cierre del cliente al volver al nivel, titán que recuperaba vida y piezas móviles: arreglados (probados sin latencia).
 
 **Falla o sin confirmar, por prioridad:**
 
-1. Sin recorrer la mayoría de niveles (`play --level` se paró en L2_E4).
-2. Piezas móviles con un jugador encima: sin probar (ascensores y plataformas, L3_E3 o L4_E4).
-3. `entities_L4_E2` en rojo con y sin piezas, con fallos que cambian entre pasadas: puntos de control de enemigos,
-   algún objeto que vuela por otro sitio (`drop_path`, hasta 37 unidades una vez), `hp` suelto. Una vez, un enemigo
-   0,52 unidades alto (`height`), que no se repitió en 4 pasadas.
-4. `entities_L4_E4`: accesorio a 1,04 de su dueño y `hp` de una pieza rompible (ya estaban).
-5. En una captura tras la recarga, el HUD marca 40 en una pantalla y 160 en la otra; el mojo del registro coincide.
+1. `play --level L1_E1` no termina: el autoplay ya fuerza pasos (2 veces), pero se queda en `6DE1AE75B58BAF86`. Los
+   jugadores salen KO en varios puntos de control; sin saber si eso reinicia los objetivos.
+2. `autoplay` no pulsa nada al acabar un nivel: no se sabe qué pantalla sale (mirar `[mp] menu: frontend node`).
+3. Piezas móviles con un jugador encima: falta un comando del director para subirlo (`board`).
+4. Niveles sin recorrer con latencia y con `entities_*` (`entities_L4_E2` y `L4_E4` estaban en rojo sin latencia).
+5. Tras la recarga, el HUD marcó 40 en una pantalla y 160 en la otra.
 6. Cinemáticas, vídeos, fin de nivel, dos PC reales, Windows: sin probar. El progreso solo se guarda en el host.
 
-**Siguiente paso:** escenario con un jugador montado en una plataforma móvil y recorrer los niveles que faltan.
+**Siguiente paso:** averiguar el bloqueo de L1_E1 (con `implementador-dificil`, no Haiku) y después `--all-levels`.
 
 ## Fase 1: dos ordenadores reales
 
