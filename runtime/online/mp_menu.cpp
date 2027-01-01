@@ -8,6 +8,7 @@
 #include "mp.h"
 #include "mp_colors.h"
 #include "mp_lobby.h"
+#include "mp_test.h"
 #include "mp_tether.h"
 #include "../diagnostics.h"
 #include "../dev/dev_tools.h"
@@ -176,6 +177,7 @@ namespace mp::menu
         // Render thread.
         Screen g_screen = Screen::Root;
         int g_row = 0;
+        std::vector<int> g_lobbySlots;  // the slots of the lobby's player rows when g_row was last placed
         bool g_portuguese = false;
         std::string g_field;      // the code, password or name being typed
         size_t g_cursor = 0;
@@ -1013,8 +1015,37 @@ namespace mp::menu
 
         bool g_textEntry = false;  // the keyboard types text (a field's screen)
 
+        std::vector<int> LobbySlots()
+        {
+            std::vector<int> slots;
+            for (const lobby::Player& p : lobby::Players())
+                slots.push_back(int(p.slot));
+            return slots;
+        }
+
+        // The players' rows come before the options: one who joins or leaves must not move the cursor to another
+        // row (a host about to start the story had its A kick the player who had just joined).
+        void KeepLobbyRow()
+        {
+            std::vector<int> slots = LobbySlots();
+            if (slots == g_lobbySlots)
+                return;
+            int before = int(g_lobbySlots.size()), now = int(slots.size());
+            if (g_row >= before)
+                g_row += now - before;
+            else
+            {
+                auto same = std::find(slots.begin(), slots.end(), g_lobbySlots[size_t(g_row)]);
+                g_row = same != slots.end() ? int(same - slots.begin()) : now + ROW_STORY;  // its player left
+            }
+            g_lobbySlots = std::move(slots);
+            g_dirty = true;
+        }
+
         void Go(Screen screen, int row = 0)
         {
+            if (screen == Screen::Lobby)
+                g_lobbySlots = LobbySlots();
             g_screen = screen;
             g_row = row;
             g_dirty = true;
@@ -1040,7 +1071,7 @@ namespace mp::menu
             g_open = true;
             g_closing = false;
             g_openedAt = plat::TickCountMs();
-            g_previousButtons = input::MenuButtons();  // the A that chose the item is not a press here
+            g_previousButtons = input::MenuButtons() | mp::test::MenuPad();  // the A that chose the item is not a press here
             g_heldButton = 0;
             g_mouseMoves = input::pc::CursorMoves(), g_mouseClicks = input::pc::LeftClicks();
             g_tapped.clear();
@@ -1346,6 +1377,7 @@ namespace mp::menu
                 return;
             }
             // (B: nothing. The lobby is the host's HUB: no way back to the game's own menu.)
+            KeepLobbyRow();
             if (pressed & XINPUT_GAMEPAD_DPAD_UP)
                 g_row = (g_row + rows - 1) % rows;
             if (pressed & XINPUT_GAMEPAD_DPAD_DOWN)
@@ -1583,7 +1615,7 @@ namespace mp::menu
                 g_pickerShown = false;
                 return false;
             }
-            uint16_t buttons = input::MenuButtons();
+            uint16_t buttons = input::MenuButtons() | mp::test::MenuPad();
             if ((buttons & ~g_previousButtons) & XINPUT_GAMEPAD_START)
                 Log("[mp] menu: START seen by the menu: %s", g_open ? "the open screen gets it" : g_releasing ? "ignored: a screen is closing" : g_closing ? "ignored: a screen is closing" : "no screen open (the game gets it)");
             if (!g_open)

@@ -568,8 +568,9 @@ namespace
         if (verb == "continue")
         {
             // "continue [secs]": past the level's end screens as a person would, whatever their pages: A at the
-            // tally (1175, a mojo room's 1182), Y at the HUB (575, continue story). Done back in the game (638),
-            // or at once where no end screen is up.
+            // tally (1175, a mojo room's 1182) and at the save screens after it, Y at the HUB (575, continue story)
+            // or A on a host's lobby over it (CONTINUE STORY). Done back in the game (638), or at once where no end
+            // screen is up.
             uint32_t node = mp::menu::Node();
             run.detail = "node " + std::to_string(node);
             if (run.phase == 0 && !mp::menu::AtLevelEnd())
@@ -577,8 +578,8 @@ namespace
             run.phase = 1;
             if (node == 638)
                 return Status::Ok;
-            if ((node == 1175 || node == 1182 || node == 575) && Passed(prev, age, 3 * FPS))
-                s.buttons = Button(node == 575 ? "Y" : "A"), s.buttonsUntil = s.frame + FPS / 10;
+            if (Passed(prev, age, 3 * FPS))
+                s.buttons = Button(node == 575 && !mp::menu::BlocksGameInput() ? "Y" : "A"), s.buttonsUntil = s.frame + FPS / 10;
             return age > uint64_t(Number(c, 1, 120) * FPS) ? Status::Timeout : Status::Running;
         }
         if (verb == "screen")
@@ -1095,13 +1096,22 @@ namespace mp::test
         }
     }
 
+    uint16_t MenuPad()
+    {
+        if (!Active())
+            return 0;
+        State& s = S();
+        return s.frame < s.buttonsUntil ? s.buttons : 0;
+    }
+
     void Pad(XINPUT_GAMEPAD& pad)
     {
         if (!Active())
             return;
         State& s = S();
-        if (s.frame < s.buttonsUntil)
-            pad.wButtons |= s.buttons;
+        // With one of the runtime's screens open (the lobby over the HUB) the game gets no press: it is the screen's.
+        if (!mp::menu::BlocksGameInput())
+            pad.wButtons |= MenuPad();
         if (s.frame < s.stickUntil)
             pad.sThumbLX = s.lx, pad.sThumbLY = s.ly;
     }

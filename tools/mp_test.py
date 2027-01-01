@@ -60,6 +60,8 @@ NOT_EXERCISED = "NOT EXERCISED"  # nothing failed, but the run did not give the 
 
 DEFAULT_TIMEOUT = 200
 DEFAULT_CLIENT_DELAY = 12
+TEST_PROFILES = {"host": "mp_test_host", "client": "mp_test_client"}
+LOBBY_PROFILES = {"host": "mp_lobby_host", "client": "mp_lobby_c1"}  # "# lobby: yes"
 CLIENT_EXTRA = 15       # client timeout = host timeout - client_delay + this
 WAIT_GRACE = 150        # past the game's timeout before run_game is killed (its own grace is 90 s)
 
@@ -111,7 +113,7 @@ def read_scenario(path):
             continue
         if not line.startswith("#"):
             break
-        m = re.match(r"#\s*(level|timeout|client_delay|description|require|solo|controls|env|invincible)\s*:\s*(.*)$", line)
+        m = re.match(r"#\s*(level|timeout|client_delay|description|require|solo|controls|env|invincible|lobby)\s*:\s*(.*)$", line)
         if m:
             header[m.group(1)] = m.group(2).strip()
     try:
@@ -123,6 +125,7 @@ def read_scenario(path):
             "timeout": timeout,
             "client_delay": delay, "description": header.get("description", ""),
             "require": header.get("require", ""), "solo": header.get("solo", "") == "yes",
+            "lobby": header.get("lobby", "") == "yes",  # "# lobby: yes": both games through the menus and the lobby
             "controls": header.get("controls", "") == "yes",
             "invincible": header.get("invincible", "") != "no",  # "# invincible: no": players can die
             "env": header.get("env", "").split(),  # "# env: KEY=VALUE ..." on both machines
@@ -714,12 +717,14 @@ def delay_of(values):
     return sum(v for v in (values["lag"], values["jitter"]) if isinstance(v, int))
 
 
-def start(profile, scenario, timeout, options, output):
-    side = side_of_profile(profile)
+def start(side, profile, scenario, timeout, options, output):
     exe = (options.exe_host if side == "host" else options.exe_client) or options.exe
     command = [sys.executable, str(RUN_GAME), profile, "--no-build", "--exe", exe]
-    values = {"boot": f"level:{scenario['level']}", "timeout": timeout,
-              "env.CRASH_MP_TEST": scenario["path"], "env.CRASH_MP_OBJECTIVE_PROBE": 1}
+    values = {"timeout": timeout, "env.CRASH_MP_TEST": scenario["path"], "env.CRASH_MP_OBJECTIVE_PROBE": 1}
+    if scenario["lobby"]:  # the profile's own menu input: no direct boot, and what the director profiles set
+        values.update({"dev_invincible": "true", "skip_cinematics": "true", "env.CRASH_MP_TRACE": 1000})
+    else:
+        values["boot"] = f"level:{scenario['level']}"
     if not scenario.get("invincible", True):
         values["dev_invincible"] = "false"
     for key, value in network(scenario, options, side).items():  # NETWORK, or what --lag/--jitter/--loss/env said
@@ -801,14 +806,14 @@ def run_scenario(scenario, options, out):
     errors = []
     if not scenario["level"]:
         return analyse(scenario["name"], None, None, ["the scenario has no '# level:' header"])
-    profiles = {"host": "mp_test_host", "client": "mp_test_client"}
+    profiles = dict(LOBBY_PROFILES if scenario["lobby"] else TEST_PROFILES)
     load_at_start = load_average()
     if scenario["solo"]:
         del profiles["client"]
     before = {side: run_directories(profile) for side, profile in profiles.items()}
     processes = {}
     try:
-        processes["host"] = start(profiles["host"], scenario, timeout, options, folder / "host_runner.log")
+        processes["host"] = start("host", profiles["host"], scenario, timeout, options, folder / "host_runner.log")
         try:
             if scenario["solo"]:
                 raise subprocess.TimeoutExpired("", 0)
@@ -816,7 +821,7 @@ def run_scenario(scenario, options, out):
             errors.append(f"the host ended before the client started (see {folder / 'host_runner.log'})")
         except subprocess.TimeoutExpired:
             if not scenario["solo"]:
-                processes["client"] = start(profiles["client"], scenario, max(timeout - delay + CLIENT_EXTRA, 1),
+                processes["client"] = start("client", profiles["client"], scenario, max(timeout - delay + CLIENT_EXTRA, 1),
                                         options, folder / "client_runner.log")
         for side, process in processes.items():
             try:

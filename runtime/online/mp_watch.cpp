@@ -1,4 +1,5 @@
 #include "mp_watch.h"
+#include "mp_menu.h"
 
 #include "mp.h"
 #include "mp_test.h"
@@ -232,7 +233,9 @@ namespace
                 return false;
         return std::abs(a.yaw - b.yaw) < 0.5f && a.kind == b.kind && a.tree == b.tree && a.node == b.node && a.hp == b.hp &&
                a.flags == b.flags && a.state == b.state && a.parent == b.parent && a.target == b.target &&
-               std::abs(a.stun - b.stun) < 0.02f;
+               std::abs(a.stun - b.stun) < 0.02f &&
+               // A Crash's animation time too: while it stands still in both files, the world is stopped there.
+               (a.kind != CRASH || a.time == b.time);
     }
 
     void Write(const std::string& name, const Row& r, uint64_t now)
@@ -303,7 +306,9 @@ namespace
         uint32_t sm = mp::StreamManager(), room = sm ? LoadBE32(sm + 636) : 0;
         std::string label = room ? mp::RoomLabel(room) : "-";
         std::replace(label.begin(), label.end(), ' ', '_');
-        std::string head = (label.empty() ? "-" : label) + (cutscenes::CutscenePlaying() ? " 1" : " 0");
+        // A level's end screens count as a cutscene: each machine leaves them and loads the next level in its own time.
+        bool held = cutscenes::CutscenePlaying() || mp::menu::AtLevelEnd();
+        std::string head = (label.empty() ? "-" : label) + (held ? " 1" : " 0");
         if (head + text == s.world && now - s.worldAt < 1000)
             return;
         s.world = head + text;
@@ -388,6 +393,14 @@ namespace mp::watch
         std::unordered_map<uint32_t, std::string> names;
         for (const auto& [actor, name] : actors)
             names[actor] = NameFor(actor, name, LinksOf(actor, now), ridden.count(actor) != 0);
+        // The name a ridden titan keeps may be another actor's by now: that one is told apart.
+        std::unordered_set<std::string> kept;
+        for (uint32_t titan : ridden)
+            if (auto it = names.find(titan); it != names.end())
+                kept.insert(it->second);
+        for (auto& [actor, name] : names)
+            if (!ridden.count(actor) && kept.count(name))
+                name += "+";
         auto named = [&](uint32_t actor) {
             auto it = names.find(actor);
             return it == names.end() ? std::string("-") : it->second;

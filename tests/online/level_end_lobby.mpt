@@ -1,0 +1,32 @@
+# timeout: 300
+# client_delay: 5
+# lobby: yes
+# level: L1_E1
+# description: level_end through the main menu and the lobby (the host loads save slot 1, then L1_E1): the client's A, Y and B on the end screen must not take it anywhere before the host; then both screens must reach the next level with no end screen over it
+wait client timeout 180
+level host L1_E1
+sleep 20
+wait client timeout 90
+together
+sleep 5
+teleport all 4.41 93.55 175.78
+sleep 15
+press client A 0.2
+sleep 3
+press client A 0.2
+sleep 3
+press client A 0.2
+sleep 3
+press client Y 0.2
+sleep 3
+press client B 0.2
+sleep 6
+shot client
+screen client 1175 5
+continue
+sleep 30
+shot host
+shot client
+screen host 638 10
+screen client 638 10
+checkpoint end

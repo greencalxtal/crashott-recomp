@@ -16,33 +16,31 @@ Cómo se comprueba cada cambio: [online-testing.md](online-testing.md). Cómo fu
 | 2 | Distancia máxima entre jugadores y cuenta atrás para volver | Implementada, probada en un PC |
 | 3 | Cinemáticas: las ven los dos | Inicio de nivel probado; mitad de nivel solo leído en el código |
 
-## Estado actual (1 de enero de 2027, L1_E1 se termina en online)
+## Estado actual (1 de enero de 2027, L1_E1 y L1_E2 se terminan en online)
 
 Todo en un solo PC, con 60 ms de ida, 0-20 ms de variación y 1 % de pérdidas. Protocolo 19: los dos ordenadores
 necesitan la misma versión. Proton no es Windows real.
 
-**Funciona** (prueba):
+**Funciona** (prueba; Linux salvo que se diga):
 
-- `play --level L1_E1` (Linux): las dos pantallas pasan a L1_E2, sin cierres (`play17`). Lleva ayuda de pruebas: los
-  titanes se aturden de un golpe. El informe sigue en FAIL por diferencias pequeñas.
-- Pantallas de fin: el cliente espera en la suya y sigue al anfitrión sin menús encima (`level_end`).
-- Arreglado: parpadeo de recogibles con el cliente KO (`drops_ko`), registro de volúmenes lleno (`spike_volume`),
-  cierre del cliente en una embestida sin objetivo.
-- `quick` y `full` pasan en Linux; `quick` pasa en Windows contra Windows (Proton). Cruzado: sin repetir desde `59d39c7`.
+- `play` de L1_E1 y L1_E2 (`--level`): las dos pantallas pasan al nivel siguiente, sin cierres. Con ayuda de pruebas:
+  los titanes se aturden de un golpe. El informe de `play` sigue en FAIL por diferencias pequeñas.
+- `quick`, `full` y `level_end` pasan. Con lobby real, `level_end_lobby`. Sala de mojo (1182): las dos salen solas.
+- Arreglado: el anfitrión podía expulsar al cliente del lobby.
 
 **Falla o sin confirmar, por prioridad:**
 
-1. En Windows (Proton) no se han repetido `play`, `level_end` ni el juego cruzado con estos cambios.
-2. Fin de nivel con lobby real (el arnés no lo usa) y pantalla de sala de mojo (1182): sin probar.
-3. `play17`: `TwoPlayersOutOfPack_P1/P2_Dies` se repiten miles de veces solo en el anfitrión, sin nadie con 0 de vida.
-4. Prop cíclico `EB26C1597BDC767F`: desfasado en el cliente a ratos (`play12`, `play15`).
-5. Cliente montado: a veces separado del asiento (hasta 2,8 m, unos 2 s).
-6. Durante la carga del nivel siguiente un lado va unos segundos por detrás.
-7. `autoplay` no siempre llega al final (combates que solo se ganan montado). `jack_lunge` no es fiable.
-8. Juego cruzado sin probar en un Windows real ni entre dos PC. El progreso solo se guarda en el host.
-9. Piezas móviles con un jugador encima: falta `board`. Niveles sin recorrer con latencia y con `entities_*`.
+1. L1_E3: 25 min sin cierres, pero `autoplay` se queda sin tiempo antes del final.
+2. Diferencias breves en L1_E2/E3: gorros de enemigos a 0,5 m, cliente montado a 1,5 m del asiento (0,6 s, una vez).
+3. Plataformas de L1_E3: en fase con alguien cerca; lejos, cada máquina las congela en un punto distinto (1 m).
+4. Prop cíclico `EB26C1597BDC767F` (L1_E1): cada máquina lo arranca al cargar; el cliente va unos 8 s desfasado.
+5. Sin lobby (solo pruebas) el cliente se queda en la pantalla de fin si el anfitrión repite nivel o se va.
+6. `autoplay` no gana los combates que piden ir montado. `jack_lunge` a veces marca un vaivén de menos de 1 s.
+7. El progreso solo se guarda en el anfitrión.
+8. Sin probar: Windows real, dos PC, sala de mojo desde el HUB, desconexión en la pantalla de fin, piezas móviles
+   con un jugador encima (falta `board`), niveles desde L1_E4 y `entities_*`.
 
-**Siguiente paso:** probar L1_E1 jugando dos personas con lobby; recorrer L1_E2 con `play`.
+**Siguiente paso:** jugar dos personas L1_E1 y L1_E2 con lobby; seguir con `play` en L1_E3 y siguientes.
 
 ## Fase 1: dos ordenadores reales
 

@@ -125,12 +125,22 @@ namespace
     bool GuestPointer(uint32_t p) { return (p >= 0x40000000 && p < 0x7F000000) || (p >= 0xA0000000 && p < 0xC0000000); }
 
     // CRASH_MP_OBJECTIVE_PROBE=1: every step executed (tools/objective_compare.py compares the two logs).
-    void LogRun(uint64_t name, uint32_t index)
+    void CountRun(uint64_t name, uint32_t index)
     {
         g_stepsRun++;
         g_seen[name].ran = index + 1;
+    }
+
+    void ProbeRun(uint64_t name, uint32_t index)
+    {
         if (Probe())
             Log("[mp][objective] run id=%016llX step=%u", (unsigned long long)name, index);
+    }
+
+    void LogRun(uint64_t name, uint32_t index)
+    {
+        CountRun(name, index);
+        ProbeRun(name, index);
     }
 
     // Slot `slot` of the step's vtable.
@@ -187,7 +197,13 @@ namespace
         uint32_t current = Load(base, objective + CURRENT);
         std::vector<Step> round;
         bool roundActs = false, repeat = false;
-        auto record = [&] { g_log.insert(g_log.end(), round.begin(), round.end()); };
+        // The probe's lines are the recorded steps only: a repeated round (a knock-out that is still on) runs here
+        // every frame but is not the client's to run.
+        auto record = [&] {
+            for (const Step& s : round)
+                ProbeRun(s.name, s.index);
+            g_log.insert(g_log.end(), round.begin(), round.end());
+        };
         while (current != Load(base, objective + END))
         {
             uint32_t step = Load(base, current);
@@ -224,7 +240,7 @@ namespace
                 if (!IsRequirement(base, step))
                     roundActs = true;
             }
-            LogRun(name, index);
+            CountRun(name, index);
             if (!(PPC_LOAD_U8(objective + FLAGS) & RUNNING))
             {
                 record();

@@ -37,9 +37,9 @@ def world(t):
     return s
 
 
-def rows(role, fault=None):
+def rows(role, fault=None, stopped=lambda t: False):
     """One side's file. Each machine is LAG behind the other for what the other decides; `fault(t, name, item)`
-    changes what the client shows (item: a dict of the row's fields)."""
+    changes what the client shows (item: a dict of the row's fields). While `stopped(t)` no animation time advances."""
     out = ["# v1", 'M 1000 end "wait client timeout 90" ok']
     for frame in range(SECONDS * 60):
         t = frame / 60
@@ -55,7 +55,7 @@ def rows(role, fault=None):
                     continue
             p, b = i["pos"], i["body"]
             out.append(f"A {ms_} {name} {i['kind']} {i['parent']} {p[0]:.3f} {p[1]:.3f} {p[2]:.3f} {b[0]:.3f} {b[1]:.3f} {b[2]:.3f} "
-                       f"{i['yaw']:.1f} {i.get('tree', 'AA' if i['node'] else '0')} {i['node']} 0.10 0 {i['hp']} -1 {i['flags']} {i['target']} {i['state']}")
+                       f"{i['yaw']:.1f} {i.get('tree', 'AA' if i['node'] else '0')} {i['node']} {0.5 if stopped(t) else t % 1:.3f} 0 {i['hp']} -1 {i['flags']} {i['target']} {i['state']}")
         if frame % 60 == 0:
             mojo = 100 if not (fault and role == "client") else fault(t, "mojo", 100)
             out.append(f"W {ms_} L1_E1_R1 0 {frame} 21:{mojo}")
@@ -76,11 +76,11 @@ def shift(names, dx=0.0, dy=0.0, dz=0.0, when=lambda t: 5 < t < 15, body=False):
 class Detectors(unittest.TestCase):
     host = None
 
-    def run_pair(self, fault=None, lag=0):
+    def run_pair(self, fault=None, lag=0, stopped=lambda t: False):
         with tempfile.TemporaryDirectory() as folder:
             h, c = Path(folder, "h.tsv"), Path(folder, "c.tsv")
-            h.write_text(rows("host"))
-            c.write_text(rows("client", fault))
+            h.write_text(rows("host", stopped=stopped))
+            c.write_text(rows("client", fault, stopped))
             return ms.analyse(ms.read_state(h, "host"), ms.read_state(c, "client"), lag)
 
     def failed(self, pair):
@@ -233,6 +233,27 @@ class Detectors(unittest.TestCase):
 
     def test_rider_behind_titan(self):
         self.caught("seat", shift(["P1"], dz=-1.5, dy=-1.8, when=lambda t: 20 < t < 35, body=True))
+
+    def test_rider_off_its_seat_in_a_stopped_world(self):
+        # A tutorial box or the level's end: each machine holds whatever pose it was in.
+        sunk = shift(["P1"], dy=-0.7, when=lambda t: 24 < t < 28, body=True)
+        self.assertTrue({"seat", "height"} <= self.failed(self.run_pair(sunk)))
+        pair = self.run_pair(sunk, stopped=lambda t: 23 < t < 29)
+        self.assertFalse({"seat", "height"} & self.failed(pair), ms.text_report(pair))
+
+    def test_twitch(self):
+        def sideways(t, name, i):
+            if name == E1 and 5 < t < 15:
+                x, y, z = i["pos"]
+                i["pos"] = (x + (0.4 if int(t * 10) % 2 else -0.4), y, z)
+            return i
+        self.caught("twitch", sideways)
+
+        def bouncing(t, name, i):  # up and down on the spot: the top of a bounce is no twitch
+            if name == E1 and 5 < t < 15:
+                i["pos"] = (4.0, abs(t % 1 - 0.5) * 10, 0.0)
+            return i
+        self.assertNotIn("twitch", self.failed(self.run_pair(bouncing)))
 
     def test_not_riding_there(self):
         def fault(t, name, i):
