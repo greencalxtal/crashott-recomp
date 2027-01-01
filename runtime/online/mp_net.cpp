@@ -45,6 +45,7 @@
 #include "mp_follow.h"
 #include "mp_hybrid.h"
 #include "mp_lobby.h"
+#include "mp_menu.h"
 #include "mp_nat.h"
 #include "mp_powerup.h"
 #include "mp_tether.h"
@@ -3670,10 +3671,12 @@ namespace mp
         if (!Enabled())
             return;
         Net& n = N();
-        // Only in a level: in the menus the host's title screen would take it as player 1.
-        if (n.role == Role::None || !InLevel())
+        if (n.role == Role::None)
             return;
-        mp::test::Pad(*static_cast<XINPUT_GAMEPAD*>(padBytes));
+        mp::test::Pad(*static_cast<XINPUT_GAMEPAD*>(padBytes));  // a test's presses work the menus too (level end screens)
+        // Only in a level: in the menus the host's title screen would take it as player 1.
+        if (!InLevel())
+            return;
         Leash(n, *static_cast<XINPUT_GAMEPAD*>(padBytes));
         // The peer runs this player on the same pad; pause stays local (no START / BACK).
         XINPUT_GAMEPAD pad = *static_cast<const XINPUT_GAMEPAD*>(padBytes);
@@ -3918,7 +3921,7 @@ namespace mp
             return e && !strcmp(e, "0");
         }();
         uint64_t now = mp::NowMs();
-        if (off || !inLevel || !Elsewhere(n, n.hostLevel) || now - n.hostLevelAt > 1000)
+        if (off || !inLevel || mp::menu::AtLevelEnd() || !Elsewhere(n, n.hostLevel) || now - n.hostLevelAt > 1000)
         {
             n.elsewhereSince = 0;
             return;
@@ -4427,8 +4430,12 @@ namespace
         {
             std::lock_guard<std::mutex> lock(n.padMutex);
             for (uint32_t slot = 0; slot < mp::MAX_PLAYERS && slot < 32; ++slot)
+            {
                 if (n.remoteInPlay[slot])
                     link.inPlay |= 1u << slot;
+                if (n.level && n.peerLevel[slot] == n.level)
+                    link.here |= 1u << slot;
+            }
         }
         link.actors = &Actors;
         link.name = &NameOf;
@@ -4663,6 +4670,14 @@ namespace mp::net
         n.useRelay = false;
         n.relayRoom = 0;
         n.lastRelayKeepalive = 0;
+    }
+
+    int HostOtherLevel()
+    {
+        const ::Net& n = N();
+        bool other = n.role == ::Role::Client && n.hostLevel && n.level && n.hostLevel != n.level &&
+                     mp::NowMs() - n.hostLevelAt <= 1000;
+        return other ? int(n.hostLevel - 1) : -1;
     }
 
     Role GameRole()

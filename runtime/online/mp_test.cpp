@@ -1,5 +1,6 @@
 #include "mp_test.h"
 #include "mp.h"
+#include "mp_menu.h"
 #include "mp_objectives.h"
 #include "mp_watch.h"
 #include "../dev/dev_tools.h"
@@ -152,6 +153,7 @@ namespace
         float autoObserve = 0;                  // seconds each new group is watched (0 = none)
         int autoWindows = 0;
         std::map<std::pair<uint64_t, uint32_t>, int> waitAttempts;  // Unblock: times each (objective, step) was asked
+        std::map<uint64_t, int> autoJacks;  // times autoplay has tried to take each titan
         // client
         std::deque<std::pair<uint32_t, std::string>> commands;
         bool clientRunning = false;
@@ -362,6 +364,26 @@ namespace
                                                                                                    : Status::Failed;
             return mp::testapi::Damage(ctx, base, a.actor, Number(c, 3, 0)) ? Status::Ok : Status::Failed;
         }
+        if (verb == "use")
+        {
+            // "use <who> x y z": as a player uses a prop there: beside it, walk up to it pressing B, then on through
+            // it (a portal takes whoever stands in it).
+            float x = Number(c, 2, 0), y = Number(c, 3, 0), z = Number(c, 4, 0), own[3], lx, ly;
+            if (run.phase == 0)
+            {
+                run.phase = 1;
+                return Move(ctx, base, x + 2.0f, y + 0.5f, z) ? Status::Running : Status::Failed;
+            }
+            if (age > 6 * FPS || !OwnPosition(ctx, base, own))
+                return Status::Ok;
+            float dx = x - own[0], dz = z - own[2], d = std::sqrt(dx * dx + dz * dz);
+            if (age > FPS && d > 0.4f && mp::testapi::StickTo(dx / d, dz / d, lx, ly))
+                s.lx = int16_t(lx * 32767), s.ly = int16_t(ly * 32767), s.stickUntil = s.frame + PULSE;
+            if (Passed(prev, age, FPS / 2) && d < 3.0f)
+                s.buttons = Button("B"), s.buttonsUntil = s.frame + FPS / 10;
+            run.detail = std::to_string(d);
+            return Status::Running;
+        }
         if (verb == "killall")
         {
             int hit = 0;
@@ -523,6 +545,51 @@ namespace
             run.detail = std::to_string(d);
             return Status::Running;
         }
+        if (verb == "walk")
+        {
+            // "walk <who> x z secs": there on the stick, X and Y in turn on the way: a rider takes its titan along
+            // (a teleport would not) and breaks what closes the path.
+            float own[3], lx, ly;
+            if (age > uint64_t(Number(c, 4, 10) * FPS) || !OwnPosition(ctx, base, own))
+            {
+                s.stickUntil = 0;
+                return Status::Ok;
+            }
+            float dx = Number(c, 2, 0) - own[0], dz = Number(c, 3, 0) - own[2], d = std::sqrt(dx * dx + dz * dz);
+            run.detail = std::to_string(d);
+            if (d < 0.5f)
+                return Status::Ok;
+            if (mp::testapi::StickTo(dx / d, dz / d, lx, ly))
+                s.lx = int16_t(lx * 32767), s.ly = int16_t(ly * 32767), s.stickUntil = s.frame + PULSE;
+            if (Passed(prev, age, FPS))
+                s.buttons = Button(age / FPS % 2 ? "Y" : "X"), s.buttonsUntil = s.frame + FPS / 10;
+            return Status::Running;
+        }
+        if (verb == "continue")
+        {
+            // "continue [secs]": past the level's end screens as a person would, whatever their pages: A at the
+            // tally (1175, a mojo room's 1182), Y at the HUB (575, continue story). Done back in the game (638),
+            // or at once where no end screen is up.
+            uint32_t node = mp::menu::Node();
+            run.detail = "node " + std::to_string(node);
+            if (run.phase == 0 && !mp::menu::AtLevelEnd())
+                return Status::Ok;
+            run.phase = 1;
+            if (node == 638)
+                return Status::Ok;
+            if ((node == 1175 || node == 1182 || node == 575) && Passed(prev, age, 3 * FPS))
+                s.buttons = Button(node == 575 ? "Y" : "A"), s.buttonsUntil = s.frame + FPS / 10;
+            return age > uint64_t(Number(c, 1, 120) * FPS) ? Status::Timeout : Status::Running;
+        }
+        if (verb == "screen")
+        {
+            // "screen <who> <node> [secs]": the frontend shows that node (tools/frontend_tree.py; 638 = the game).
+            uint32_t node = mp::menu::Node();
+            run.detail = "node " + std::to_string(node);
+            if (node == uint32_t(Number(c, 2, 0)))
+                return Status::Ok;
+            return age > uint64_t(Number(c, 3, 20) * FPS) ? Status::Timeout : Status::Running;
+        }
         if (verb == "photo")
         {
             // The renderer saves the next frame as screenshot_<frame>.png: tools/mp_test.py pairs the two machines'.
@@ -542,8 +609,8 @@ namespace
 
     bool IsAction(const std::string& verb)
     {
-        for (const char* v : { "approach", "engage", "fault", "teleport", "goto", "hit", "stun", "jack", "level", "killall", "collect", "press", "stick",
-                               "lua", "shot", "stall" })
+        for (const char* v : { "approach", "engage", "walk", "fault", "teleport", "goto", "hit", "stun", "jack", "level", "killall", "collect", "press", "stick",
+                               "use", "lua", "shot", "stall", "screen", "continue" })
             if (verb == v)
                 return true;
         return false;
@@ -605,7 +672,25 @@ namespace
             s.waitAttempts.erase({ wait.objective, wait.step });
             return;
         }
-        if (wait.tries == 0 && wait.hasPosition)
+        if (wait.check == 0x82217128 || wait.check == 0x82219908)
+            Log("[mp][test] wait at %.2f %.2f %.2f placed=%d", wait.pos[0], wait.pos[1], wait.pos[2], wait.hasPosition);
+        if (wait.tries == 0 && wait.hasPosition && wait.check == 0x82217128)  // interaction
+        {
+            char text[96];
+            snprintf(text, sizeof(text), "use %s %.2f %.2f %.2f", who, wait.pos[0], wait.pos[1], wait.pos[2]);
+            s.injected.push_back(text);
+            s.injected.push_back("press all A");  // a tutorial stone opens a box that holds both players until closed
+        }
+        else if (wait.tries == 0 && wait.hasPosition && mp::testapi::Riding(mp::testapi::Slot()) &&
+                 OwnPosition(ctx, base, own) && Distance2(own, wait.pos) < 45.0f * 45.0f)
+        {
+            // On a titan, near: walk there (a gate it breaks is on the way); further, teleport and lose the titan:
+            // walls stop a straight walk. The other player stays: put on the same spot it would stand inside the titan.
+            char text[96];
+            snprintf(text, sizeof(text), "walk host %.2f %.2f 10", wait.pos[0], wait.pos[2]);
+            s.injected.push_back(text);
+        }
+        else if (wait.tries == 0 && wait.hasPosition)
         {
             char text[96];
             snprintf(text, sizeof(text), "teleport all %.2f %.2f %.2f", wait.pos[0], wait.pos[1] + 0.5f, wait.pos[2]);
@@ -617,7 +702,7 @@ namespace
             s.injected.push_back(std::string("jack ") + who);
         }
         else if (wait.tries == 0 && (wait.check == 0x82217BD8 || wait.check == 0x82217D00))  // group, enemies alive
-            s.injected.push_back("killall host enemy");
+            s.injected.push_back("killall host fodder");
         // else: nothing this time; the third attempt on the same wait forces it (above)
     }
 
@@ -648,8 +733,23 @@ namespace
             s.injected.push_back("engage all 6");
             return;
         }
-        if (Nearest(ctx, base, "enemy", 40.0f, a) && (a.hitpoints > 0 || IsKind("titan", a.kind)) && s.autoTurn % 4 != 0)
-            s.injected.push_back(std::string("hit ") + who + " enemy");
+        // A titan to take while on foot: a person rides it (some paths open only to one).
+        if (!mp::testapi::Riding(mp::testapi::Slot()) && s.autoTurn % 3 == 0 && Nearest(ctx, base, "titan", 40.0f, a) &&
+            ++s.autoJacks[a.raw] <= 2)  // a few tries: one out of reach must not take every turn
+            s.injected.push_back("jack host");
+        // On a titan, another one near (a group to beat): walk into it attacking.
+        else if (mp::testapi::Riding(mp::testapi::Slot()) && s.autoTurn % 2 == 0 &&
+                 Nearest(ctx, base, "titan", 40.0f, a))
+        {
+            char text[96];
+            snprintf(text, sizeof(text), "walk host %.2f %.2f 4", a.pos[0], a.pos[2]);
+            s.injected.push_back(text);
+        }
+        // Titans are not hit: "hit" takes all their hitpoints, and one left at 0 can be neither jacked nor beaten.
+        else if (Nearest(ctx, base, "fodder", 40.0f, a) && a.hitpoints > 0 && s.autoTurn % 4 != 0)
+            s.injected.push_back(std::string("hit ") + who + " fodder");
+        else if (Nearest(ctx, base, "boss", 40.0f, a) && a.hitpoints > 0 && s.autoTurn % 4 != 0)
+            s.injected.push_back(std::string("hit ") + who + " boss");
         else if (Nearest(ctx, base, "pickup", 30.0f, a) && s.autoTurn % 3 == 0)
             s.injected.push_back(std::string("collect ") + who);
         else if (s.frame >= s.unblockAt)
@@ -731,6 +831,13 @@ namespace
                 done = mp::InLevel();
             else if (Word(c, 1) == "client")
                 done = s.clientHello && s.frame - s.helloAt > 5 * FPS;  // the game has placed its player
+            else if (Word(c, 1) == "objective")
+            {
+                // "wait objective <name hash> >= <steps run>"
+                int value = mp::objectives::StepsOf(strtoull(Word(c, 2).c_str(), nullptr, 16));
+                run.detail = "step " + std::to_string(value);
+                done = value >= 0 && Compare(value, Word(c, 3), int(Number(c, 4, 0)));
+            }
             else
             {
                 int value = Count(ctx, base, Word(c, 1));
@@ -778,7 +885,8 @@ namespace
             }
             if (!s.subRunning)
             {
-                if (s.frame >= s.autoUntil)
+                // The level's end screen ends it too: its actions would work that screen.
+                if (s.frame >= s.autoUntil || mp::menu::AtLevelEnd())
                     return Status::Ok;
                 if (s.injected.empty())
                     Autoplay(ctx, base);

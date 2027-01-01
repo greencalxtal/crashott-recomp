@@ -1,7 +1,14 @@
 # level: L1_E1
-# timeout: 560
+# timeout: 1580
 # client_delay: 8
+# env: CRASH_DEV_ONE_HIT_TITANS=1
 # description: one level played start to end by autoplay on both machines (--level NAME runs another one)
 wait client timeout 120
-autoplay 480 8 20 0
+sleep 4
+autoplay 1400 8 20 0
 checkpoint final
+# If autoplay got to the level-end screens, the host goes on to the next level and both screens must follow.
+continue
+sleep 30
+screen host 638 10
+screen client 638 10

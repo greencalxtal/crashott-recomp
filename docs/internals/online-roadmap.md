@@ -16,35 +16,33 @@ Cómo se comprueba cada cambio: [online-testing.md](online-testing.md). Cómo fu
 | 2 | Distancia máxima entre jugadores y cuenta atrás para volver | Implementada, probada en un PC |
 | 3 | Cinemáticas: las ven los dos | Inicio de nivel probado; mitad de nivel solo leído en el código |
 
-## Estado actual (31 de diciembre de 2026, pruebas de Windows con Proton)
+## Estado actual (1 de enero de 2027, L1_E1 se termina en online)
 
 Todo en un solo PC, con 60 ms de ida, 0-20 ms de variación y 1 % de pérdidas. Protocolo 19: los dos ordenadores
 necesitan la misma versión. Proton no es Windows real.
 
 **Funciona** (prueba):
 
-- Linux contra Linux: `quick` y `full` pasan (repetidas con el autoplay nuevo).
-- Windows contra Windows (Proton): `quick`, `full`, `controls` y `drops_return` pasan.
-- Windows contra Linux, con cualquiera de los dos de anfitrión: `quick` y `full` pasan; `controls` pasa con anfitrión
-  Windows. La desincronización anterior era del comparador: el reloj monotónico de Wine y el de Linux diferían 4,3 s.
-- El build de Windows vuelve a compilar (`59d39c7` no compilaba).
-- Linux, protocolo 19: la puntuación de las salas de mojo (estadística 24) es la del anfitrión; pasan `mojo_room`,
-  `quick` y `full`. Windows y cruzado, sin repetir con este protocolo. L2_E4 y L3_E3 usan el mismo contador, sin probar.
+- `play --level L1_E1` (Linux): las dos pantallas pasan a L1_E2, sin cierres (`play17`). Lleva ayuda de pruebas: los
+  titanes se aturden de un golpe. El informe sigue en FAIL por diferencias pequeñas.
+- Pantallas de fin: el cliente espera en la suya y sigue al anfitrión sin menús encima (`level_end`).
+- Arreglado: parpadeo de recogibles con el cliente KO (`drops_ko`), registro de volúmenes lleno (`spike_volume`),
+  cierre del cliente en una embestida sin objetivo.
+- `quick` y `full` pasan en Linux; `quick` pasa en Windows contra Windows (Proton). Cruzado: sin repetir desde `59d39c7`.
 
 **Falla o sin confirmar, por prioridad:**
 
-1. Juego cruzado sin probar en un Windows real ni entre dos PC.
-2. `play --level L1_E1` sigue sin pasar de nivel. El atasco en `6DE1AE75B58BAF86` era del autoplay (también salía con
-   el host solo: elegía el volumen más lejano y el jugador caía al vacío); ahora va al más cercano y llega a la sala
-   de mojo sin forzar objetivos. Falta saber cómo sale de ella y cómo se llega a R6 y R7. Con 480 s quedan caídas
-   con KO. Nuevo en `play` online: `drop_path` (parpadeo de recogibles distinto, hacia t=286 s), sin investigar.
-3. `autoplay` no pulsa nada al acabar un nivel.
-4. Piezas móviles con un jugador encima: falta un comando `board` del director.
-5. Niveles sin recorrer con latencia y con `entities_*`.
-6. Tras la recarga, el HUD marcó 40 en una pantalla y 160 en la otra. Quizá fuera la sala de mojo; sin confirmar.
-7. Cinemáticas, vídeos, fin de nivel, dos PC reales, Windows real: sin probar. El progreso solo se guarda en el host.
+1. En Windows (Proton) no se han repetido `play`, `level_end` ni el juego cruzado con estos cambios.
+2. Fin de nivel con lobby real (el arnés no lo usa) y pantalla de sala de mojo (1182): sin probar.
+3. `play17`: `TwoPlayersOutOfPack_P1/P2_Dies` se repiten miles de veces solo en el anfitrión, sin nadie con 0 de vida.
+4. Prop cíclico `EB26C1597BDC767F`: desfasado en el cliente a ratos (`play12`, `play15`).
+5. Cliente montado: a veces separado del asiento (hasta 2,8 m, unos 2 s).
+6. Durante la carga del nivel siguiente un lado va unos segundos por detrás.
+7. `autoplay` no siempre llega al final (combates que solo se ganan montado). `jack_lunge` no es fiable.
+8. Juego cruzado sin probar en un Windows real ni entre dos PC. El progreso solo se guarda en el host.
+9. Piezas móviles con un jugador encima: falta `board`. Niveles sin recorrer con latencia y con `entities_*`.
 
-**Siguiente paso:** ver en la sala de mojo y en R5 qué haría una persona para seguir (`play_solo`); después, probar Windows contra Linux con dos PC reales antes de publicarlo como juego cruzado.
+**Siguiente paso:** probar L1_E1 jugando dos personas con lobby; recorrer L1_E2 con `play`.
 
 ## Fase 1: dos ordenadores reales
 

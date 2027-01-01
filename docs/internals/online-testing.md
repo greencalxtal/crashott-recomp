@@ -109,19 +109,24 @@ mezcla, los dos ejecutables tienen que estar recompilados con esa cabecera.
 | `drops_race` | sin medir | Los dos teletransportados sobre el mismo objeto a la vez (`both`), tres objetos uno tras otro. Solo uno lo recibe. Luego tres enemigos sueltan objetos y los dos van a por cada uno a la vez (`both collect`). |
 | `drops_restart` | sin medir | Los enemigos sueltan objetos que se quedan en el suelo; el host vuelve a cargar L1_E1 (`level host`). Lo del cliente tras la recarga debe coincidir. |
 | `drops_rest` | sin medir | Los objetos se quedan en el suelo sin que nadie los recoja hasta desaparecer. Sitio, parpadeo y borrado deben coincidir (`drop_path`). |
+| `drops_ko` | sin medir | Como `drops_rest`, pero el jugador del cliente está KO mientras los objetos parpadean. Su máquina sigue en el nivel y debe recibir el parpadeo (`drop_path`). |
+| `spike_volume` | sin medir | L1_E1 con el nivel entero cargado: andar hasta `PlaySpike` lanza la escena del Spike y el Spike que crea se monta (`wait objective`). Falla si el registro de volúmenes sigue teniendo 75 entradas. |
+| `jack_lunge` | sin medir | L1_E1: el jugador del cliente embiste a un titán para montarlo. No es fiable todavía: un fallo aquí no basta para culpar al juego. |
 | `drops_return` | sin medir | Los enemigos sueltan objetos; el cliente va a L2_E1 y vuelve a L1_E1 (`level client`). Debe ver lo mismo que el host. Requiere `levels=2`. |
-| `play` | ~9 min | Un nivel de principio a fin con `autoplay 480 8 20 0` en los dos juegos (sin observar, punto de control cada 20 s, y uno final). Compara los puntos de control como cualquier escenario; además la sección Playthrough dice los niveles que cargó cada lado, los fallos fatales y la espera donde se quedó el objetivo. Con `--all-levels` lo corre en todos los niveles y da la tabla «Levels». |
-| `play_solo` | ~9 min | `play` con el host solo. Sirve para saber si un atasco es del online o del autoplay. |
+| `level_end` | ~2 min | L1_E1: salta al último activador y pasa las pantallas de fin. El cliente pulsa A, Y y B antes que el anfitrión y no debe moverse de la suya; después el anfitrión las pasa (`continue`) y las dos acaban en el juego del nivel siguiente (`screen ... 638`). Quedan diferencias de posición y animación durante la carga, más lenta en un lado. |
+| `play` | ~25 min | Un nivel de principio a fin con `autoplay 1400 8 20 0` en los dos juegos (sin observar, punto de control cada 20 s, y uno final); `autoplay` termina al salir la pantalla de fin y `continue` la pasa. Compara los puntos de control como cualquier escenario; además la sección Playthrough dice los niveles que cargó cada lado, los fallos fatales y la espera donde se quedó el objetivo. Los titanes se aturden con un golpe (`CRASH_DEV_ONE_HIT_TITANS`). Con `--all-levels` lo corre en todos los niveles y da la tabla «Levels». Un PASS solo dice que no hubo diferencias: mira en Playthrough si se llegó al nivel siguiente. |
+| `play_solo` | ~20 min | `play` con el host solo. Sirve para saber si un atasco es del online o del autoplay. |
 
 Para jugar otro nivel sin editar el escenario: `python3 tools/mp_test.py play --level L1_E2`. Cada nivel es una pasada.
 
-`autoplay` solo pelea, recoge, espera a los pasos de objetivo (`Unblock`) y pone puntos de control. Si el mismo paso
+`autoplay` solo pelea, recoge, espera a los pasos de objetivo (`Unblock`) y pone puntos de control. Ante una espera de
+interacción va junto al objeto, pulsa B (`use`) y después A en los dos jugadores, que cierra el cuadro de tutorial. Si el mismo paso
 de un objetivo sale tres veces sin avanzar, lo da por hecho y lo apunta en el registro
-(`[mp][test] forced objective=…`): un nivel con muchos forzados no demuestra que una persona pueda pasarlo. No pulsa
-ningún botón de menú: si el nivel acaba con una pantalla de fin (cuenta de resultados, `EpisodeComplete`) o con el
-HUB (que pide Y para `StartNextLevel`), el juego se queda ahí hasta que se acaba el tiempo. El director tiene el verbo
-`press` para pulsar, pero `autoplay` no lo usa. Tampoco envía ninguna orden para saltar cinemáticas; si el lobby las
-salta en algún caso, no está comprobado. Por eso la sección Playthrough muestra un solo nivel por pasada.
+(`[mp][test] forced objective=…`): un nivel con muchos forzados no demuestra que una persona pueda pasarlo. A los titanes no los golpea, solo los monta: a uno que se queda con 0 de vida por un golpe de prueba no se le puede montar
+ni cuenta como derrotado. Montado y con una espera a menos de 45 m, el jugador del anfitrión anda hasta allí atacando
+(`walk`); más lejos se teletransporta y pierde el titán. `autoplay` no pulsa botones de menú: termina al salir la pantalla
+de fin y `continue` la pasa. Tampoco envía ninguna orden para saltar cinemáticas. No llega siempre al final: hay combates que solo se ganan
+montado y el tiempo que tarda cambia mucho de una pasada a otra (L1_E1: de 11 a más de 18 minutos).
 
 Los escenarios de objetos (`drops_*`) usan `Collectables:c_mojoL` y `Collectables:c_freeJack` (máscara dorada). No hay
 plantilla confirmada de vida extra en el repositorio: no se prueba.
@@ -197,6 +202,7 @@ línea. `<quién>` es `host`, `client` o `all`; `<tipo>` es `enemy`, `titan`, `r
 |---|---|
 | `wait client timeout S` | Hasta que el cliente está jugando. Primera línea siempre. |
 | `wait <tipo> <op> N [timeout S]` | Condición (`>=`, `<=`, `==`). |
+| `wait objective <hash> <op> N [timeout S]` | Pasos que lleva ejecutados ese objetivo del anfitrión (el `id` de los puntos de control). |
 | `sleep S` / `observe S etiqueta` | Espera; `observe` deja además una marca en los registros. |
 | `both A \|\| B` | A en el host y B en el cliente a la vez. |
 | `together` | En este instante los jugadores tienen que estar juntos. |
@@ -207,6 +213,10 @@ línea. `<quién>` es `host`, `client` o `all`; `<tipo>` es `enemy`, `titan`, `r
 | `stun <quién>` / `jack <quién>` | Aturde el titán libre más cercano / lo aturde y lo monta. |
 | `collect <quién>` | Recoge el objeto más cercano. |
 | `press <quién> BOTÓN [S]` / `stick <quién> x y [S]` | Mando. |
+| `continue [S]` | Pasar las pantallas de fin de nivel en el anfitrión: A en la cuenta, Y en el HUB, hasta volver al juego. |
+| `screen <quién> <nodo> [S]` | Esperar a que el menú de ese juego esté en el nodo (638: jugando; 1175: fin de nivel). |
+| `walk <quién> x z [S]` | Andar con la palanca hasta el punto, pulsando Y y X por turnos (`S` segundos como mucho). Sirve montado: así se rompe la puerta del Spike. |
+| `use <quién> x y z` | Ir junto a algo que se usa (un portal, una piedra) y pulsar círculo/B cada 0,5 s, 6 s como mucho. El autoplay lo hace en el primer intento de una espera de interacción. |
 | `photo etiqueta` / `shot <quién> [N] [FOTOGRAMAS]` | Capturas de las dos a la vez / de una. |
 | `lua <quién> <código>` | Lua del juego (ver `dev-tools.md`). Para crear cosas, mismo nombre en las dos. |
 | `level <quién> <nivel>` | Carga otro nivel. Después: `sleep`, `wait client`. |

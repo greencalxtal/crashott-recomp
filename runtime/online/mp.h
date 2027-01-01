@@ -160,6 +160,7 @@ namespace mp
         bool RelayActive();
         uint32_t RelayRoom();
         Role GameRole();  // the session's (None offline)
+        int HostOtherLevel();  // client: the index of the level the host is in now, if not the one here; else -1
         // A game event to a player (a client only to the host, slot 0): reliable and in order (mp_events.h).
         void SendEvent(uint32_t slot, uint8_t type, const void* data, size_t size);
         // The game asked to delete an actor (mp_sim.cpp's hook): a client's own player taking a pickup is

@@ -1,0 +1,19 @@
+# description: L1_E1: the host lunges at the stunned Spike from afar (B) and the client replays it with no target for that move, as when its targeting had picked none: the client must not crash (it read address 0)
+# level: L1_E1
+# timeout: 150
+# client_delay: 8
+# env: CRASH_DEV_ONE_HIT_TITANS=1 CRASH_MP_BLIND=1
+sleep 5
+teleport all -197.32 83.1 234.27
+sleep 3
+teleport all -200.17 90 214
+sleep 2
+stick host 0 1 2.5
+sleep 8
+stun host
+sleep 1
+teleport host -190.6 88.3 170
+sleep 2
+press host B 0.2
+sleep 3
+checkpoint lunged

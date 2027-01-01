@@ -37,6 +37,7 @@ namespace mp::objectives
     // For the test director (mp_test.h). Steps executed here so far; logs where every objective is (checkpoints).
     uint64_t StepsRun();
     void Dump(const char* checkpoint);
+    int StepsOf(uint64_t objective);  // steps that objective has run here; -1 if it is not running
 
     // A story wait (trigger, group, jack...) an objective of the host is blocked on.
     struct StoryWait

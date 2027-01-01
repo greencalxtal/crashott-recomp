@@ -1,0 +1,17 @@
+# description: L1_E1: with the whole level streamed, the trigger volumes past the 75th must work: walking into PlaySpike starts the Spike scene, and the Spike it spawns can be jacked
+# level: L1_E1
+# timeout: 150
+# client_delay: 8
+# solo: yes
+# env: CRASH_DEV_ONE_HIT_TITANS=1
+sleep 5
+teleport all -197.32 83.1 234.27
+sleep 3
+teleport all -200.17 90 214
+sleep 2
+stick host 0 1 2.5
+sleep 8
+jack host
+# L1_E1_Combat7 (the fight with that Spike) has spawned it and seen it ridden
+wait objective 6DE1AE75B58BAF80 >= 6 timeout 5
+checkpoint jacked
