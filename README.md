@@ -26,6 +26,10 @@ Built from your own copy, on your own computer.
 > [!IMPORTANT]
 > **No game files are included.** You need your own legally obtained copy of the Xbox 360 game.
 
+> [!NOTE]
+> CrashRecomp is a work in progress. It is a recompilation, so you may run into bugs;
+> [reports](https://github.com/greencalxtal/crashott-recomp/issues) are very welcome.
+
 ## Standing on their shoulders
 
 CrashRecomp was started by **[VitoMiguelF](https://github.com/VitoMiguelF)**, with contributions from
@@ -88,7 +92,7 @@ graphics, audio, input, files and saves. It is a native program, not an emulator
 
    | System | File |
    |---|---|
-   | Windows | `CrashSetup-<version>.exe` (**not tested on Windows yet**, reports are welcome) |
+   | Windows | `CrashSetup-<version>.exe` |
    | Linux | `CrashSetup-<version>-x86_64.AppImage` |
 
 2. Run it and point it at your game. The installer carries the compiler and libraries and builds the game for
@@ -175,7 +179,7 @@ nothing is sent). Paste it in the [issue](https://github.com/greencalxtal/crasho
 
 ## Contributing
 
-Bug reports, testing (especially on Windows) and pull requests are welcome.
+Bug reports, testing and pull requests are welcome.
 
 - [ROADMAP.md](ROADMAP.md): what is planned
 - [CONTRIBUTING.md](CONTRIBUTING.md): building, tests, pull requests
