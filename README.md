@@ -1,48 +1,104 @@
-# CrashRecomp: Crash of the Titans on PC
+<div align="center">
 
-A native port of **Crash of the Titans** (Xbox 360) for Windows and Linux. The game's PowerPC code is statically
-recompiled with [XenonRecomp](https://github.com/hedge-dev/XenonRecomp), and a runtime replaces the console
-(graphics, audio, input, files, saves).
+# CrashRecomp
 
-This is an independent continuation of [VitoMiguelF/crashott-pc](https://github.com/VitoMiguelF/crashott-pc), which
-is archived. Report problems [here](https://github.com/greencalxtal/crashott-recomp/issues).
+### Crash of the Titans, native on PC
 
-![Title screen](docs/screenshots/title.jpg)
+The Xbox 360 game, statically recompiled for Windows and Linux.<br>
+Built from your own copy, on your own computer.
 
-**No game files are included.** You need your own legally obtained copy of the Xbox 360 game. The installer builds
-everything from your copy on your PC. Crash of the Titans is © Activision / Radical Entertainment; this is an
-unofficial fan project.
+[![Release](https://img.shields.io/github/v/release/greencalxtal/crashott-recomp?include_prereleases&label=release&color=f28c00)](https://github.com/greencalxtal/crashott-recomp/releases)
+![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-2b6cb0)
+![Renderer](https://img.shields.io/badge/renderer-Vulkan%201.3-ac162c)
+[![License](https://img.shields.io/badge/license-MIT-3da639)](LICENSE)
+
+[**Download**](https://github.com/greencalxtal/crashott-recomp/releases) ·
+[Features](#features) ·
+[Install](#install) ·
+[Playing](#playing) ·
+[Roadmap](ROADMAP.md) ·
+[Credits](#credits)
+
+<img src="docs/screenshots/title.jpg" alt="Title screen of Crash of the Titans, Definitive Edition" width="820">
+
+</div>
+
+> [!IMPORTANT]
+> **No game files are included.** You need your own legally obtained copy of the Xbox 360 game.
+
+## Standing on their shoulders
+
+CrashRecomp was started by **[VitoMiguelF](https://github.com/VitoMiguelF)**, with contributions from
+**[PedroMiguelF1](https://github.com/PedroMiguelF1)**, as
+[crashott-pc](https://github.com/VitoMiguelF/crashott-pc). They did the heavy lifting: the recompilation, the
+runtime that stands in for the console, the Vulkan renderer, the Definitive Edition extras and the installer.
+
+This repository is an independent continuation of their work, which is now archived. The goal is simply to keep
+it alive and keep improving it. If you enjoy the game here, the credit starts with them.
+
+## How it works
+
+The game's PowerPC code is translated ahead of time into C++ with
+[XenonRecomp](https://github.com/hedge-dev/XenonRecomp) and compiled for your PC. A runtime replaces the console:
+graphics, audio, input, files and saves. It is a native program, not an emulator.
 
 ## Features
 
-- 30, 60, 120 fps or unlimited, up to 4K, with 16:10, 21:9 and 32:9
-- DLSS (NVIDIA RTX) and FSR 3.1 (Windows), FXAA and SMAA
-- Keyboard and mouse, Xbox and PlayStation controllers, local co-op
-- A launcher and an in-game settings screen
-- Optional subtitles, HD AI Remaster textures and models, and lighting remaster
-- Skippable cutscenes, achievements, cheat menu and developer console
-- Mods, and tools to export the game's sounds, textures and models
-- Brazilian Portuguese translation
-
-| Launcher | Lighting remaster (before / after) |
+| | |
 |---|---|
-| ![Launcher](docs/screenshots/launcher.jpg) | ![Lighting](docs/screenshots/lighting.jpg) |
+| **Smooth and sharp** | 30, 60, 120 fps or unlimited, up to 4K. DLSS (NVIDIA RTX), FSR 3.1 (Windows), FXAA and SMAA |
+| **Any screen** | 16:9, 16:10, 21:9 and 32:9, showing more of the world instead of stretching it |
+| **Play your way** | Keyboard and mouse, Xbox and PlayStation controllers, local co-op |
+| **Online co-op** (beta) | Play the story together from two computers |
+| **Definitive Edition** | Lighting remaster, optional HD AI Remaster textures and models, skippable cutscenes |
+| **Comfort** | Launcher, in-game settings screen, optional subtitles, Brazilian Portuguese translation |
+| **For tinkerers** | Mods, asset export, achievements, cheat menu and developer console |
 
-## Requirements
+## Screenshots
+
+**Ultrawide:** the same moment at 16:9 and at 21:9.
+
+![The same scene at 16:9 and 21:9](docs/screenshots/ultrawide.jpg)
+
+**HD AI Remaster:** off and on.
+
+![A cutscene with the HD AI Remaster off and on](docs/screenshots/hd_ai_remaster.jpg)
+
+**Lighting remaster:** before and after (F8 switches it while you play).
+
+![A level with the original and the remastered lighting](docs/screenshots/lighting.jpg)
+
+| Settings in the game | Launcher |
+|---|---|
+| ![Settings screen](docs/screenshots/settings.jpg) | ![Launcher](docs/screenshots/launcher.jpg) |
+
+## Install
+
+**You need:**
 
 - Windows 10/11 x64, or x86-64 Linux with glibc 2.38 or newer (Ubuntu 24.04, Fedora 39, Arch, SteamOS 3.8)
 - A GPU with Vulkan 1.3
 - Your game as an `.iso`, or as the folder with its files (`default.xex`, `default.rcf`, `english.rcf`,
-  `sound1.rcf`, `sound2.rcf`, `shaders/`). Only the retail `default.xex` is supported.
+  `sound1.rcf`, `sound2.rcf`, `shaders/`). Only the retail `default.xex` is supported
 - About 4.3 GB of free space, plus 3.2 GB if the installer has to extract an `.iso`
 
-## Install
+**Then:**
 
-Download the installer from the [releases](https://github.com/greencalxtal/crashott-recomp/releases):
-`CrashSetup-<version>.exe` on Windows (**not tested on Windows yet**, reports are welcome),
-`CrashSetup-<version>-x86_64.AppImage` on Linux. It carries the compiler and libraries, asks for your game and builds it. Only the optional subtitles and HD AI Remaster are downloaded.
+1. Download the installer from the [releases](https://github.com/greencalxtal/crashott-recomp/releases).
 
-## Build from source
+   | System | File |
+   |---|---|
+   | Windows | `CrashSetup-<version>.exe` (**not tested on Windows yet**, reports are welcome) |
+   | Linux | `CrashSetup-<version>-x86_64.AppImage` |
+
+2. Run it and point it at your game. The installer carries the compiler and libraries and builds the game for
+   you. Only the optional subtitles and HD AI Remaster are downloaded.
+3. Start `CrashLauncher` and play.
+
+<details>
+<summary><b>Build from source</b></summary>
+
+<br>
 
 You need Git and Python 3.11 or newer. The compiler and the other tools are downloaded into the project.
 
@@ -61,9 +117,12 @@ python tools/build.py game "<your .iso or game folder>"
 The result is in `dist/`. To make the installer: `python tools/build.py package`. See
 [CONTRIBUTING.md](CONTRIBUTING.md) for the rest.
 
+</details>
+
 ## Playing
 
-Start `CrashLauncher`. The defaults match the console (1280x720, 30 fps, extras off).
+The defaults stay close to the console (1280x720, extras off). The frame rate and the rest are in **Options** and
+in the launcher; the console ran at 30 fps.
 
 | Key | Action |
 |---|---|
@@ -75,6 +134,16 @@ Start `CrashLauncher`. The defaults match the console (1280x720, 30 fps, extras 
 
 **Cheat menu:** pause, hold RT and press Y Y X X (keyboard: hold Shift, press Tab Tab Backspace Backspace).
 Unlocks are saved in your game.
+
+### Online co-op (beta)
+
+Both computers need the same version.
+
+1. Host: **MULTIPLAYER > HOST GAME**, then share the code shown in the lobby.
+2. Friend: **MULTIPLAYER > FIND GAME**, then **SERVER LIST** on the same network or **ENTER CODE** otherwise.
+
+The host uses UDP port 47810. The game tries to open it with UPnP; if that fails, forward it on the router or use
+a VPN. It is still being worked on, so expect rough edges.
 
 ## Saves
 
@@ -101,24 +170,35 @@ nothing is sent). Paste it in the [issue](https://github.com/greencalxtal/crasho
 - **Windows Security blocks `XenonRecomp.exe` (`Contebrew.A!ml`):** a false positive on a program compiled on your PC.
   Allow it in Protection history and run the installer again.
 - **Black flicker:** set `gpu_safe_mode = "on"` under `[video]` in `userdata/settings.toml`.
+- **On Linux:** FSR 3.1 is not available yet (DLSS works with NVIDIA's driver), and the launcher's UPDATE button
+  is Windows only.
 
-## Linux notes
+## Contributing
 
-- FSR 3.1 is not available on Linux yet. DLSS works with NVIDIA's driver.
-- The launcher's UPDATE button is Windows only.
-
-## Documentation
+Bug reports, testing (especially on Windows) and pull requests are welcome.
 
 - [ROADMAP.md](ROADMAP.md): what is planned
 - [CONTRIBUTING.md](CONTRIBUTING.md): building, tests, pull requests
 - [docs/internals/](docs/internals/README.md): how each part works
 - [docs/dev_features.md](docs/dev_features.md): developer console and cheats
 
-## Credits and licenses
+## Credits
 
-- Original port by VitoMiguelF ([crashott-pc](https://github.com/VitoMiguelF/crashott-pc)). MIT
-  ([LICENSE](LICENSE)). The original and this continuation are written with Claude Code.
-- [XenonRecomp](https://github.com/hedge-dev/XenonRecomp) by hedge-dev (MIT).
-- Third-party libraries and tools: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- **[VitoMiguelF](https://github.com/VitoMiguelF)**: creator of the original port,
+  [crashott-pc](https://github.com/VitoMiguelF/crashott-pc).
+- **[PedroMiguelF1](https://github.com/PedroMiguelF1)**: contributor to the original port, including colour
+  subtitles, skin challenges and controller mapping.
+- **[XenonRecomp](https://github.com/hedge-dev/XenonRecomp)** by hedge-dev (MIT), which makes the recompilation
+  possible.
+- The authors of the third-party libraries and tools: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 - The subtitles and HD AI Remaster are fan-made downloads from the original project, kept out of git so they can be
   removed on request.
+
+The original and this continuation are written with Claude Code, and released under the [MIT license](LICENSE).
+
+---
+
+<div align="center">
+<sub>Crash of the Titans is © Activision / Radical Entertainment. This is an unofficial fan project, not affiliated
+with or endorsed by them.</sub>
+</div>
