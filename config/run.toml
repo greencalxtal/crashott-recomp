@@ -1579,9 +1579,9 @@ input = [
     ["@load_complete"], [1, "A"],
     ["@hub"], [2, "SHOT"], [14, "SHOT"], [15, "A"],
     ["@gameplay_ready"], [3, "SHOT"], [12, "SHOT"], [20, "SHOT"], [22, "START"], [23, "SHOT"], [23.5, "DOWN"], [24, "DOWN"], [24.5, "SHOT"], [25, "A"], [26, "SHOT"], [26.5, "LEFT"], [27, "A"], [28, "SHOT"], [31, "SHOT"], [33, "A"], [36, "SHOT"], [38, "A"], [41, "SHOT"],
-    ["@hub#2"], [3, "SHOT"], [5, "BACK"], [6.5, "UP"], [7, "SHOT"], [7.5, "A"], [9, "SHOT"],
+    ["@hub#2"], [3, "SHOT"], [5, "BACK"], [7, "SHOT"], [7.5, "A"], [9, "SHOT"],
 ]
-expect = { exit = ["timeout"], events = ["main_menu", "hub", "gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[lobby\] hosting on', 'PauseGame\(true\) skipped', 'left the session: out of the level'] }
+expect = { exit = ["timeout"], events = ["main_menu", "hub", "gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[lobby\] hosting on', 'PauseGame\(true\).*skipped', 'left the session: out of the level'] }
 
 [profiles.mp_nat_host]
 description = "Internet without a server (online/mp_nat.h): a host like mp_lobby_host with CRASH_MP_NAT = 1 (UPnP on the router + STUN); waits for the result in the HUB, shows the code and status and closes the session (the port mapping is removed)"
@@ -1608,7 +1608,7 @@ fps_limit = 60
 audio = false
 userdata_mode = "copy"
 skip_intros = true
-env = { CRASH_MP_NAME = "CODIGO", CRASH_MP_CODE = "3Z000-03EP2", CRASH_MP_TRACE = "1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "1920,0,1920,1080" }
+env = { CRASH_MP_NAME = "CODIGO", CRASH_MP_CODE = "127.0.0.1", CRASH_MP_TRACE = "1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "1920,0,1920,1080" }
 input = [
     ["@main_menu"], [2, "DOWN"], [2.5, "DOWN"], [3.5, "A"], [5, "DOWN"], [5.5, "A"], [6.3, "DOWN"], [6.8, "A"], [8, "SHOT"], [12, "START"], [13.5, "SHOT"],
     ["@gameplay_ready"], [3, "SHOT"], [8, "START"], [9, "SHOT"], [9.3, "DOWN"], [9.6, "DOWN"], [10, "A"], [11, "SHOT"], [14, "SHOT"], [17, "SHOT"], [21, "SHOT"], [27, "SHOT"], [33, "SHOT"], [40, "SHOT"],
@@ -1623,7 +1623,7 @@ fps_limit = 60
 audio = false
 userdata_mode = "copy"
 skip_intros = true
-env = { CRASH_MP_NAME = "FICA", CRASH_MP_CODE = "1ZG0-001", CRASH_MP_TRACE = "1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "0,1080,1920,1080" }
+env = { CRASH_MP_NAME = "FICA", CRASH_MP_CODE = "127.0.0.1", CRASH_MP_TRACE = "1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "0,1080,1920,1080" }
 input = [
     ["@main_menu"], [2, "DOWN"], [2.5, "DOWN"], [3.5, "A"], [5, "DOWN"], [5.5, "A"], [6.3, "DOWN"], [6.8, "A"], [8, "SHOT"], [12, "START"], [13.5, "SHOT"],
     ["@gameplay_ready"], [3, "SHOT"], [12, "SHOT"], [21, "SHOT"], [24, "SHOT"], [26, "SHOT"], [28, "SHOT"], [31, "SHOT"], [35, "SHOT"], [40, "SHOT"], [50, "SHOT"], [56, "SHOT"], [62, "SHOT"],
@@ -1646,14 +1646,14 @@ input = [
 expect = { exit = ["timeout"], events = ["main_menu", "gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[lobby\] joined', '\[mp\] menu: following the host', '\[mp\] net: client'] }
 
 [profiles.mp_lobby_c2]
-description = "mp_lobby_host's client by CODE (CRASH_MP_CODE = the one for 127.0.0.1:47810): FIND GAME > ENTER CODE, the password asked by the host, waits in the lobby and joins the level the host starts"
+description = "mp_lobby_host's client by ADDRESS (CRASH_MP_CODE = 127.0.0.1, port 47810 by default): FIND GAME > ENTER CODE, the password asked by the host, waits in the lobby and joins the level the host starts"
 test = false
 timeout = 100
 fps_limit = 60
 audio = false
 userdata_mode = "copy"
 skip_intros = true
-env = { CRASH_MP_NAME = "CODIGO", CRASH_MP_CODE = "3Z000-03EP2", CRASH_MP_PASSWORD = "CRASH", CRASH_MP_TRACE = "1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "0,1080,1920,1080" }
+env = { CRASH_MP_NAME = "CODIGO", CRASH_MP_CODE = "127.0.0.1", CRASH_MP_PASSWORD = "CRASH", CRASH_MP_TRACE = "1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "0,1080,1920,1080" }
 input = [
     ["@main_menu"], [2, "DOWN"], [2.5, "DOWN"], [3.5, "A"], [5, "DOWN"], [5.5, "A"], [6.3, "DOWN"], [6.8, "A"], [8, "SHOT"], [12, "START"], [13.5, "SHOT"], [14, "START"], [16, "SHOT"], [24, "SHOT"],
     ["@gameplay_ready"], [3, "SHOT"], [5, "LS", 0, 1, 2.0], [8, "SHOT"], [12, "SHOT"],
@@ -1673,7 +1673,7 @@ input = [
     ["@main_menu"], [2, "DOWN"], [2.5, "DOWN"], [3.5, "A"], [5.5, "A"], [6.3, "SHOT"], [7, "A"],
     ["@hub"], [2, "SHOT"], [3, "BACK"], [4, "SHOT"], [4.5, "B"], [6, "SHOT"],
 ]
-expect = { exit = ["timeout"], events = ["main_menu", "hub"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[lobby\] hosting on', 'hosted new game: to the HUB', '\[mp\] lobby opened at the HUB'] }
+expect = { exit = ["timeout"], events = ["main_menu", "hub"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[lobby\] hosting on', 'hosted new game: to the HUB', '\[mp\] lobby opened over the options screen'] }
 
 [profiles.mp_cine_host]
 description = "Opening cutscene online: CREATE GAME > NEW GAME up to the HUB, waits for mp_cine_c1 and mp_cine_c2 (code), CONTINUE STORY (Y) takes all 3 into L1_E1 with the opening cutscene; the host holds B and skips: the clients skip too and everyone appears next to the host. Windows in quadrants"
@@ -1801,7 +1801,7 @@ fps_limit = 60
 audio = false
 userdata_mode = "copy"
 skip_intros = true
-env = { CRASH_MP_NAME = "CENA1", CRASH_MP_CODE = "3Z000-03EP2", CRASH_MP_TRACE = "1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "1920,0,1920,1080" }
+env = { CRASH_MP_NAME = "CENA1", CRASH_MP_CODE = "127.0.0.1", CRASH_MP_TRACE = "1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "1920,0,1920,1080" }
 input = [
     ["@main_menu"], [2, "DOWN"], [2.5, "DOWN"], [3.5, "A"], [5, "DOWN"], [5.5, "A"], [6.3, "DOWN"], [6.8, "A"], [8, "SHOT"], [12, "START"],
     ["@cinematic"], [1, "B", 2.0], [3.5, "SHOT"],
@@ -1817,7 +1817,7 @@ fps_limit = 60
 audio = false
 userdata_mode = "copy"
 skip_intros = true
-env = { CRASH_MP_NAME = "CENA2", CRASH_MP_CODE = "3Z000-03EP2", CRASH_MP_TRACE = "1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "0,1080,1920,1080" }
+env = { CRASH_MP_NAME = "CENA2", CRASH_MP_CODE = "127.0.0.1", CRASH_MP_TRACE = "1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "0,1080,1920,1080" }
 input = [
     ["@main_menu"], [3, "DOWN"], [3.5, "DOWN"], [4.5, "A"], [6, "DOWN"], [6.5, "A"], [7.3, "DOWN"], [7.8, "A"], [9, "SHOT"], [13, "START"],
     ["@cinematic_done"], [2, "SHOT"], [3, "LS", 1, 0, 2.0], [6, "SHOT"], [12, "SHOT"],
@@ -1851,7 +1851,7 @@ input = [["@gameplay_ready"], [5, "P2_X"], [5.1, "SHOT"], [5.25, "SHOT"], [5.4, 
 expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['player 3.s input registered'] }
 
 [profiles.mp_skin_cor]
-description = "Host's SKIN AND COLOUR: NEW GAME up to the HUB, BACK opens the lobby, SKIN AND COLOUR opens the game's skin screen (3D preview) with the colour box; right changes the skin, down changes the colour, A confirms and the lobby returns"
+description = "Host's SKIN AND COLOUR: NEW GAME up to the HUB, the lobby opens by itself, SKIN AND COLOUR opens the game's skin screen (3D preview) with the colour box; right changes the skin, down changes the colour, A confirms and the lobby returns"
 test = false
 timeout = 75
 fps_limit = 60
@@ -1863,7 +1863,7 @@ input = [
     ["@main_menu"], [2, "DOWN"], [2.5, "DOWN"], [3.5, "A"], [5.5, "A"], [7, "A"],
     ["@hub"], [4, "SHOT"], [4.3, "DOWN"], [4.6, "DOWN"], [5, "A"], [9, "SHOT"], [10, "RIGHT"], [12, "SHOT"], [13, "DOWN"], [14, "SHOT"], [15, "DOWN"], [16, "SHOT"], [17, "A"], [18.5, "SHOT"], [19, "LEFT"], [19.5, "A"], [23, "SHOT"], [24, "SHOT"],
 ]
-expect = { exit = ["timeout"], events = ["hub"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['SKIN AND COLOR: the skin screen', 'lobby opened at the HUB \(after SKIN AND COLOR\)'] }
+expect = { exit = ["timeout"], events = ["hub"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['SKIN AND COLOR: the skin screen', 'lobby opened over the options screen'] }
 
 [profiles.mp_skin_cor_c]
 description = "Client's SKIN AND COLOUR (with mp_lobby_host_new): joins by code, Y while waiting opens the game's skin screen, right changes the skin, down the colour, YES confirms and returns to the lobby wait"
@@ -1873,7 +1873,7 @@ fps_limit = 60
 audio = false
 userdata_mode = "copy"
 skip_intros = true
-env = { CRASH_MP_NAME = "CLIENTE", CRASH_MP_CODE = "3Z000-03EP2", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "1920,0,1920,1080" }
+env = { CRASH_MP_NAME = "CLIENTE", CRASH_MP_CODE = "127.0.0.1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "1920,0,1920,1080" }
 input = [
     ["@main_menu"], [3, "DOWN"], [3.5, "DOWN"], [4.5, "A"], [6, "DOWN"], [6.5, "A"], [7.3, "DOWN"], [7.8, "A"], [11, "SHOT"], [12, "START"], [16, "SHOT"], [20, "Y"], [25, "SHOT"], [26, "RIGHT"], [28, "SHOT"], [29, "DOWN"], [30, "SHOT"], [31, "A"], [32.5, "LEFT"], [33, "A"], [38, "SHOT"], [42, "SHOT"],
 ]
@@ -1887,7 +1887,7 @@ fps_limit = 60
 audio = false
 userdata_mode = "copy"
 skip_intros = true
-env = { CRASH_MP_NAME = "CLIENTE", CRASH_MP_CODE = "3Z000-03EP2", CRASH_MOUSE_TRACE = "1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "1920,0,1920,1080" }
+env = { CRASH_MP_NAME = "CLIENTE", CRASH_MP_CODE = "127.0.0.1", CRASH_MOUSE_TRACE = "1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "1920,0,1920,1080" }
 input = [
     ["@main_menu"], [3, "DOWN"], [3.5, "DOWN"], [4.5, "A"], [6, "DOWN"], [6.5, "A"], [7.3, "DOWN"], [7.8, "A"], [11, "SHOT"], [12, "START"], [16, "SHOT"], [20, "Y"], [25, "SHOT"],
     [26, "CLICK", 860, 300], [27.5, "SHOT"], [28, "CLICK", 980, 480], [29.5, "SHOT"], [30, "CLICK", 420, 480], [31.5, "SHOT"], [32, "CLICK", 640, 200], [33.5, "SHOT"],
@@ -1903,7 +1903,7 @@ fps_limit = 60
 audio = false
 userdata_mode = "copy"
 skip_intros = true
-env = { CRASH_MP_NAME = "CLIENTE", CRASH_MP_CODE = "3Z000-03EP2", CRASH_MOUSE_TRACE = "1", CRASH_SETTINGS = "video.aspect=21:9", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "1280,0,2520,1080" }
+env = { CRASH_MP_NAME = "CLIENTE", CRASH_MP_CODE = "127.0.0.1", CRASH_MOUSE_TRACE = "1", CRASH_SETTINGS = "video.aspect=21:9", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "1280,0,2520,1080" }
 input = [
     ["@main_menu"], [3, "DOWN"], [3.5, "DOWN"], [4.5, "A"], [6, "DOWN"], [6.5, "A"], [7.3, "DOWN"], [7.8, "A"], [11, "SHOT"], [12, "START"], [16, "SHOT"], [20, "Y"], [25, "SHOT"],
     [26, "CLICK", 836, 394], [27.5, "SHOT"], [28, "CLICK", 900, 480], [29.5, "SHOT"], [30, "CLICK", 444, 394], [31.5, "SHOT"], [32, "CLICK", 640, 200], [33.5, "SHOT"],

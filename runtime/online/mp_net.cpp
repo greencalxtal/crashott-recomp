@@ -322,11 +322,6 @@ namespace
         uint32_t peerLevel[mp::MAX_PLAYERS]{};        // each peer's, from its pads
         uint32_t hostLevel = 0;                       // client: from the host's state
         uint64_t hostLevelAt = 0, elsewhereSince = 0;
-        // Relay (no-port-forward / CGNAT): packets wrapped and sent to a relay, which forwards by room.
-        sockaddr_in relay{};
-        uint32_t relayRoom = 0;
-        bool useRelay = false;
-        uint64_t lastRelayKeepalive = 0;
         sockaddr_in peer{};       // client: the host
         sockaddr_in clients[mp::MAX_PLAYERS]{};  // host: each client's address (slot 1-7), learnt from its pads
         bool lobbyClient[mp::MAX_PLAYERS]{};     // host: that address came from the lobby: pads from elsewhere are dropped
@@ -520,13 +515,6 @@ namespace
         return a.sin_addr.s_addr == b.sin_addr.s_addr && a.sin_port == b.sin_port;
     }
 
-    constexpr uint32_t RELAY_MAGIC = 0x434D5231;  // "CMR1"
-    constexpr size_t RELAY_HEADER = 10;            // magic(4) + room(4) + kind(1) + slot(1)
-    constexpr uint8_t RELAY_DATA = 0;
-    constexpr uint8_t RELAY_KEEPALIVE = 1;
-    constexpr uint8_t RELAY_JOIN = 2;              // client -> relay: please forward me
-    constexpr uint8_t RELAY_HOST = 3;              // host -> relay: create/claim room
-
     void Put32(uint8_t* p, uint32_t v)
     {
         p[0] = uint8_t(v >> 24);
@@ -535,29 +523,10 @@ namespace
         p[3] = uint8_t(v);
     }
 
-    bool RelayPacket(const Net& n, const sockaddr_in& from)
-    {
-        return n.useRelay && SameAddress(from, n.relay);
-    }
-
     void SendRaw(Net& n, const sockaddr_in& to, const void* data, size_t size)
     {
         if (n.sock != INVALID_SOCKET)
             sendto(n.sock, static_cast<const char*>(data), int(size), 0, reinterpret_cast<const sockaddr*>(&to), sizeof(to));
-    }
-
-    void SendRelay(Net& n, uint8_t kind, const void* data, size_t size)
-    {
-        if (!n.useRelay || n.sock == INVALID_SOCKET)
-            return;
-        std::vector<uint8_t> buf(RELAY_HEADER + size);
-        Put32(buf.data(), RELAY_MAGIC);
-        Put32(buf.data() + 4, n.relayRoom);
-        buf[8] = kind;
-        buf[9] = uint8_t(n.slot);
-        if (size)
-            memcpy(buf.data() + RELAY_HEADER, data, size);
-        SendRaw(n, n.relay, buf.data(), buf.size());
     }
 
     // Lobby packets on the I/O thread, STUN answers to mp_nat, the rest queued for the game thread (at
@@ -576,16 +545,6 @@ namespace
         uint64_t second = 0;
         while (n->ioRun.load())
         {
-            if (n->useRelay)
-            {
-                uint64_t now = mp::NowMs();
-                if (now - n->lastRelayKeepalive >= 5000)
-                {
-                    uint8_t kind = n->role == ::Role::Host ? RELAY_HOST : RELAY_JOIN;
-                    SendRelay(*n, kind, nullptr, 0);
-                    n->lastRelayKeepalive = now;
-                }
-            }
             if (mp::NowMs() / 1000 != second)
                 second = mp::NowMs() / 1000, counts.clear();
             fd_set set;
@@ -608,27 +567,12 @@ namespace
 
                     const uint8_t* payload = buffer.data();
                     int payloadLen = got;
-                    sockaddr_in packetFrom = from;
-                    bool fromRelay = false;
-                    if (n->useRelay && SameAddress(from, n->relay) && got >= int(RELAY_HEADER) && Get32(buffer.data()) == RELAY_MAGIC)
-                    {
-                        uint32_t room = Get32(buffer.data() + 4);
-                        uint8_t kind = buffer.data()[8];
-                        if (room != n->relayRoom || kind != RELAY_DATA)
-                            continue;
-                        payload = buffer.data() + RELAY_HEADER;
-                        payloadLen = got - int(RELAY_HEADER);
-                        fromRelay = true;
-                        packetFrom = from;  // relay address: replies go through the relay anyway
-                    }
 
                     if (mp::nat::OnPacket(payload, size_t(payloadLen)))
                         continue;
-                    if (n->useRelay && !fromRelay)
-                        continue;  // in relay mode, only relay-delivered game/lobby packets
                     if (payloadLen >= 4 && Get32(payload) == mp::lobby::MAGIC)
                     {
-                        mp::lobby::OnPacket(ntohl(packetFrom.sin_addr.s_addr), ntohs(packetFrom.sin_port), payload, size_t(payloadLen));
+                        mp::lobby::OnPacket(ntohl(from.sin_addr.s_addr), ntohs(from.sin_port), payload, size_t(payloadLen));
                         continue;
                     }
                     std::lock_guard<std::mutex> lock(n->queueMutex);
@@ -641,7 +585,7 @@ namespace
                     if (loss && rand() % 100 < loss)
                         continue;
                     uint64_t due = mp::NowMs() + lag + (jitter ? rand() % (jitter + 1) : 0);
-                    n->queue.push_back({ packetFrom, std::vector<uint8_t>(payload, payload + payloadLen), due });
+                    n->queue.push_back({ from, std::vector<uint8_t>(payload, payload + payloadLen), due });
                 }
             }
             mp::lobby::IoTick();
@@ -740,9 +684,10 @@ namespace
                 n.clients[k] = n.peer;
                 n.clients[k].sin_port = htons(uint16_t(port + k));
             }
-            Log("[mp] net: %s (player %u of %u) on UDP %d, peer %s, %d Hz, suppress ai %d objectives %d",
+            // No peer address in the log: it is the host's or a joiner's, and logs are shared.
+            Log("[mp] net: %s (player %u of %u) on UDP %d, %d Hz, suppress ai %d objectives %d",
                 n.role == Role::Host ? "host" : "client", n.slot + 1, n.players, n.localPort,
-                peer && *peer ? peer : "127.0.0.1", n.hz, int(n.suppressAi), int(n.suppressObjectives));
+                n.hz, int(n.suppressAi), int(n.suppressObjectives));
             return made;
         }();
         return net;
@@ -1515,7 +1460,7 @@ namespace
         if (n.role == Role::Host)
         {
             std::lock_guard<std::mutex> lock(n.padMutex);
-            if (n.lobbyClient[slot] && !n.useRelay && !SameAddress(from, n.clients[slot]))
+            if (n.lobbyClient[slot] && !SameAddress(from, n.clients[slot]))
                 return true;  // not that player's machine
         }
         Events(slot).Receive(buffer, size_t(got), [&n, slot](uint8_t type, const uint8_t* data, size_t size) {
@@ -1669,7 +1614,7 @@ namespace
             return;
         {
             std::lock_guard<std::mutex> lock(n.padMutex);
-            if (n.role == Role::Host && n.lobbyClient[slot] && !n.useRelay && !SameAddress(from, n.clients[slot]))
+            if (n.role == Role::Host && n.lobbyClient[slot] && !SameAddress(from, n.clients[slot]))
                 return;  // not that player's machine
             if (sequence <= n.padSequence[slot] && n.padSequence[slot] - sequence < 1000)
                 return;  // late or duplicated
@@ -1737,7 +1682,7 @@ namespace
                     n.remotePad[slot].wButtons);
             n.remotePadAt[slot] = mp::NowMs();
             n.padPackets++;
-            if (n.role == Role::Host && !n.useRelay)
+            if (n.role == Role::Host)
                 n.clients[slot] = from;
         }
         if (n.role == Role::Host)
@@ -1752,7 +1697,7 @@ namespace
             return;
         {
             std::lock_guard<std::mutex> lock(n.padMutex);
-            if (n.lobbyClient[slot] && !n.useRelay && !SameAddress(from, n.clients[slot]))
+            if (n.lobbyClient[slot] && !SameAddress(from, n.clients[slot]))
                 return;  // not that player's machine
         }
         if (Elsewhere(n, n.peerLevel[slot]))
@@ -1785,7 +1730,7 @@ namespace
         if (n.role == Role::Host)
         {
             std::lock_guard<std::mutex> lock(n.padMutex);
-            if (n.lobbyClient[slot] && !n.useRelay && !SameAddress(from, n.clients[slot]))
+            if (n.lobbyClient[slot] && !SameAddress(from, n.clients[slot]))
                 return true;  // not that player's machine
         }
         if (!Elsewhere(n, n.peerLevel[slot]))
@@ -1806,8 +1751,16 @@ namespace
                 break;
             if (mp::hybrid::Enabled() && got >= int(mp::channel::HEADER_SIZE) && Get32(buffer) == mp::channel::PROTOCOL)
             {
-                // Header slot is at byte 7 (see mp_channel::Encode). Use it to select per-peer channel state.
+                // Header slot is at byte 7 (see mp_channel::Encode): the player it is from, checked before Peer()
+                // indexes by it. Dropped here, never handed to the legacy paths below.
                 uint8_t peerSlot = buffer[7];
+                if (peerSlot == 0 || peerSlot >= n.players || peerSlot == n.slot)
+                    continue;
+                {
+                    std::lock_guard<std::mutex> lock(n.padMutex);
+                    if (n.lobbyClient[peerSlot] && !SameAddress(from, n.clients[peerSlot]))
+                        continue;  // not that player's machine
+                }
                 mp::hybrid::PeerState& ps = mp::hybrid::Peer(peerSlot);
                 ps.active = true;
                 ps.lastRecvMs = mp::NowMs();
@@ -1822,8 +1775,10 @@ namespace
                         std::vector<mp::proto::InputSample> inputs;
                         if (mp::hybrid::DecodeInputBundle(payload, payloadSize, inSlot, inTick, inputs) && !inputs.empty())
                         {
+                            if (inSlot != peerSlot)
+                                continue;  // the bundle names another player than the header
                             const mp::proto::InputSample& s = inputs.back();
-                            uint32_t slot = inSlot ? inSlot : peerSlot;
+                            uint32_t slot = peerSlot;
                             if (slot < n.players && slot != n.slot)
                             {
                                 std::lock_guard<std::mutex> lock(n.padMutex);
@@ -2640,7 +2595,7 @@ namespace
             int got = 0;
             if (!PopPacket(n, buffer, sizeof(buffer), got, from))
                 break;
-            if (n.useRelay ? !SameAddress(from, n.relay) : !SameAddress(from, n.peer))
+            if (!SameAddress(from, n.peer))
                 continue;  // only the host's (it passes the other clients' pads on)
             if (mp::hybrid::Enabled() && got >= int(mp::channel::HEADER_SIZE) && Get32(buffer) == mp::channel::PROTOCOL)
             {
@@ -4615,7 +4570,7 @@ namespace mp::net
         n.lobbyClient[slot] = true;
     }
 
-    void SendToDirect(uint32_t ip, int port, const void* data, size_t size)
+    void SendTo(uint32_t ip, int port, const void* data, size_t size)
     {
         Net& n = N();
         if (n.sock == INVALID_SOCKET)
@@ -4627,49 +4582,9 @@ namespace mp::net
         SendRaw(n, to, data, size);
     }
 
-    void SendTo(uint32_t ip, int port, const void* data, size_t size)
-    {
-        Net& n = N();
-        if (n.sock == INVALID_SOCKET)
-            return;
-        if (n.useRelay)
-        {
-            SendRelay(n, RELAY_DATA, data, size);
-            return;
-        }
-        SendToDirect(ip, port, data, size);
-    }
-
     void Broadcast(int port, const void* data, size_t size)
     {
-        Net& n = N();
-        if (n.useRelay)
-            return;  // no LAN broadcast through a relay
-        SendToDirect(0xFFFFFFFFu, port, data, size);
-    }
-
-    void SetRelay(uint32_t ip, int port, uint32_t room)
-    {
-        Net& n = N();
-        std::lock_guard<std::mutex> lock(n.padMutex);
-        n.relay = {};
-        n.relay.sin_family = AF_INET;
-        n.relay.sin_addr.s_addr = htonl(ip);
-        n.relay.sin_port = htons(uint16_t(port));
-        n.relayRoom = room;
-        n.useRelay = ip && port && room;
-        n.lastRelayKeepalive = 0;
-        if (n.useRelay)
-            Log("[mp] relay: %u.%u.%u.%u:%d room %u", ip >> 24, (ip >> 16) & 255, (ip >> 8) & 255, ip & 255, port, room);
-    }
-
-    void ClearRelay()
-    {
-        Net& n = N();
-        std::lock_guard<std::mutex> lock(n.padMutex);
-        n.useRelay = false;
-        n.relayRoom = 0;
-        n.lastRelayKeepalive = 0;
+        SendTo(0xFFFFFFFFu, port, data, size);
     }
 
     int HostOtherLevel()
@@ -4754,6 +4669,4 @@ namespace mp::net
         (void)base;
     }
 
-    bool RelayActive() { return N().useRelay; }
-    uint32_t RelayRoom() { return N().relayRoom; }
 }

@@ -58,7 +58,13 @@ namespace input::pc
         std::mutex g_typedMutex;
         std::u32string g_typed;
 
-        // The character a key types in text entry, or 0.
+        // Shift held (bit 0 of g_keys: HELD, see below).
+        bool ShiftHeld()
+        {
+            return ((g_keys[VK_LSHIFT].load() | g_keys[VK_RSHIFT].load() | g_keys[VK_SHIFT].load()) & 1) != 0;
+        }
+
+        // The character a key types in text entry, or 0. ':' is Shift + ';' (US) or Shift + '.' (Spanish).
         char32_t TypedChar(uint32_t key)
         {
             if ((key >= 'A' && key <= 'Z') || (key >= '0' && key <= '9'))
@@ -67,12 +73,39 @@ namespace input::pc
                 return char32_t('0' + (key - VK_NUMPAD0));
             if (key == VK_RETURN)
                 return U'\r';
+            if (key == VK_DECIMAL)
+                return U'.';
+            if (key == VK_OEM_PERIOD)
+                return ShiftHeld() ? U':' : U'.';
+            if (key == VK_OEM_1 && ShiftHeld())
+                return U':';
             return 0;
+        }
+
+        // Ctrl+V: the clipboard's text, the characters a multiplayer field takes (A-Z as capitals, 0-9, '.', ':').
+        void Paste()
+        {
+            std::string text = gpu::window::ClipboardText();
+            std::lock_guard lock(g_typedMutex);
+            for (unsigned char byte : text)
+            {
+                char32_t c = byte >= 'a' && byte <= 'z' ? char32_t(byte - 'a' + 'A') : char32_t(byte);
+                bool take = (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == U'.' || c == U':';
+                if (take && g_typed.size() < 64)
+                    g_typed += c;
+            }
         }
 
         void Type(uint32_t key)
         {
-            char32_t c = g_textEntry ? TypedChar(key) : 0;
+            if (!g_textEntry)
+                return;
+            if (key == 'V' && gpu::window::ControlHeld())
+            {
+                Paste();
+                return;
+            }
+            char32_t c = TypedChar(key);
             if (!c)
                 return;
             std::lock_guard lock(g_typedMutex);
@@ -202,7 +235,8 @@ namespace input::pc
         // Menu keys (fixed): arrows / WASD = D-pad, Enter / Space = A, Esc = B (START on the pause
         // menu, which it opened), Backspace / Delete
         // = X (the frontend's "X BACK" in the name entry, "X ERASE"), Tab = Y ("Y BACK", "Y NO",
-        // "Y DONE"), P = START ("DONE START"), Q / E = LB / RB ("CONTINUE STORY RB").
+        // "Y DONE"), P = START ("DONE START"), Q / E = LB / RB ("CONTINUE STORY RB"), R = BACK (the online code's
+        // SELECT: show or hide the code).
         uint16_t MenuButtons(const std::vector<uint16_t>& scriptKeys)
         {
             uint16_t buttons = 0;
@@ -220,6 +254,7 @@ namespace input::pc
             if (letters && key('P')) buttons |= XINPUT_GAMEPAD_START;
             if (letters && key('Q')) buttons |= XINPUT_GAMEPAD_LEFT_SHOULDER;
             if (letters && key('E')) buttons |= XINPUT_GAMEPAD_RIGHT_SHOULDER;
+            if (letters && key('R')) buttons |= XINPUT_GAMEPAD_BACK;
             return buttons;
         }
 

@@ -16,9 +16,22 @@ Cómo se comprueba cada cambio: [online-testing.md](online-testing.md). Cómo fu
 | 2 | Distancia máxima entre jugadores y cuenta atrás para volver | Implementada, probada en un PC |
 | 3 | Cinemáticas: las ven los dos | Inicio de nivel probado; mitad de nivel solo leído en el código |
 
+## Estado: conexión (31 de diciembre de 2026, rama `online-conexion`)
+
+Un solo código con todas las direcciones del anfitrión, o `IP[:puerto]` a mano; el juego no muestra IPs.
+Protocolo 20 (los dos con la misma versión). Diseño: [online-connection-plan.md](online-connection-plan.md).
+
+**Funciona, en un solo PC:** unirse pegando el código copiado y por IP, con contraseña; `security.py` (mando desde
+otro puerto descartado, cada uno solo ve su token); unitarias; `full`; compila en Linux.
+
+**Sin probar:** dos PC reales, Tailscale u otra VPN, enlazado y ejecución en Windows (los archivos cambiados compilan
+con zig), mando y ratón reales en los menús nuevos, invitación de Discord.
+
+**Siguiente paso:** unirse desde otro PC por Tailscale.
+
 ## Estado actual (1 de enero de 2027, L1_E1 y L1_E2 se terminan en online)
 
-Todo en un solo PC, con 60 ms de ida, 0-20 ms de variación y 1 % de pérdidas. Protocolo 19: los dos ordenadores
+Todo en un solo PC, con 60 ms de ida, 0-20 ms de variación y 1 % de pérdidas. Protocolo 20: los dos ordenadores
 necesitan la misma versión. Proton no es Windows real.
 
 **Funciona** (prueba; Linux salvo que se diga):
@@ -46,7 +59,7 @@ necesitan la misma versión. Proton no es Windows real.
 
 Todo lo medido hasta ahora es con los dos juegos en el mismo PC. Instalar **la misma versión** en los dos.
 
-1. Host: MULTIPLAYER > HOST GAME (NEW GAME o LOAD GAME). En el HUB aparecen un código y una dirección.
+1. Host: MULTIPLAYER > HOST GAME (NEW GAME o LOAD GAME). En el HUB, COPIAR CÓDIGO para pasárselo al otro.
 2. Cliente: MULTIPLAYER > FIND GAME: SERVER LIST en la misma red local, ENTER CODE si no. Puerto UDP 47810 del
    host (cortafuegos; por internet el juego intenta abrirlo solo con UPnP).
 3. Host: CONTINUE STORY.

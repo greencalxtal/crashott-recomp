@@ -400,7 +400,12 @@ namespace discord
                 {
                     if (!Send(OP_FRAME, SetActivity(activity)))
                         continue;
-                    Log("[discord] presence: %s", activity.c_str());
+                    // The join secret (the invite code) stays out of the log.
+                    std::string shown = activity;
+                    if (size_t at = shown.find(",\"secrets\""); at != std::string::npos)
+                        if (size_t end = shown.find('}', at); end != std::string::npos)
+                            shown.erase(at, end + 1 - at);
+                    Log("[discord] presence: %s", shown.c_str());
                     sent = activity;
                     lastSend = now;
                 }

@@ -49,6 +49,8 @@ namespace gpu::window
     // Ctrl held, the clipboard's text (UTF-8), and dropping a pending dead key (US-International `).
     bool ControlHeld();
     std::string ClipboardText();
+    // Puts UTF-8 text on the clipboard (the multiplayer menu's "copy code"). False if it failed.
+    bool SetClipboardText(const std::string& text);
     void FlushDeadKey();
     // Synthetic typing (console scripts), handled like a real keyboard on the window thread. `vk`
     // 0 = the key at set-1 scan code `scan` in the current layout.
