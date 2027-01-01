@@ -31,7 +31,8 @@ namespace mp::drops
         uint32_t mySlot = 0;
         uint32_t level = 0;       // this machine's level (as mp_net numbers them)
         bool elsewhere = false;   // client: the host is in another level
-        uint32_t inPlay = 0;      // host: bit k = the player of slot k is in this level
+        uint32_t inPlay = 0;      // host: bit k = the player of slot k is on foot in this level
+        uint32_t here = 0;        // host: bit k = the machine of slot k has this level up (knocked out or not)
         std::vector<uint32_t> (*actors)() = nullptr;
         uint64_t (*name)(uint32_t actor) = nullptr;
         uint32_t (*playerActor)(uint32_t index) = nullptr;  // by game player index

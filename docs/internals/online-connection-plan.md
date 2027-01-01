@@ -32,7 +32,7 @@ no hay prueba de partida desde otra red todavía. Líneas de `runtime/online/`.
 | Gravedad | Fallo | Estado |
 |---|---|---|
 | Alta | `HostReceive` acepta mandos por el número de jugador, sin mirar la dirección | hecho (paquetes del canal híbrido, `mp_net.cpp`) |
-| Alta | ROSTER envía el `token` de cada jugador a todos | hecho (protocolo 19: cada uno solo el suyo) |
+| Alta | ROSTER envía el `token` de cada jugador a todos | hecho (protocolo 20: cada uno solo el suyo) |
 | Media | Contraseña FNV sin sal ni límite de intentos; tráfico sin cifrar ni autenticar | pendiente (fase 3) |
 | Media | Discord: códigos e IP en los registros | hecho (el secreto de unirse no se registra) |
 | Media | Puertos que pueden quedar abiertos tras un cierre brusco | pendiente (fase 0C) |

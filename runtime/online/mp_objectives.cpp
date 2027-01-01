@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstring>
 #include <deque>
+#include <map>
 #include <unordered_map>
 #include <vector>
 
@@ -21,6 +22,7 @@ extern "C" PPC_FUNC(__imp__sub_822009A0);  // CObjective's update (r3 = objectiv
 // A step's vtable: slot 1 = done? (1), slot 2 = execute. Requirements check in slot 1 and do nothing in slot 2;
 // actions act in slot 2 (some prepare in slot 1 and say when they can).
 PPC_EXTERN_FUNC(sub_8213B2B8);  // the trigger volume of a name
+PPC_EXTERN_FUNC(sub_8211C400);  // the interaction of a name
 // How an action finds its actor: the managers, the manager of a number, the actor of a name's hash.
 PPC_EXTERN_FUNC(sub_821FB4F0);
 PPC_EXTERN_FUNC(sub_821FA440);
@@ -78,6 +80,9 @@ namespace
         uint64_t updatedAt = 0, blockedAt = 0;
     };
     std::unordered_map<uint64_t, Seen> g_seen;
+    // How often NextWait has handed out each step. Kept across restarts: a looping objective (it arms itself again
+    // once done) would otherwise win over the rest of the level for ever.
+    std::map<std::pair<uint64_t, uint32_t>, uint32_t> g_handed;
     uint64_t g_stepsRun = 0, g_force = 0;
     uint32_t g_order = 0;  // objectives seen
     bool g_replaying = false;
@@ -117,13 +122,25 @@ namespace
 
     uint32_t Load(uint8_t* base, uint32_t address) { return PPC_LOAD_U32(address); }
 
+    bool GuestPointer(uint32_t p) { return (p >= 0x40000000 && p < 0x7F000000) || (p >= 0xA0000000 && p < 0xC0000000); }
+
     // CRASH_MP_OBJECTIVE_PROBE=1: every step executed (tools/objective_compare.py compares the two logs).
-    void LogRun(uint64_t name, uint32_t index)
+    void CountRun(uint64_t name, uint32_t index)
     {
         g_stepsRun++;
         g_seen[name].ran = index + 1;
+    }
+
+    void ProbeRun(uint64_t name, uint32_t index)
+    {
         if (Probe())
             Log("[mp][objective] run id=%016llX step=%u", (unsigned long long)name, index);
+    }
+
+    void LogRun(uint64_t name, uint32_t index)
+    {
+        CountRun(name, index);
+        ProbeRun(name, index);
     }
 
     // Slot `slot` of the step's vtable.
@@ -180,7 +197,13 @@ namespace
         uint32_t current = Load(base, objective + CURRENT);
         std::vector<Step> round;
         bool roundActs = false, repeat = false;
-        auto record = [&] { g_log.insert(g_log.end(), round.begin(), round.end()); };
+        // The probe's lines are the recorded steps only: a repeated round (a knock-out that is still on) runs here
+        // every frame but is not the client's to run.
+        auto record = [&] {
+            for (const Step& s : round)
+                ProbeRun(s.name, s.index);
+            g_log.insert(g_log.end(), round.begin(), round.end());
+        };
         while (current != Load(base, objective + END))
         {
             uint32_t step = Load(base, current);
@@ -217,7 +240,7 @@ namespace
                 if (!IsRequirement(base, step))
                     roundActs = true;
             }
-            LogRun(name, index);
+            CountRun(name, index);
             if (!(PPC_LOAD_U8(objective + FLAGS) & RUNNING))
             {
                 record();
@@ -448,7 +471,47 @@ namespace mp::objectives
         return true;
     }
 
-    bool NextWait(PPCContext& ctx, uint8_t* base, StoryWait& wait)
+    // The trigger volume a step waits for, also inside an "and" (its two halves at +4 and +8): "players here and the
+    // Spike scene over" is reached by going there too.
+    uint32_t VolumeStep(uint8_t* base, uint32_t step, int depth = 0)
+    {
+        if (!step || depth > 4)
+            return 0;
+        uint32_t check = Method(base, step, 1);
+        if (check == 0x82219908)
+            return step;
+        if (check != 0x82219E98)
+            return 0;
+        uint32_t found = VolumeStep(base, Load(base, step + 4), depth + 1);
+        return found ? found : VolumeStep(base, Load(base, step + 8), depth + 1);
+    }
+
+    // CRequirementInteraction: +4 the name of what is used; its node's first word is the behaviour, placed like a
+    // volume's.
+    constexpr float USE_REACH = 80;
+    constexpr float SIDE_AREA = 350;  // autoplay goes to use only what is this near
+
+    bool InteractionCentre(PPCContext& ctx, uint8_t* base, uint32_t step, float out[3])
+    {
+        if (!step)
+            return false;
+        PPCContext call = ctx;
+        call.r3.u64 = step + 4;
+        sub_8211C400(call, base);
+        uint32_t node = call.r3.u32;  // in the engine's list of things to use: its first word is the actor
+        uint32_t actor = GuestPointer(node) ? Load(base, node) : 0;
+        uint32_t xform = GuestPointer(actor) ? Load(base, actor + 44) : 0;
+        if (!GuestPointer(xform))
+            return false;
+        for (int i = 0; i < 3; ++i)
+        {
+            uint32_t bits = Load(base, xform + 48 + i * 4);
+            memcpy(&out[i], &bits, 4);
+        }
+        return true;
+    }
+
+    bool NextWait(PPCContext& ctx, uint8_t* base, const float* from, StoryWait& wait)
     {
         if (mp::net::GameRole() != mp::net::Role::Host)
             return false;
@@ -459,8 +522,10 @@ namespace mp::objectives
         {
             if (now - seen.updatedAt >= 1000 || !IsStoryWait(seen.check) || seen.forced >= 3)
                 continue;
+            uint32_t volume = VolumeStep(base, seen.ptr);
+            uint32_t waits = volume ? 0x82219908 : seen.check;
             int rank;
-            switch (seen.check)
+            switch (waits)
             {
             case 0x82217BD8: case 0x82217D00: rank = 0; break;          // group, enemies alive
             case 0x82217480: case 0x822175E0: rank = 1; break;          // jack, jacking
@@ -469,18 +534,45 @@ namespace mp::objectives
             case 0x82219E98: case 0x8221A020: case 0x8221A108: rank = 5; break;  // and / or / not: often watchers
             default: rank = 4; break;
             }
-            double score = seen.forced * 1e9 + rank * 1e6 + seen.order;
+            // A level arms all its volumes at once, so of those the nearest is the next one on the way: the first
+            // registered can be at the far end of the level.
+            double within = seen.order;
+            if (waits == 0x82219908 || waits == 0x82217128)
+            {
+                float at[3];
+                within = 1e5 + seen.order;
+                bool placed = volume ? VolumeCentre(ctx, base, volume, at)
+                                                       : InteractionCentre(ctx, base, seen.ptr, at);
+                if (from && placed)
+                {
+                    float away = std::hypot(at[0] - from[0], at[1] - from[1], at[2] - from[2]);
+                    // Something to use counts only close by, as a volume close by (the mojo room's way out): far
+                    // off it is some other part of the level.
+                    // A volume that far is a side area (a mojo room, from anywhere in its level): going there
+                    // leaves the story behind.
+                    if (volume && away > SIDE_AREA)
+                        continue;
+                    if (volume)
+                        within = away;
+                    else if (away < USE_REACH)
+                        rank = 2, within = away;
+                }
+            }
+            auto handed = g_handed.find({ name, seen.index });
+            double score = (handed == g_handed.end() ? 0 : handed->second) * 1e9 + rank * 1e6 + within;
             if (!best || score < bestScore)
             {
-                best = name, bestScore = score, ptr = seen.ptr;
-                wait = StoryWait{ name, seen.index, seen.check, seen.forced };
+                best = name, bestScore = score, ptr = volume ? volume : seen.ptr;
+                wait = StoryWait{ name, seen.index, waits, seen.forced };
             }
         }
-        if (!best)
-            return false;
         if (wait.check == 0x82219908)
             wait.hasPosition = VolumeCentre(ctx, base, ptr, wait.pos);
+        else if (wait.check == 0x82217128)
+            wait.hasPosition = InteractionCentre(ctx, base, ptr, wait.pos) && from &&
+                               std::hypot(wait.pos[0] - from[0], wait.pos[1] - from[1], wait.pos[2] - from[2]) < USE_REACH;
         g_seen[best].forced++;
+        g_handed[{ best, wait.step }]++;
         return true;
     }
 
@@ -497,6 +589,12 @@ namespace mp::objectives
             if (now - seen.updatedAt < 1000)
                 Log("[mp][test] cp %s objective id=%016llX step=%u/%u", checkpoint, (unsigned long long)name, seen.ran,
                     seen.count);
+    }
+
+    int StepsOf(uint64_t objective)
+    {
+        auto it = g_seen.find(objective);
+        return it != g_seen.end() && mp::NowMs() - it->second.updatedAt < 1000 ? int(it->second.ran) : -1;
     }
 
     void Tick()

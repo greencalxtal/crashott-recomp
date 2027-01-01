@@ -25,6 +25,7 @@ namespace mp::test
     void Tick(PPCContext& ctx, uint8_t* base);  // game thread, once per frame
     void OnEvent(uint32_t fromSlot, uint8_t type, const uint8_t* data, size_t size);
     void Pad(XINPUT_GAMEPAD& pad);  // this machine's pad, with what the scenario presses
+    uint16_t MenuPad();             // the buttons it presses, for the runtime's own screens (mp_menu)
     void LevelLoaded();
 }
 

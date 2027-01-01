@@ -52,6 +52,9 @@ extern "C" PPC_FUNC(__imp__sub_82257BE8);  // room: is the camera near its hull
 extern "C" PPC_FUNC(__imp__sub_8224E760);  // CStreamManager: room change check (0 = keep the current room)
 extern "C" PPC_FUNC(__imp__sub_8233D5C0);  // oriented particle (reads the camera's view; r7 = particle)
 extern "C" PPC_FUNC(__imp__sub_8233D6A0);  // oriented particle (reads the camera's view; r5 = particle)
+extern "C" PPC_FUNC(__imp__sub_8241DE80);  // static constructor of the trigger volume registry (0x8249D394)
+PPC_EXTERN_FUNC(sub_821FDB20);             // the game's operator new
+PPC_EXTERN_FUNC(sub_821FDB30);             // the game's operator delete
 PPC_EXTERN_FUNC(sub_8224EA30);             // sorted intersection (out, a, b)
 PPC_EXTERN_FUNC(sub_8224E968);             // sorted difference (out, a, b)
 PPC_EXTERN_FUNC(sub_8224E520);             // room whose hull holds a position (sm, pos, hint)
@@ -130,6 +133,27 @@ PPC_FUNC(sub_8224ED20)
         if (!rooms.empty())
             g_roomNames[rooms.back()] = name;
     }
+}
+
+// The registry of active trigger volumes is a fixed array of 75 pointers, {begin, end, capacity} at
+// 0x8249D394; activating a volume with the array full does nothing (sub_8213B7C8). The game never has more than
+// its resident rooms' volumes, but "all" has the whole level's (L1_E1: 100), and the dropped ones never fire.
+PPC_FUNC(sub_8241DE80)
+{
+    constexpr uint32_t REGISTRY = 0x8249D394, BYTES = 512 * 4;
+    __imp__sub_8241DE80(ctx, base);
+    PPCContext call = ctx;
+    call.r3.u64 = BYTES;
+    sub_821FDB20(call, base);
+    uint32_t grown = call.r3.u32;
+    if (!grown)
+        return;
+    call = ctx;
+    call.r3.u64 = LoadBE32(REGISTRY);
+    sub_821FDB30(call, base);
+    StoreBE32(REGISTRY, grown);
+    StoreBE32(REGISTRY + 4, grown);
+    StoreBE32(REGISTRY + 8, grown + BYTES);
 }
 
 // The resident set for the current room: the game's, then (union / all) widened and the keep /

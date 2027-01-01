@@ -60,6 +60,12 @@ namespace mp::menu
     // the host's level start / return.
     int32_t OverrideExit(PPCContext& ctx, uint8_t* base, uint32_t tree, uint32_t node, int32_t exit);
 
+    // The frontend's node as last evaluated (UINT32_MAX before the first; tests).
+    uint32_t Node();
+    // On a level's end screen or on the way from it through the HUB: the level change is the frontend's, not
+    // a forced reload's (mp_net.cpp FollowHostLevel).
+    bool AtLevelEnd();
+
     // Render thread, once per presented frame (gpu/xenos_renderer.cpp): input and drawing.
     void Draw(uint32_t width, uint32_t height);
 

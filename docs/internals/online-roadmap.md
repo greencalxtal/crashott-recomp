@@ -19,7 +19,7 @@ Cómo se comprueba cada cambio: [online-testing.md](online-testing.md). Cómo fu
 ## Estado: conexión (31 de diciembre de 2026, rama `online-conexion`)
 
 Un solo código con todas las direcciones del anfitrión, o `IP[:puerto]` a mano; el juego no muestra IPs.
-Protocolo 19 (los dos con la misma versión). Diseño: [online-connection-plan.md](online-connection-plan.md).
+Protocolo 20 (los dos con la misma versión). Diseño: [online-connection-plan.md](online-connection-plan.md).
 
 **Funciona, en un solo PC:** unirse pegando el código copiado y por IP, con contraseña; `security.py` (mando desde
 otro puerto descartado, cada uno solo ve su token); unitarias; `full`; compila en Linux.
@@ -29,30 +29,31 @@ con zig), mando y ratón reales en los menús nuevos, invitación de Discord.
 
 **Siguiente paso:** unirse desde otro PC por Tailscale.
 
-## Estado actual (31 de diciembre de 2026, pruebas de Windows con Proton)
+## Estado actual (1 de enero de 2027, L1_E1 y L1_E2 se terminan en online)
 
-Todo en un solo PC, con 60 ms de ida, 0-20 ms de variación y 1 % de pérdidas. Protocolo 18: los dos ordenadores
+Todo en un solo PC, con 60 ms de ida, 0-20 ms de variación y 1 % de pérdidas. Protocolo 20: los dos ordenadores
 necesitan la misma versión. Proton no es Windows real.
 
-**Funciona** (prueba):
+**Funciona** (prueba; Linux salvo que se diga):
 
-- Linux contra Linux: `quick` y `full` pasan.
-- Windows contra Windows (Proton): `quick`, `full`, `controls` y `drops_return` pasan.
-- Windows contra Linux, con cualquiera de los dos de anfitrión: `quick` y `full` pasan; `controls` pasa con anfitrión
-  Windows. La desincronización anterior era del comparador: el reloj monotónico de Wine y el de Linux diferían 4,3 s.
-- El build de Windows vuelve a compilar (`59d39c7` no compilaba).
+- `play` de L1_E1 y L1_E2 (`--level`): las dos pantallas pasan al nivel siguiente, sin cierres. Con ayuda de pruebas:
+  los titanes se aturden de un golpe. El informe de `play` sigue en FAIL por diferencias pequeñas.
+- `quick`, `full` y `level_end` pasan. Con lobby real, `level_end_lobby`. Sala de mojo (1182): las dos salen solas.
+- Arreglado: el anfitrión podía expulsar al cliente del lobby.
 
 **Falla o sin confirmar, por prioridad:**
 
-1. Juego cruzado sin probar en un Windows real ni entre dos PC.
-2. `play --level L1_E1` no termina: se queda en `6DE1AE75B58BAF86`, con jugadores KO en varios puntos de control.
-3. `autoplay` no pulsa nada al acabar un nivel.
-4. Piezas móviles con un jugador encima: falta un comando `board` del director.
-5. Niveles sin recorrer con latencia y con `entities_*`.
-6. Tras la recarga, el HUD marcó 40 en una pantalla y 160 en la otra.
-7. Cinemáticas, vídeos, fin de nivel, dos PC reales, Windows real: sin probar. El progreso solo se guarda en el host.
+1. L1_E3: 25 min sin cierres, pero `autoplay` se queda sin tiempo antes del final.
+2. Diferencias breves en L1_E2/E3: gorros de enemigos a 0,5 m, cliente montado a 1,5 m del asiento (0,6 s, una vez).
+3. Plataformas de L1_E3: en fase con alguien cerca; lejos, cada máquina las congela en un punto distinto (1 m).
+4. Prop cíclico `EB26C1597BDC767F` (L1_E1): cada máquina lo arranca al cargar; el cliente va unos 8 s desfasado.
+5. Sin lobby (solo pruebas) el cliente se queda en la pantalla de fin si el anfitrión repite nivel o se va.
+6. `autoplay` no gana los combates que piden ir montado. `jack_lunge` a veces marca un vaivén de menos de 1 s.
+7. El progreso solo se guarda en el anfitrión.
+8. Sin probar: Windows real, dos PC, sala de mojo desde el HUB, desconexión en la pantalla de fin, piezas móviles
+   con un jugador encima (falta `board`), niveles desde L1_E4 y `entities_*`.
 
-**Siguiente paso:** probar Windows contra Linux con dos PC reales antes de publicarlo como juego cruzado.
+**Siguiente paso:** jugar dos personas L1_E1 y L1_E2 con lobby; seguir con `play` en L1_E3 y siguientes.
 
 ## Fase 1: dos ordenadores reales
 

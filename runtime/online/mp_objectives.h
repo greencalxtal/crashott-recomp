@@ -37,6 +37,7 @@ namespace mp::objectives
     // For the test director (mp_test.h). Steps executed here so far; logs where every objective is (checkpoints).
     uint64_t StepsRun();
     void Dump(const char* checkpoint);
+    int StepsOf(uint64_t objective);  // steps that objective has run here; -1 if it is not running
 
     // A story wait (trigger, group, jack...) an objective of the host is blocked on.
     struct StoryWait
@@ -48,6 +49,6 @@ namespace mp::objectives
     };
     // Fights to finish come first, then jacks, trigger volumes, interactions and the rest; within each, the
     // objectives in the order the level made them (its path). A wait already handed out 3 times is left alone.
-    bool NextWait(PPCContext& ctx, uint8_t* base, StoryWait& wait);
+    bool NextWait(PPCContext& ctx, uint8_t* base, const float* from, StoryWait& wait);
     void Force(uint64_t objective);  // that wait is met at its next update
 }

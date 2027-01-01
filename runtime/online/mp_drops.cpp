@@ -516,7 +516,7 @@ namespace mp::drops
             ApplyClaims(claims);
             // Who just came into this level is told that the host makes the drops (1 byte: the client stops making
             // its own), then gets what lies around (at rest, where it is now). A slot is served only once it could be.
-            g_sentTo &= link.inPlay;  // who left the level is served again when it comes back
+            g_sentTo &= link.here;  // who left the level is served again when it comes back; a knock-out is not leaving
             HostStates(link);         // the served clients: a drop at rest or blinking, the word once
             uint32_t fresh = link.inPlay & ~g_sentTo;
             if (!fresh)

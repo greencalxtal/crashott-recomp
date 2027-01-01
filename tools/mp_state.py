@@ -46,6 +46,7 @@ def alive(row):
     """A big one goes to 0 hitpoints and fights on; only the others are dead at 0."""
     return row.hp != 0 or row.kind in TITANS
 STAT_MOJO = "21"
+SHARED_STATS = (STAT_MOJO, "24")  # the host's: mojo, mojo room score
 SILENT = 6500
 
 # Limits. Units are the game's (Crash is about 1.2 tall), times ms. Changed only by the calibration step.
@@ -61,6 +62,7 @@ L = {
     "frozen_ms": 6000, "frozen_reach": 12.0, "frozen_range": 0.3, "frozen_share": 0.5, "frozen_windows": 4,
     "tug": 1.0, "tug_ms": 500,
     "height": 0.5, "height_ms": 1000, "hover_ms": 2000,
+    "stopped_ms": 300,  # a Crash's animation time unchanged for this long on both: the world is stopped there
     "seat": 0.4, "seat_ms": 500, "accessory": 0.4, "accessory_near": 1.5,
     "anim_ms": 1000, "anim_share": 0.15,
     "treadmill_ms": 1500,  # the game alone does it for 1 s (the baseline scenario)
@@ -316,6 +318,16 @@ class Pair:
                         back = next((b[0] for b in side.marks if b[0] > m[0] and re.match(r'end "wait client.* ok', b[1])), None)
                         side.calm.append((m[0], back + 3000 if back else m[0] + L["follow_ms"]))
                 side.calm += [(m[0] - 50, m[0] + 400) for m in side.marks if m[1].startswith("photo")]
+                # A level change by itself (the end screens): until the other side is in the new level too.
+                other = self.client if side is self.host else self.host
+                was = last = None
+                for w in side.world:
+                    level = w[1].rsplit("_", 1)[0]
+                    if was not in (None, level) and level != "-":
+                        there = next((o[0] for o in other.world if o[0] >= w[0] - L["follow_ms"] and o[1].rsplit("_", 1)[0] == level), None)
+                        # From its last row in the old level: while it loads it writes nothing, and what went is stamped late.
+                        side.calm.append((min(last, w[0] - 2000), max(there or w[0] + L["follow_ms"], w[0]) + 3000))
+                    was, last = level if level != "-" else was, w[0]
                 side.calm.sort()
                 side.calm_at = [c[0] for c in side.calm]
             i = bisect.bisect_right(side.calm_at, t)
@@ -344,6 +356,15 @@ def zone(p):
                 p.add("zone", "fail", b, t, t, d, L["zone"], f"on the {side.role} the players are {d:.0f} apart when the client comes in")
 
 
+def stopped(p, name, t):
+    """The world stands still on both machines (a tutorial box, the level's end): each holds a pose of its own."""
+    for side in (p.host, p.client):
+        rows = side.window(name, t - L["stopped_ms"], t)
+        if not side.at(name, t) or any(r.ntime != rows[0].ntime for r in rows):
+            return False
+    return True
+
+
 def place(p):
     """Elsewhere, at another height, facing another way than where the reference had it lately."""
     for side in (p.host, p.client):
@@ -360,7 +381,7 @@ def place(p):
             dy = min((abs(r.pos[1] - row.pos[1]) for r in refs if math.hypot(r.pos[0] - row.pos[0], r.pos[2] - row.pos[2]) < level + 0.2))
             yaw = min(turn(r.yaw, row.yaw) for r in refs)
             far[view].append((row.t, d > limit, d))
-            high[view].append((row.t, dy > L["height"], dy))
+            high[view].append((row.t, dy > L["height"] and not (name.startswith("P") and stopped(p, name, row.t)), dy))
             facing[view].append((row.t, yaw > L["yaw"], yaw))
         for detector, data, key, lim, what in (
                 ("apart", far, "apart_ms", limit, "from where the other machine has it"),
@@ -452,7 +473,8 @@ def motion(p, side, name):
         if dt < 45:
             continue  # directions over ~50 ms: a single frame's is noise
         if dt <= 150 and step > dt / 1000:  # faster than 1 unit/s
-            v = [(a - b) / dt for a, b in zip(row.pos, previous.pos)]
+            # Along the ground: every jump and bounce turns round at its top, and which sample catches that is chance.
+            v = [(row.pos[i] - previous.pos[i]) / dt for i in (0, 2)]
             moving += dt / 1000
             if before and sum(a * b for a, b in zip(v, before)) < -0.5 * math.hypot(*v) * math.hypot(*before):
                 turns += 1
@@ -580,7 +602,7 @@ def riders(p):
                 here = local_offset(row, mount)
                 refs = [(r, o) for r in own.window(player, row.t - p.delay, row.t + 50) if r.parent == titan and (o := own.at(titan, r.t))]
                 off = min((math.dist(here, local_offset(r, o)) for r, o in refs), default=0.0)
-                seat.append((row.t, off > L["seat"], off))
+                seat.append((row.t, off > L["seat"] and not stopped(p, player, row.t), off))
             row = view.rows[player][0] if view.rows.get(player) else own.rows[player][0]
             if not linked:
                 p.add("ride", "fail", row, a, b, 0, 0, f"{player} rides {titan} on its machine, no state of it on the {view.role}")
@@ -809,7 +831,7 @@ def world(p):
         i = bisect.bisect_right(times, t)
         refs = p.host.world[max(0, i - 2):i + 1]
         if refs and p.t0 < t < p.t1 and not p.quiet(t):
-            mojo.append((t, all(r[4].get(STAT_MOJO, "0") != stats.get(STAT_MOJO, "0") for r in refs), 1.0))
+            mojo.append((t, any(all(r[4].get(s, "0") != stats.get(s, "0") for r in refs) for s in SHARED_STATS), 1.0))
             scene.append((t, all(r[2] != cut for r in refs), 1.0))
     for detector, samples in (("mojo", mojo), ("cutscene", scene)):
         for a, b, _ in lasting(samples, L["stat_ms"], 2500):

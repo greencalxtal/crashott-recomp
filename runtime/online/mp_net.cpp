@@ -45,6 +45,7 @@
 #include "mp_follow.h"
 #include "mp_hybrid.h"
 #include "mp_lobby.h"
+#include "mp_menu.h"
 #include "mp_nat.h"
 #include "mp_powerup.h"
 #include "mp_tether.h"
@@ -158,11 +159,13 @@ namespace
     // Retired (was: u32 amount per increment). The mojo count is the host's alone: every source of it also happens
     // on the host (a client's hits and pickups are applied there), so the increments are not sent any more.
     constexpr uint8_t EVENT_MOJO = 17;
-    // host -> client: u32 its mojo total. Sent when it changes (at most every MOJO_SAY_MS) and every MOJO_TOTAL_MS.
+    // host -> client: u32 mojo total, u32 mojo room score. Sent when it changes (at most every MOJO_SAY_MS) and every MOJO_TOTAL_MS.
     // A client sets its total to it, up or down, and adds none of its own (sub_82248F88).
     constexpr uint8_t EVENT_MOJO_TOTAL = 21;
     constexpr uint64_t MOJO_SAY_MS = 100, MOJO_TOTAL_MS = 2000;
     constexpr uint32_t STATS_MANAGER = 16, STAT_MOJO = 21, STATS = 93;
+    constexpr uint32_t STAT_FAKE_MOJO = 24;  // the mojo rooms' score
+    constexpr uint32_t SHARED_STATS[2] = { STAT_MOJO, STAT_FAKE_MOJO };  // the host's, in EVENT_MOJO_TOTAL's order
     // u64 name: an enemy's body is gone on the host. A client's corpse of it goes at once (its drops come then).
     constexpr uint8_t EVENT_GONE = 18;
     // client -> host, for its own player's hits. STUN: u64 name, f32 delta of a titan's meter. REACT: u64 name, then
@@ -482,9 +485,9 @@ namespace
             uint32_t slot = 0;
         };
         std::vector<Pickup> pickups;  // host
-        uint32_t mojoSent = 0;        // host: the total it last said
+        uint32_t mojoSent[2]{};       // host: the totals it last said (SHARED_STATS order)
         uint64_t mojoTotalAt = 0;     // host: when it last said it
-        uint32_t hostMojo = 0;        // client: the host's total, as it last said it
+        uint32_t hostMojo[2]{};       // client: the host's totals, as it last said them (SHARED_STATS order)
         bool hostMojoKnown = false;   // client: a total came from the host in this level (none is lowered before)
         std::unordered_set<uint64_t> hostHad;  // client: items the host's digests have listed
         uint32_t levelDigests = 0;    // client: world digests compared in this level
@@ -1299,16 +1302,21 @@ namespace
         uint32_t stats = StatsManager(ctx, base);
         if (!stats)
             return;
-        uint32_t total = LoadBE32(stats + 4 * (114 + STAT_MOJO));
+        uint32_t total[2];
+        for (int i = 0; i < 2; ++i)
+            total[i] = LoadBE32(stats + 4 * (114 + SHARED_STATS[i]));
         if (n.role == Role::Host)
         {
-            bool changed = total != n.mojoSent;
+            bool changed = total[0] != n.mojoSent[0] || total[1] != n.mojoSent[1];
             if ((changed && now - n.mojoTotalAt >= MOJO_SAY_MS) || now - n.mojoTotalAt >= MOJO_TOTAL_MS)
             {
-                n.mojoSent = total;
                 n.mojoTotalAt = now;
-                uint8_t data[4];
-                Put32(data, total);
+                uint8_t data[8];
+                for (int i = 0; i < 2; ++i)
+                {
+                    n.mojoSent[i] = total[i];
+                    Put32(data + 4 * i, total[i]);
+                }
                 for (uint32_t k = 1; k < n.players && k < mp::MAX_PLAYERS; ++k)
                     mp::net::SendEvent(k, EVENT_MOJO_TOTAL, data, sizeof(data));
             }
@@ -1316,21 +1324,22 @@ namespace
         }
         if (!n.hostMojoKnown)
             return;
-        if (n.hostMojo > total)
+        for (int i = 0; i < 2; ++i)
         {
-            PPCContext call = ctx;
-            call.r3.u64 = stats;
-            call.r4.u64 = STAT_MOJO;
-            call.r5.u64 = n.hostMojo - total;
-            __imp__sub_82248F88(call, base);
+            if (n.hostMojo[i] == total[i])
+                continue;
+            if (n.hostMojo[i] > total[i])
+            {
+                PPCContext call = ctx;
+                call.r3.u64 = stats;
+                call.r4.u64 = SHARED_STATS[i];
+                call.r5.u64 = n.hostMojo[i] - total[i];
+                __imp__sub_82248F88(call, base);
+            }
+            else
+                StoreBE32(stats + 4 * (114 + SHARED_STATS[i]), n.hostMojo[i]);
             if (mp::Trace())
-                Log("[mp][mojo] %u -> %u (host)", total, n.hostMojo);
-        }
-        else if (n.hostMojo < total)
-        {
-            StoreBE32(stats + 4 * (114 + STAT_MOJO), n.hostMojo);
-            if (mp::Trace())
-                Log("[mp][mojo] %u -> %u (host)", total, n.hostMojo);
+                Log("[mp][mojo] stat %u: %u -> %u (host)", SHARED_STATS[i], total[i], n.hostMojo[i]);
         }
     }
 
@@ -1493,11 +1502,12 @@ namespace
             {
                 // Retired: an old machine's increment is not added (the host's total is the count).
             }
-            else if (type == EVENT_MOJO_TOTAL && size >= 4)
+            else if (type == EVENT_MOJO_TOTAL && size >= 8)
             {
                 if (n.role == Role::Client && slot == 0)
                 {
-                    n.hostMojo = Get32(data);
+                    n.hostMojo[0] = Get32(data);
+                    n.hostMojo[1] = Get32(data + 4);
                     n.hostMojoKnown = true;
                 }
             }
@@ -3616,10 +3626,12 @@ namespace mp
         if (!Enabled())
             return;
         Net& n = N();
-        // Only in a level: in the menus the host's title screen would take it as player 1.
-        if (n.role == Role::None || !InLevel())
+        if (n.role == Role::None)
             return;
-        mp::test::Pad(*static_cast<XINPUT_GAMEPAD*>(padBytes));
+        mp::test::Pad(*static_cast<XINPUT_GAMEPAD*>(padBytes));  // a test's presses work the menus too (level end screens)
+        // Only in a level: in the menus the host's title screen would take it as player 1.
+        if (!InLevel())
+            return;
         Leash(n, *static_cast<XINPUT_GAMEPAD*>(padBytes));
         // The peer runs this player on the same pad; pause stays local (no START / BACK).
         XINPUT_GAMEPAD pad = *static_cast<const XINPUT_GAMEPAD*>(padBytes);
@@ -3864,7 +3876,7 @@ namespace mp
             return e && !strcmp(e, "0");
         }();
         uint64_t now = mp::NowMs();
-        if (off || !inLevel || !Elsewhere(n, n.hostLevel) || now - n.hostLevelAt > 1000)
+        if (off || !inLevel || mp::menu::AtLevelEnd() || !Elsewhere(n, n.hostLevel) || now - n.hostLevelAt > 1000)
         {
             n.elsewhereSince = 0;
             return;
@@ -3890,7 +3902,7 @@ namespace mp
         n.physics.clear();
         n.characterSnapAt.clear();
         n.shown.clear();
-        n.mojoSent = 0;
+        n.mojoSent[0] = n.mojoSent[1] = 0;
         n.mojoTotalAt = 0;
         n.hostMojoKnown = false;
         n.levelDigests = 0;
@@ -3999,7 +4011,7 @@ namespace mp
             g_alias.clear();
             n.gone = 0;
             n.hostMojoKnown = false;
-            n.mojoSent = 0;
+            n.mojoSent[0] = n.mojoSent[1] = 0;
             n.mojoTotalAt = 0;
         }
         bool inLevel = InLevel();
@@ -4102,13 +4114,13 @@ namespace mp
 PPC_FUNC(sub_82248F88)
 {
     uint32_t stat = ctx.r4.u32, amount = ctx.r5.u32;
-    if (stat == STAT_MOJO && amount && mp::Online())
+    if ((stat == STAT_MOJO || stat == STAT_FAKE_MOJO) && amount && mp::Online())
     {
         // The total is the host's: a client does not add its own amounts once the host's total is known (ApplyMojo
         // sets it). Adding them first showed more than the host until the next correction.
         Net& n = N();
         if (mp::Trace())
-            Log("[mp][mojo] +%u here", amount);
+            Log("[mp][mojo] stat %u: +%u here", stat, amount);
         if (n.role == Role::Client && n.hostMojoKnown)
             return;
     }
@@ -4373,8 +4385,12 @@ namespace
         {
             std::lock_guard<std::mutex> lock(n.padMutex);
             for (uint32_t slot = 0; slot < mp::MAX_PLAYERS && slot < 32; ++slot)
+            {
                 if (n.remoteInPlay[slot])
                     link.inPlay |= 1u << slot;
+                if (n.level && n.peerLevel[slot] == n.level)
+                    link.here |= 1u << slot;
+            }
         }
         link.actors = &Actors;
         link.name = &NameOf;
@@ -4569,6 +4585,14 @@ namespace mp::net
     void Broadcast(int port, const void* data, size_t size)
     {
         SendTo(0xFFFFFFFFu, port, data, size);
+    }
+
+    int HostOtherLevel()
+    {
+        const ::Net& n = N();
+        bool other = n.role == ::Role::Client && n.hostLevel && n.level && n.hostLevel != n.level &&
+                     mp::NowMs() - n.hostLevelAt <= 1000;
+        return other ? int(n.hostLevel - 1) : -1;
     }
 
     Role GameRole()

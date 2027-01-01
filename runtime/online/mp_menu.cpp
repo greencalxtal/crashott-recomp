@@ -9,6 +9,7 @@
 #include "mp_colors.h"
 #include "mp_code.h"
 #include "mp_lobby.h"
+#include "mp_test.h"
 #include "mp_tether.h"
 #include "../diagnostics.h"
 #include "../dev/dev_tools.h"
@@ -65,6 +66,9 @@ namespace mp::menu
         // Without a save (a client) the pause is NoSavePauseScreen, whose EXIT LEVEL goes to the HUB
         // without a save screen (1114 -> EpisodeComplete 1115 -> ExitContinue 1116 -> LoadingHUBScreen).
         constexpr uint32_t NODE_GAME_RUNNING = 638, NODE_PAUSE = 1081, NODE_LEAVING_LEVEL = 1088;
+        // A level's end screens (the MOJO tally; a mojo room's) and the way from them to the HUB (573 loads it).
+        constexpr uint32_t NODE_EPISODE_COMPLETE = 1175, NODE_MOJO_ROOM_COMPLETE = 1182, NODE_LOADING_HUB = 573;
+        constexpr int32_t EXIT_MOJO_ROOM_TO_HUB = 1187;
         constexpr uint32_t NODE_PAUSE_NO_SAVE = 1109, NODE_LEAVING_LEVEL_NO_SAVE = 1115;
         constexpr int32_t EXIT_DROP_OUT = 1098, EXIT_LEAVE_LEVEL = 1099, EXIT_SAVE_AND_EXIT = 1087;
         constexpr int32_t EXIT_DROP_OUT_NO_SAVE = 1123, EXIT_LEAVE_LEVEL_NO_SAVE = 1124, EXIT_EXIT_NO_SAVE = 1114;
@@ -174,6 +178,7 @@ namespace mp::menu
         // return to the level through node 630 (InGame, RESUME): that is not a load to wait for. Cleared where a level
         // ends (the end screens' exits, the leaving nodes, the HUB, the main menu) and where a level is started.
         bool g_levelRunning = false;
+        int g_endFollow = -1;  // game thread: a client without a lobby, the host's level to load from the HUB
         std::atomic<bool> g_pickerHost{ false };
         bool ScreenChanging(PPCContext& ctx, uint8_t* base)
         {
@@ -190,6 +195,7 @@ namespace mp::menu
         // Render thread.
         Screen g_screen = Screen::Root;
         int g_row = 0;
+        std::vector<int> g_lobbySlots;  // the slots of the lobby's player rows when g_row was last placed
         bool g_portuguese = false;
         std::string g_field;      // the code, password or name being typed
         size_t g_cursor = 0;
@@ -1081,8 +1087,37 @@ namespace mp::menu
 
         bool g_textEntry = false;  // the keyboard types text (a field's screen)
 
+        std::vector<int> LobbySlots()
+        {
+            std::vector<int> slots;
+            for (const lobby::Player& p : lobby::Players())
+                slots.push_back(int(p.slot));
+            return slots;
+        }
+
+        // The players' rows come before the options: one who joins or leaves must not move the cursor to another
+        // row (a host about to start the story had its A kick the player who had just joined).
+        void KeepLobbyRow()
+        {
+            std::vector<int> slots = LobbySlots();
+            if (slots == g_lobbySlots)
+                return;
+            int before = int(g_lobbySlots.size()), now = int(slots.size());
+            if (g_row >= before)
+                g_row += now - before;
+            else
+            {
+                auto same = std::find(slots.begin(), slots.end(), g_lobbySlots[size_t(g_row)]);
+                g_row = same != slots.end() ? int(same - slots.begin()) : now + ROW_STORY;  // its player left
+            }
+            g_lobbySlots = std::move(slots);
+            g_dirty = true;
+        }
+
         void Go(Screen screen, int row = 0)
         {
+            if (screen == Screen::Lobby)
+                g_lobbySlots = LobbySlots();
             g_screen = screen;
             g_row = row;
             g_dirty = true;
@@ -1108,7 +1143,7 @@ namespace mp::menu
             g_open = true;
             g_closing = false;
             g_openedAt = plat::TickCountMs();
-            g_previousButtons = input::MenuButtons();  // the A that chose the item is not a press here
+            g_previousButtons = input::MenuButtons() | mp::test::MenuPad();  // the A that chose the item is not a press here
             g_heldButton = 0;
             g_mouseMoves = input::pc::CursorMoves(), g_mouseClicks = input::pc::LeftClicks();
             g_tapped.clear();
@@ -1478,6 +1513,7 @@ namespace mp::menu
                 }
                 return;
             }
+            KeepLobbyRow();
             CodeButtons(pressed);
             // B (the options screen's own BACK hint) goes to CLOSE SESSION, the way back; A there confirms.
             // (BACK is the code keys' SELECT, CodeButtons.)
@@ -1716,7 +1752,7 @@ namespace mp::menu
                 g_pickerShown = false;
                 return false;
             }
-            uint16_t buttons = input::MenuButtons();
+            uint16_t buttons = input::MenuButtons() | mp::test::MenuPad();
             if ((buttons & ~g_previousButtons) & XINPUT_GAMEPAD_START)
                 Log("[mp] menu: START seen by the menu: %s", g_open ? "the open screen gets it" : g_releasing ? "ignored: a screen is closing" : g_closing ? "ignored: a screen is closing" : "no screen open (the game gets it)");
             if (!g_open)
@@ -1856,6 +1892,14 @@ namespace mp::menu
         return g_pickerShown ? XINPUT_GAMEPAD_DPAD_UP | XINPUT_GAMEPAD_DPAD_DOWN : 0;
     }
 
+    uint32_t Node() { return g_node; }
+
+    bool AtLevelEnd()
+    {
+        uint32_t node = g_node;
+        return node == NODE_EPISODE_COMPLETE || node == NODE_MOJO_ROOM_COMPLETE || node == NODE_LOADING_HUB || node == NODE_HUB;
+    }
+
     bool PickerOpen() { return g_picker && g_node == NODE_SKINS; }
 
     int PreviewColour() { return PickerOpen() ? int(colors::Mine()) : -1; }
@@ -1871,7 +1915,7 @@ namespace mp::menu
                  exit == EXIT_HUB_WITHOUT_SAVING || exit == EXIT_CONTINUE_NO_SAVE || std::find(std::begin(SAVE_EXITS), std::end(SAVE_EXITS), exit) != std::end(SAVE_EXITS))
             g_levelRunning = false;
         // Always on, on changes only: the frontend's node and exit during a session (the playtest logs).
-        if (state == lobby::State::Hosting || state == lobby::State::Joined)
+        if (state == lobby::State::Hosting || state == lobby::State::Joined || net::GameRole() != net::Role::None)
         {
             static uint32_t loggedNode = UINT32_MAX;
             static int32_t loggedExit = -2;
@@ -1992,6 +2036,48 @@ namespace mp::menu
                     return EXIT_HUB_TO_MAIN_MENU;
                 }
             }
+        }
+        // Client: a level's end screens are the host's to leave. Its own ways out (CONTINUE, the save screens')
+        // are held: alone at the HUB it could start a level or quit. Once the host is gone from the level, out by
+        // the HUB: a screen still shown when the next level loads would stay over it.
+        if (node == NODE_IN_GAME)
+            g_endFollow = -1;
+        if ((node == NODE_EPISODE_COMPLETE || node == NODE_MOJO_ROOM_COMPLETE) &&
+            (g_clientInLevel || net::GameRole() == net::Role::Client))
+        {
+            int32_t toHub = node == NODE_EPISODE_COMPLETE ? EXIT_HUB_WITHOUT_SAVING : EXIT_MOJO_ROOM_TO_HUB;
+            int level = net::HostOtherLevel();
+            if (g_leaving != Leaving::None || level >= 0)
+            {
+                if (!g_clientInLevel)
+                    g_endFollow = level;
+                Log("[mp] menu: client: off the end screen with the host (node %u exit %d)", node, toHub);
+                return toHub;
+            }
+            if (exit == toHub || exit == EXIT_HUB_WITHOUT_SAVING ||
+                std::find(std::begin(SAVE_EXITS), std::end(SAVE_EXITS), exit) != std::end(SAVE_EXITS))
+            {
+                static uint64_t logged = 0;
+                if (plat::TickCountMs() - logged > 2000)
+                {
+                    logged = plat::TickCountMs();
+                    Log("[mp] menu: client: the end screen waits for the host (exit %d held)", exit);
+                }
+                return -1;
+            }
+        }
+        if (node == NODE_HUB && g_endFollow >= 0)
+        {
+            if (exit >= 0)
+                return -1;
+            PPCContext call = ctx;
+            call.r3.u64 = tree;
+            call.r4.s64 = g_endFollow;
+            sub_820F5D58(call, base);
+            Log("[mp] menu: client: following the host into level %d from the HUB", g_endFollow);
+            g_endFollow = -1;
+            g_levelRunning = false;
+            return EXIT_SKIP_TO_LEVEL;
         }
         // The lobby over the options screen, as from the MULTIPLAYER item (a level the host starts
         // meanwhile is followed from there).

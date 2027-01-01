@@ -1,0 +1,30 @@
+# timeout: 240
+# level: L1_E1
+# description: L1_E1's last trigger, then the level-end screens: the client's A, Y and B must not take it anywhere before the host; then both screens must reach the next level with no end screen over it
+# The client in first: joining while the level ends, it stands frozen in the old level and nothing can be compared.
+wait client timeout 90
+sleep 5
+teleport all 4.41 93.55 175.78
+# The tally screen (node 1175): A goes to the HUB's episode screen (node 575, Y: continue story).
+sleep 15
+# The client first: its screen stays for the host.
+press client A 0.2
+sleep 3
+press client A 0.2
+sleep 3
+press client A 0.2
+sleep 3
+press client Y 0.2
+sleep 3
+press client B 0.2
+sleep 6
+shot client
+screen client 1175 5
+continue
+sleep 30
+shot host
+shot client
+# Both in the next level with no end screen over it (node 638, the game).
+screen host 638 10
+screen client 638 10
+checkpoint end

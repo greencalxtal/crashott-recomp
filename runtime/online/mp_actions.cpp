@@ -38,6 +38,7 @@ extern "C" PPC_FUNC(__imp__sub_8238A588);  // normalises a locomotion action's m
 extern "C" PPC_FUNC(__imp__sub_8238A278);  // picks a locomotion node's clip (r3) for its speed
 PPC_EXTERN_FUNC(sub_82380760);  // finds an entry of a game map (r3 map, r4 hash function, r5 key)
 PPC_EXTERN_FUNC(sub_821212C8);  // (jacking behaviour): ends the jack it is in (EndJacking with its own two)
+extern "C" PPC_FUNC(__imp__sub_820B84F8);  // sets up a move's leap towards what it aims at
 
 namespace
 {
@@ -103,6 +104,7 @@ namespace
     uint32_t Get(const uint8_t* p) { return (uint32_t(p[0]) << 24) | (p[1] << 16) | (p[2] << 8) | p[3]; }
 
     thread_local int t_depth = 0;  // transitions the game makes inside another one are not events of their own
+    thread_local bool t_replaying = false;  // in Apply, making another machine's move
 
     // Which player of this machine an actor is (-1 = none).
     int PlayerOf(uint32_t actor)
@@ -347,6 +349,25 @@ namespace
         g_fresh = true;
         g_lastEvent = mp::NowMs();
     }
+}
+
+// A move that leaps at its target (the lunge at a stunned titan): (action, own position, the move's data). The target
+// is the one this machine's targeting picked for that character (action +20, else +40), and the copy of another
+// machine's player may have none: the game then read address 0. No leap there; its machine says where it goes.
+// CRASH_MP_BLIND=1 (tests): a replayed move never has a target.
+PPC_FUNC(sub_820B84F8)
+{
+    static const bool blind = getenv("CRASH_MP_BLIND") != nullptr;
+    uint32_t action = ctx.r3.u32, data = ctx.r5.u32;
+    if (mp::Online() && ((!LoadBE32(action + 20) && !LoadBE32(action + 40)) || (blind && t_replaying)) &&
+        LoadBE32(data + 84) < 2)  // this kind aims at it
+    {
+        Log("[act] a leap with no target here: skipped");
+        base[action + 72] = 0;  // as the game's own start of this: no leap set up
+        ctx.r3.u64 = 0;
+        return;
+    }
+    __imp__sub_820B84F8(ctx, base);
 }
 
 PPC_FUNC(sub_82120C08)
@@ -766,7 +787,9 @@ namespace mp::actions
             call.r4.u64 = node;
             call.r5.u64 = exit;
             ++t_depth;
+            t_replaying = true;
             (e.kind == RIDE_NODE ? __imp__sub_820A0BE0 : __imp__sub_820A0FA0)(call, base);
+            t_replaying = false;
             --t_depth;
             finishMount();
         }

@@ -47,7 +47,7 @@ Opciones del lanzador (`tools/mp_test.py`):
 | Opción | Efecto |
 |---|---|
 | `--lag MS` / `--jitter MS` / `--loss PCT` | Red de cada juego (por defecto 60, 20 y 1). Cada una sustituye solo su valor; `--lag 0 --jitter 0 --loss 0` la quita. La `# env:` del escenario o `--env` que fije `CRASH_MP_LAG/JITTER/LOSS` gana a estas opciones. El informe dice con qué valores corrió cada juego. |
-| `--all-levels` | Corre el escenario una vez por cada nivel de la historia (carpetas `L<n>_E<n>` de los archivos del juego), cada una en `<fecha>/<nivel>/`. El informe añade la tabla «Levels»: terminado (los dos pasaron al siguiente nivel), atascado (se quedó en un objetivo) o cerrado (un fallo fatal o falta un log). No se combina con `--level` ni `--compare`. Tarda el escenario por nivel: con `play`, unos 5 min cada uno. |
+| `--all-levels` | Corre el escenario una vez por cada nivel de la historia (carpetas `L<n>_E<n>` de los archivos del juego), cada una en `<fecha>/<nivel>/`. El informe añade la tabla «Levels»: terminado (los dos pasaron al siguiente nivel), atascado (se quedó en un objetivo) o cerrado (un fallo fatal o falta un log). No se combina con `--level` ni `--compare`. Tarda el escenario por nivel: con `play`, hasta unos 9 min cada uno. |
 | `--fps-host N` / `--fps-client N` | Límite de imágenes por segundo de la ventana del host o del cliente (`fps_limit` de `run_game.py`). Sin ella, el que fija su perfil en `config/run.toml` (`mp_test_host` y `mp_test_client`, 60). El informe dice a cuántos fps corrió cada lado, en la columna «fps limit». |
 | `--env CLAVE=VALOR` | Variable para los dos juegos (repetible). |
 | `--env-host CLAVE=VALOR` / `--env-client CLAVE=VALOR` | Variable solo para el juego del host o solo para el del cliente (repetible). |
@@ -99,27 +99,36 @@ mezcla, los dos ejecutables tienen que estar recompilados con esa cabecera.
 | `full` | ~4 min | Lo que `quick` no: el cliente entra con la pelea empezada, se va lejos, un titán con el otro a pie, titán muerto con el jugador encima, dos cambios de nivel (uno solo pedido al cliente). |
 | `controls` | ~2 min | Prueba de los detectores: el cliente enseña a propósito cada fallo (congelar, elevar, temblar, girar, accesorios sueltos, retrasar, mal asiento, mala animación, hacer desaparecer, aparecer lejos) y todos tienen que saltar. |
 | `fall` | sin medir | Un jugador del host muere una vez: exactamente un KO en cada lado y todos vuelven a jugar. Sin invencibilidad (`# invincible: no`). |
+| `fall_twice` | sin medir | Como `fall`, con dos muertes seguidas: las rondas repetidas de KO del anfitrión no cuentan como objetivos distintos. |
 | `shared_fight` | sin medir | Los dos golpean los mismos enemigos a la vez: misma vida, muertes, objetos y mojo en los dos. |
 | `distance` | ~30 s de juego (calculado, sin medir) | Distancia máxima (`# env: CRASH_MP_MAX_DISTANCE=30`): una vuelta rápida cancela la cuenta atrás; una ausencia de 14 s devuelve al cliente junto al host. |
 | `powerup` | sin medir | Cada jugador coge una máscara dorada; las fotos `pair_*.png` enseñan si la otra pantalla muestra su poder (el detector no lo mira). |
 | `probe` | ~1 min | El banco está puesto: uno de cada cosa en las dos máquinas. |
 | `baseline` | ~1 min | El juego solo, sin online, en la misma pelea: de ahí salen los límites. |
 | `drops_shared` | sin medir | Objetos de nivel (mojo, máscara dorada) recogidos solo por el host y solo por el cliente; luego los objetos que sueltan los enemigos muertos, recogidos por los dos. Termina con punto de control. |
+| `mojo_room` | sin medir | Objetos de la sala de mojo (puntuación, estadística 24) recogidos solo por el host y solo por el cliente. El total de los dos debe coincidir. Termina con punto de control. |
 | `drops_race` | sin medir | Los dos teletransportados sobre el mismo objeto a la vez (`both`), tres objetos uno tras otro. Solo uno lo recibe. Luego tres enemigos sueltan objetos y los dos van a por cada uno a la vez (`both collect`). |
 | `drops_restart` | sin medir | Los enemigos sueltan objetos que se quedan en el suelo; el host vuelve a cargar L1_E1 (`level host`). Lo del cliente tras la recarga debe coincidir. |
 | `drops_rest` | sin medir | Los objetos se quedan en el suelo sin que nadie los recoja hasta desaparecer. Sitio, parpadeo y borrado deben coincidir (`drop_path`). |
+| `drops_ko` | sin medir | Como `drops_rest`, pero el jugador del cliente está KO mientras los objetos parpadean. Su máquina sigue en el nivel y debe recibir el parpadeo (`drop_path`). |
+| `spike_volume` | sin medir | L1_E1 con el nivel entero cargado: andar hasta `PlaySpike` lanza la escena del Spike y el Spike que crea se monta (`wait objective`). Falla si el registro de volúmenes sigue teniendo 75 entradas. |
+| `jack_lunge` | sin medir | L1_E1: el jugador del cliente embiste a un titán para montarlo. Lo que decide es que no se cierre; a veces marca además `twitch` por un vaivén de menos de 1 s del jugador del cliente en el anfitrión durante la embestida. |
 | `drops_return` | sin medir | Los enemigos sueltan objetos; el cliente va a L2_E1 y vuelve a L1_E1 (`level client`). Debe ver lo mismo que el host. Requiere `levels=2`. |
-| `play` | ~5 min | Un nivel de principio a fin con `autoplay 240 8 20 0` en los dos juegos (sin observar, punto de control cada 20 s, y uno final). Compara los puntos de control como cualquier escenario; además la sección Playthrough dice los niveles que cargó cada lado, los fallos fatales y la espera donde se quedó el objetivo. Con `--all-levels` lo corre en todos los niveles y da la tabla «Levels». |
+| `level_end` | ~2 min | L1_E1: salta al último activador y pasa las pantallas de fin. El cliente pulsa A, Y y B antes que el anfitrión y no debe moverse de la suya; después el anfitrión las pasa (`continue`) y las dos acaban en el juego del nivel siguiente (`screen ... 638`). Espera antes a que el cliente haya entrado. Las pantallas de fin y el cambio de nivel no se comparan: cada máquina carga a su ritmo. |
+| `level_end_lobby` | ~3 min | Como `level_end`, entrando por el menú principal y el lobby (`# lobby: yes`): el anfitrión pasa las pantallas y elige CONTINUE STORY en su lobby. |
+| `play` | ~25 min | Un nivel de principio a fin con `autoplay 1400 8 20 0` en los dos juegos (sin observar, punto de control cada 20 s, y uno final); `autoplay` termina al salir la pantalla de fin y `continue` la pasa. Compara los puntos de control como cualquier escenario; además la sección Playthrough dice los niveles que cargó cada lado, los fallos fatales y la espera donde se quedó el objetivo. Los titanes se aturden con un golpe (`CRASH_DEV_ONE_HIT_TITANS`). Con `--all-levels` lo corre en todos los niveles y da la tabla «Levels». Un PASS solo dice que no hubo diferencias: mira en Playthrough si se llegó al nivel siguiente. |
+| `play_solo` | ~20 min | `play` con el host solo. Sirve para saber si un atasco es del online o del autoplay. |
 
 Para jugar otro nivel sin editar el escenario: `python3 tools/mp_test.py play --level L1_E2`. Cada nivel es una pasada.
 
-`autoplay` solo pelea, recoge, espera a los pasos de objetivo (`Unblock`) y pone puntos de control. Si el mismo paso
+`autoplay` solo pelea, recoge, espera a los pasos de objetivo (`Unblock`) y pone puntos de control. Ante una espera de
+interacción va junto al objeto, pulsa B (`use`) y después A en los dos jugadores, que cierra el cuadro de tutorial. Si el mismo paso
 de un objetivo sale tres veces sin avanzar, lo da por hecho y lo apunta en el registro
-(`[mp][test] forced objective=…`): un nivel con muchos forzados no demuestra que una persona pueda pasarlo. No pulsa
-ningún botón de menú: si el nivel acaba con una pantalla de fin (cuenta de resultados, `EpisodeComplete`) o con el
-HUB (que pide Y para `StartNextLevel`), el juego se queda ahí hasta que se acaba el tiempo. El director tiene el verbo
-`press` para pulsar, pero `autoplay` no lo usa. Tampoco envía ninguna orden para saltar cinemáticas; si el lobby las
-salta en algún caso, no está comprobado. Por eso la sección Playthrough muestra un solo nivel por pasada.
+(`[mp][test] forced objective=…`): un nivel con muchos forzados no demuestra que una persona pueda pasarlo. A los titanes no los golpea, solo los monta: a uno que se queda con 0 de vida por un golpe de prueba no se le puede montar
+ni cuenta como derrotado. Montado y con una espera a menos de 45 m, el jugador del anfitrión anda hasta allí atacando
+(`walk`); más lejos se teletransporta y pierde el titán. `autoplay` no pulsa botones de menú: termina al salir la pantalla
+de fin y `continue` la pasa. Tampoco envía ninguna orden para saltar cinemáticas. No llega siempre al final: hay combates que solo se ganan
+montado y el tiempo que tarda cambia mucho de una pasada a otra (L1_E1: de 11 a más de 18 minutos).
 
 Los escenarios de objetos (`drops_*`) usan `Collectables:c_mojoL` y `Collectables:c_freeJack` (máscara dorada). No hay
 plantilla confirmada de vida extra en el repositorio: no se prueba.
@@ -164,7 +173,7 @@ Cada fallo sale en `report.md` con el detector, el instante y el actor. Los lím
 | `stuck`, `frozen`, `treadmill` | Allí anda y aquí no; se queda clavado; anda sin avanzar. |
 | `body` | El cuerpo físico y el dibujo tiran en direcciones distintas. |
 | `accessory` | Gafas o casco fuera de su sitio en quien los lleva. |
-| `ride`, `seat` | Montado en una máquina y no en la otra, o mal sentado. |
+| `ride`, `seat` | Montado en una máquina y no en la otra, o mal sentado. Con el mundo parado en las dos (la animación de ese Crash no avanza: tutorial, fin de nivel) ni `seat` ni `height` juzgan a ese jugador. |
 | `anim` | Hace movimientos que su máquina no está haciendo. |
 | `missing`, `late` | Está en un lado y no en el otro; muere a destiempo. Un objeto recogible (orbe, pickup) que solo está en un lado más de 1 s también salta: en vuelo llega en menos de 1 s y no cuenta. |
 | `hp`, `stun`, `visible`, `state`, `prop` | Vida, aturdimiento, visibilidad, estado u objetos del escenario distintos. |
@@ -190,11 +199,15 @@ Fichero de texto en `tests/online/`. Cabecera: `# level:`, `# timeout:` (segundo
 `# controls: yes`, `# invincible: no` (los jugadores pueden morir; por defecto son invencibles). Después, un comando por
 línea. `<quién>` es `host`, `client` o `all`; `<tipo>` es `enemy`, `titan`, `ridden`, `fodder`, `boss`, `pickup`,
 `breakable` o `interactable`.
+`# lobby: yes` arranca por los perfiles `mp_lobby_host` y `mp_lobby_c1` (menú principal, sala y huecos de guardado) en
+vez de cargar el nivel directamente. Las pulsaciones del escenario llegan también a los menús propios (lobby), y
+mientras uno está abierto el juego no las recibe.
 
 | Comando | Efecto |
 |---|---|
 | `wait client timeout S` | Hasta que el cliente está jugando. Primera línea siempre. |
 | `wait <tipo> <op> N [timeout S]` | Condición (`>=`, `<=`, `==`). |
+| `wait objective <hash> <op> N [timeout S]` | Pasos que lleva ejecutados ese objetivo del anfitrión (el `id` de los puntos de control). |
 | `sleep S` / `observe S etiqueta` | Espera; `observe` deja además una marca en los registros. |
 | `both A \|\| B` | A en el host y B en el cliente a la vez. |
 | `together` | En este instante los jugadores tienen que estar juntos. |
@@ -205,6 +218,10 @@ línea. `<quién>` es `host`, `client` o `all`; `<tipo>` es `enemy`, `titan`, `r
 | `stun <quién>` / `jack <quién>` | Aturde el titán libre más cercano / lo aturde y lo monta. |
 | `collect <quién>` | Recoge el objeto más cercano. |
 | `press <quién> BOTÓN [S]` / `stick <quién> x y [S]` | Mando. |
+| `continue [S]` | Pasar las pantallas de fin de nivel en el anfitrión: A en la cuenta y en las de guardado, Y en el HUB (A si hay lobby), hasta volver al juego. |
+| `screen <quién> <nodo> [S]` | Esperar a que el menú de ese juego esté en el nodo (638: jugando; 1175: fin de nivel). |
+| `walk <quién> x z [S]` | Andar con la palanca hasta el punto, pulsando Y y X por turnos (`S` segundos como mucho). Sirve montado: así se rompe la puerta del Spike. |
+| `use <quién> x y z` | Ir junto a algo que se usa (un portal, una piedra) y pulsar círculo/B cada 0,5 s, 6 s como mucho. El autoplay lo hace en el primer intento de una espera de interacción. |
 | `photo etiqueta` / `shot <quién> [N] [FOTOGRAMAS]` | Capturas de las dos a la vez / de una. |
 | `lua <quién> <código>` | Lua del juego (ver `dev-tools.md`). Para crear cosas, mismo nombre en las dos. |
 | `level <quién> <nivel>` | Carga otro nivel. Después: `sleep`, `wait client`. |

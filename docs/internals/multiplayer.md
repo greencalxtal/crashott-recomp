@@ -302,6 +302,10 @@ arrays). So up to 4 players, all native Crashes, no puppets:
   (`ETriggeredBy_MID_POINT_OF_ALL_ACTIVE_PLAYERS`, the point between the players, `sub_82152810`) or -2
   (`EITHER_PLAYER`, players 1 and 2) are met online by any player in play inside the volume (`sub_8213B280`): the
   combat volumes spawned their enemies only once every Crash stood near.
+- **Trigger volume registry**: the active volumes live in a fixed array of 75 (`0x8249D394` {begin, end,
+  capacity}, made by `sub_8241DE80`) and an activation that does not fit is silently dropped. With every room
+  resident L1_E1 activates 100 (34 offline by the start of gameplay), so `PlaySpike`, combat volumes and the
+  level end never fired; `mp_stream.cpp` enlarges it to 512.
 - **No backpack**: online (or with `CRASH_MP_PLAYERS`) `SetPlayerEnteringBackpack` (`sub_82153348`) is skipped for a
   Crash on foot, `IsOkayToEnterBackpack` says no and `EnterOtherPlayersBackpack` fails the game's way.
 - **Network**: slots (host 0, clients `CRASH_MP_SLOT` 1-3, UDP port + slot). Each machine plays its own slot as
@@ -472,7 +476,7 @@ sized by them (pads, positions, snaps, hitpoints, camera interests, knock-outs),
   to check the VPN on both computers and that the firewall lets UDP 47810 through.
 - **Security of the lobby and the play packets**: a pad is taken only from the address the lobby gave that slot,
   and a client takes packets only from the host (`mp_net.cpp`, `HostReceive`: the player's address is checked
-  before its slot is used; the hybrid channel's packets). A ROSTER gives each player only its own token (the others are 0; lobby protocol 19).
+  before its slot is used; the hybrid channel's packets). A ROSTER gives each player only its own token (the others are 0; lobby protocol 20).
   Names are cleaned (`CleanName`), the level and the player count in a ROSTER are range-checked, the server list is capped at
   16. The relay transport (its `SetRelay` / `RelayActive` API and `SendToDirect`) is removed: there is no relay
   server; a session is host + direct addresses only. Test: `tests/online/security.py` (two made-up players against
@@ -676,6 +680,10 @@ PURPLE, BLUE, CYAN, GREEN, YELLOW, BROWN, WHITE (the jacked palette, P2's pale f
   the main menu, where the lobby opens again at the wait (exit 91 + the SETTINGS marker): the host's next level
   is followed from there. The host back at the main menu after its HUB closes the session (DENY host left):
   the clients' lobby says THE HOST LEFT; a client still in a level goes to the main menu.
+- **A level's end screens** (EpisodeComplete 1175: the MOJO tally and its stats pages, then ExitToHUB 1179; the
+  mojo room's 1182, ExitToHUB 1187) are the host's to leave: a client's ways out are held. When the host is gone
+  (another level, or back at its HUB) the client leaves by the HUB, then loads the host's level (or goes to the
+  lobby). Never a ForceReload under one of these screens: it stays drawn over the new level.
 - **A player who leaves** (gone from the roster: LEAVE, or 6 s of silence) is taken out of the level on every
   machine (`mp::RemovePlayer`): the behaviours `sub_82154A58` turned on when it was shown (Crash +224, +180,
   +220, +208, +216, +212, +244, +240, +228, +236) get vf11(0), the physics' collision off (`sub_82143698`),

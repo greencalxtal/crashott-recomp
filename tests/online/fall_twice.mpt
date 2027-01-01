@@ -1,0 +1,18 @@
+# level: L1_E1
+# timeout: 180
+# client_delay: 8
+# invincible: no
+# description: player 2 dies on the host twice: one knock-out each time on each side, and the same objective steps although the host runs the reset every frame while the player is down
+teleport host -58.5 -1 64
+wait client timeout 90
+together
+sleep 4
+lua host dev.damage(1000, 1)
+sleep 20
+together
+sleep 3
+lua host dev.damage(1000, 1)
+sleep 20
+together
+sleep 3
+checkpoint after
