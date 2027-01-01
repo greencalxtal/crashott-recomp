@@ -42,6 +42,10 @@ relé DERP (más lento que la conexión directa), unos 50 ms más; eso da ~115 m
 1 % de pérdidas. Caso peor para probar a mano: `--lag 150 --jitter 40 --loss 2` (relé lejano, otro continente).
 Fuentes: https://tailscale.com/docs/reference/connection-types; las cifras de ping y Wi-Fi son de guías, no medidas.
 
+Capturas en `build/runs`: si el escenario pasa, se borran sus `screenshot_*.png` (las del informe ya están copiadas en la
+carpeta de salida); si no pasa, se conservan las de los 10 fallos más recientes. Los logs y el resto no se borran. Las
+pasadas interrumpidas o lanzadas con `run_game.py` a mano no se tocan.
+
 Opciones del lanzador (`tools/mp_test.py`):
 
 | Opción | Efecto |

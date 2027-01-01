@@ -64,6 +64,8 @@ TEST_PROFILES = {"host": "mp_test_host", "client": "mp_test_client"}
 LOBBY_PROFILES = {"host": "mp_lobby_host", "client": "mp_lobby_c1"}  # "# lobby: yes"
 CLIENT_EXTRA = 15       # client timeout = host timeout - client_delay + this
 WAIT_GRACE = 150        # past the game's timeout before run_game is killed (its own grace is 90 s)
+FAILED_RUNS_WITH_PICTURES = 10  # failed scenarios whose build/runs screenshots are kept; a passed one keeps none
+FAILED_MARK = "mp_test_failed"  # in the run folders of a scenario that did not pass
 
 # The network every game runs over by default: one way in ms, extra random ms, percent of packets dropped.
 # Estimate, not a measurement: ~115 ms round trip over Tailscale (see docs/internals/online-testing.md).
@@ -858,7 +860,34 @@ def run_scenario(scenario, options, out):
                       "network": sides})
     result["pictures"] = side_by_side(folder, runs)
     result["level"], result["level_forced"] = scenario["level"], scenario["level_forced"]
+    prune_screenshots([run for side, profile in profiles.items() for run in run_directories(profile) - before[side]],
+                      result["passed"])
     return result
+
+
+def delete_screenshots(run):
+    for picture in run.glob("screenshot_*.png"):
+        picture.unlink(missing_ok=True)
+
+
+def prune_screenshots(new_runs, passed):
+    """Screenshots are nearly all the size of build/runs; logs and the rest stay. A passed scenario loses them (the
+    report's pictures are already copies in --out); a failed one keeps them while it is among the newest failures."""
+    if passed:
+        for run in new_runs:
+            delete_screenshots(run)
+        return
+    if not new_runs:
+        return
+    mark = min(run.name for run in new_runs)  # starts with the time: one per scenario, sorts by age
+    for run in new_runs:
+        (run / FAILED_MARK).write_text(mark, encoding="utf-8")
+    failed = {}
+    for file in RUNS.glob(f"*/{FAILED_MARK}"):
+        failed.setdefault(file.read_text(encoding="utf-8"), []).append(file.parent)
+    for old in sorted(failed, reverse=True)[FAILED_RUNS_WITH_PICTURES:]:
+        for run in failed[old]:
+            delete_screenshots(run)
 
 
 def lock_runner():

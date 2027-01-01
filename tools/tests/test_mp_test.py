@@ -526,5 +526,28 @@ class Levels(unittest.TestCase):
         self.assertEqual(mp_test.level_verdict(self.result(client=two)), "cerrado")
 
 
+class Screenshots(unittest.TestCase):
+    def test_pruning(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(mp_test, "RUNS", Path(folder)), \
+                mock.patch.object(mp_test, "FAILED_RUNS_WITH_PICTURES", 2):
+            def pair(stamp, passed):
+                runs = [Path(folder) / f"{stamp}_mp_test_{side}" for side in ("host", "client")]
+                for run in runs:
+                    run.mkdir()
+                    (run / "screenshot_00001.png").write_bytes(b"x")
+                    (run / "run.log").write_text("log")
+                mp_test.prune_screenshots(runs, passed)
+                return runs
+
+            def pictures(runs):
+                return [(run / "screenshot_00001.png").exists() for run in runs]
+
+            passed = pair("1", True)
+            failed = [pair(stamp, False) for stamp in "234"]
+            self.assertEqual(pictures(passed), [False, False])
+            self.assertEqual([pictures(runs) for runs in failed], [[False, False], [True, True], [True, True]])
+            self.assertTrue(all((run / "run.log").exists() for runs in [passed, *failed] for run in runs))
+
+
 if __name__ == "__main__":
     unittest.main()
