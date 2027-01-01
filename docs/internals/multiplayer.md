@@ -487,7 +487,7 @@ sized by them (pads, positions, snaps, hitpoints, camera interests, knock-outs),
   game's own animated cloth; the host's choice takes exit 309 back to the HUB, where it is applied (CLOSE SESSION
   goes back too and the HUB goes on alone). The loaded game is kept. B (the screen's BACK hint) moves to CLOSE SESSION; the game
   takes no buttons on the way there and back. The lobby:
-  the code, the players (A on a
+  the code, the players (Y on a
   player kicks that player), CONTINUE STORY (the HUB's own exit 604, `StartNextLevel`), LEVEL < n > (the save's
   unlocked story levels, the list of 20 level indices at 0x824A8070 the HUB's `Level_Timeline` reads, -1 = free;
   shown as "EP1 - A NEW HOP", the episode's title from the frontend bible key `Episode_<level>_Name` in the game's

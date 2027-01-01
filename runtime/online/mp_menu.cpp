@@ -103,6 +103,8 @@ namespace mp::menu
         constexpr float HELP_Y = 540.0f, HELP_CELL = 26.0f;
         // The game's row of extra keys, over its B BACK / SELECT A (the name entry's X ERASE / DONE Y).
         constexpr float KEYS_Y = 592.0f, KEYS_CELL = 36.0f, KEYS_LEFT = 262.0f, KEYS_RIGHT = 1012.0f;
+        // The code keys (SHOW / HIDE CODE, COPY CODE): smaller and higher, so the lobby's rows keep clear of them.
+        constexpr float CODE_KEYS_Y = 566.0f, CODE_KEYS_CELL = 28.0f;
         constexpr uint64_t OPEN_DELAY_MS = 120, FADE_IN_MS = 220, FADE_OUT_MS = 110, BACK_PRESS_MS = 200, REDRAW_MS = 250;
         constexpr uint64_t REPEAT_DELAY_MS = 380, REPEAT_MS = 90;
 
@@ -220,7 +222,7 @@ namespace mp::menu
         const Palette* g_palette = &CLOTH;
 
         // The mouse / touch: what each part of the screen does, as last drawn (virtual units).
-        enum class Hit : uint8_t { Row, RowLeft, RowRight, Back, Accept, Key, Erase, Confirm, Anywhere, Look, Up, Down, GameLeft, GameRight, Paste, Reveal, Copy };
+        enum class Hit : uint8_t { Row, RowLeft, RowRight, Back, Accept, Key, Erase, Confirm, Anywhere, Look, Up, Down, GameLeft, GameRight, Paste, Reveal, Copy, Kick };
         struct HitZone
         {
             float x0, y0, x1, y1;
@@ -609,7 +611,7 @@ namespace mp::menu
                 Draw(v, FontId::Small, RosterName(p), nameX, y, cell, style, 0.0f, right - nameX - sideW - ROSTER_GAP);
                 Draw(v, FontId::Small, side, right, y, cell, style, 1.0f, sideW);
                 if (host && p.slot != 0)
-                    AddZone(left - 20.0f, y - 6.0f, right + 20.0f, y + cell + 6.0f, Hit::Row, int(i), true);
+                    AddZone(left - 20.0f, y - 6.0f, right + 20.0f, y + cell + 6.0f, Hit::Kick, int(i), true);
                 else if (p.me)  // the player's own row: left / right half change its colour
                 {
                     float mid = (left + right) * 0.5f;
@@ -762,11 +764,11 @@ namespace mp::menu
         {
             std::string show = std::string("\xC2\xB5 ") + ShowLabel();  // ICON_BACK
             std::string copy = CopyLabel() + " \xC2\xB8";               // ICON_RB
-            float end = Draw(v, FontId::Large, show, KEYS_LEFT, KEYS_Y, KEYS_CELL, pal.normal, 0.0f, 360.0f);
-            AddZone(KEYS_LEFT - 10.0f, KEYS_Y - 6.0f, end + 10.0f, KEYS_Y + KEYS_CELL + 6.0f, Hit::Reveal);
-            float start = KEYS_RIGHT - std::min(Width(FontId::Large, copy, KEYS_CELL), 360.0f);
-            Draw(v, FontId::Large, copy, KEYS_RIGHT, KEYS_Y, KEYS_CELL, pal.normal, 1.0f, 360.0f);
-            AddZone(start - 10.0f, KEYS_Y - 6.0f, KEYS_RIGHT + 10.0f, KEYS_Y + KEYS_CELL + 6.0f, Hit::Copy);
+            float end = Draw(v, FontId::Large, show, KEYS_LEFT, CODE_KEYS_Y, CODE_KEYS_CELL, pal.normal, 0.0f, 360.0f);
+            AddZone(KEYS_LEFT - 10.0f, CODE_KEYS_Y - 6.0f, end + 10.0f, CODE_KEYS_Y + CODE_KEYS_CELL + 6.0f, Hit::Reveal);
+            float start = KEYS_RIGHT - std::min(Width(FontId::Large, copy, CODE_KEYS_CELL), 360.0f);
+            Draw(v, FontId::Large, copy, KEYS_RIGHT, CODE_KEYS_Y, CODE_KEYS_CELL, pal.normal, 1.0f, 360.0f);
+            AddZone(start - 10.0f, CODE_KEYS_Y - 6.0f, KEYS_RIGHT + 10.0f, CODE_KEYS_Y + CODE_KEYS_CELL + 6.0f, Hit::Copy);
         }
 
         void RasterizeFull(const View& v, int width, int height)
@@ -851,6 +853,10 @@ namespace mp::menu
             case Screen::Waiting:
             {
                 lobby::State state = lobby::GetState();
+                // With many players the roster's lines get closer, so it stays above the code keys and the help.
+                constexpr float ROSTER_SPAN = 296.0f;
+                float rosterPitch = std::min(LIST_PITCH, ROSTER_SPAN / float(std::max(size_t(1), lobby::Players().size())));
+                float rosterCell = std::min(LIST_CELL, rosterPitch - 6.0f);
                 if (state == lobby::State::Joining)
                 {
                     Draw(v, FontId::Small, settings::Tr(TXT_CONNECTING), VIRTUAL_W * 0.5f, ROWS_Y, SUB_CELL, pal.help, 0.5f, 980.0f);
@@ -859,16 +865,16 @@ namespace mp::menu
                 {
                     DrawCodeKeys(v, pal);
                     DrawCodeLine(v, pal, SUB_Y, SUB_CELL);
-                    DrawRoster(v, pal, ROWS_Y, false);
+                    DrawRoster(v, pal, ROWS_Y, false, nullptr, rosterCell, rosterPitch);
                     DrawHelp(v, pal, { lobby::HostInGame() ? T("The host is in a level: you join the next one it starts.",
                                                                "O host está numa fase: você entra na próxima que ele começar.")
-                                                           : T("Waiting for the host to start a level...", "Esperando o host começar uma fase...") });
+                                                           : T("Waiting for the host to start a level...", "Esperando o host começar uma fase...") }, HELP_Y - 16.0f);  // a little up, clear of the code keys
                 }
                 if (lobby::GetState() == lobby::State::Joined)
                 {
                     std::string look = std::string("\xC2\xB4 ") + T("SKIN AND COLOR", "SKIN E COR");
                     // Under the players (the waiting text is at the help's place).
-                    float y = ROWS_Y + float(lobby::Players().size()) * LIST_PITCH + 24.0f;
+                    float y = ROWS_Y + float(lobby::Players().size()) * rosterPitch + 16.0f;
                     float right = Draw(v, FontId::Small, look, VIRTUAL_W * 0.5f, y, SUB_CELL, pal.selected, 0.5f, 600.0f);
                     float left = VIRTUAL_W - right;
                     AddZone(left - 20.0f, y - 6.0f, right + 20.0f, y + SUB_CELL + 6.0f, Hit::Look);
@@ -914,18 +920,18 @@ namespace mp::menu
                 RasterizeHostPassword(v, DIMMED);
                 return;
             }
-            constexpr float NET = 22.0f, TOP = ROWS_Y - 20.0f, BOTTOM = KEYS_Y - 16.0f;
+            constexpr float NET = 22.0f, TOP = ROWS_Y - 20.0f, BOTTOM = CODE_KEYS_Y - 8.0f;
             std::vector<lobby::Player> list = lobby::Players();
             int players = int(list.size());
             Draw(v, FontId::Large, "MULTIPLAYER", VIRTUAL_W * 0.5f, TITLE_Y, TITLE_CELL, pal.title, 0.5f, 980.0f);
             DrawCodeLine(v, pal, SUB_Y, SUB_CELL);
             Draw(v, FontId::Small, lobby::InternetText(g_portuguese), VIRTUAL_W * 0.5f, SUB_Y + SUB_CELL + 6.0f, NET, pal.help, 0.5f, 980.0f);
             // The players, then the rows (in the larger font, as the other screens' rows).
-            float listPitch = std::clamp((BOTTOM - TOP) * 0.4f / std::max(players, 1), 28.0f, LIST_PITCH);
+            float listPitch = std::clamp((BOTTOM - TOP) * 0.4f / std::max(players, 1), 22.0f, LIST_PITCH);
             float listCell = std::min(LIST_CELL, listPitch - 6.0f);
             DrawRoster(v, pal, TOP, true, nullptr, listCell, listPitch);
             float y = TOP + players * listPitch + 10.0f;
-            float pitch = std::clamp((BOTTOM - y - (g_row < players && !list[size_t(g_row)].me ? 30.0f : 0.0f)) / float(LOBBY_ROWS), 32.0f, ROW_PITCH), cell = std::min(ROW_CELL, pitch - 8.0f);
+            float pitch = std::clamp((BOTTOM - y - (g_row < players && !list[size_t(g_row)].me ? 30.0f : 0.0f)) / float(LOBBY_ROWS), 28.0f, ROW_PITCH), cell = std::min(ROW_CELL, pitch - 8.0f);
             float cx = VIRTUAL_W * 0.5f;
             for (int row = 0; row < LOBBY_ROWS; row++)
             {
@@ -950,7 +956,7 @@ namespace mp::menu
             }
             // No help lines, as the game's menus; only A on another player needs saying (it kicks).
             if (g_row < players && !list[size_t(g_row)].me)
-                DrawHelp(v, pal, { T("A: kick", "A: expulsar") }, KEYS_Y - 30.0f);
+                DrawHelp(v, pal, { std::string("\xC2\xB4 ") + T("KICK", "EXPULSAR") }, CODE_KEYS_Y - 30.0f);
             DrawCodeKeys(v, pal);
         }
 
@@ -1046,7 +1052,7 @@ namespace mp::menu
             if (!zone)
                 return 0;
             int before = g_row;
-            if ((zone->hit == Hit::Row || zone->hit == Hit::RowLeft || zone->hit == Hit::RowRight) && g_row != zone->index)
+            if ((zone->hit == Hit::Row || zone->hit == Hit::Kick || zone->hit == Hit::RowLeft || zone->hit == Hit::RowRight) && g_row != zone->index)
             {
                 g_row = zone->index;
                 g_dirty = true;
@@ -1056,6 +1062,7 @@ namespace mp::menu
             switch (zone->hit)
             {
             case Hit::Row: return zone->askFirst && before != zone->index ? 0 : XINPUT_GAMEPAD_A;
+            case Hit::Kick: return before != zone->index ? 0 : XINPUT_GAMEPAD_Y;  // a second tap kicks (the lobby's Y)
             case Hit::RowLeft: return XINPUT_GAMEPAD_DPAD_LEFT;
             case Hit::RowRight: return XINPUT_GAMEPAD_DPAD_RIGHT;
             case Hit::Back: return XINPUT_GAMEPAD_B;
@@ -1531,7 +1538,7 @@ namespace mp::menu
                 std::vector<lobby::Player> list = lobby::Players();
                 if (list[size_t(g_row)].me)
                     StepColour(pressed, true);  // the host's own row: its colour
-                else if (accept)
+                else if (pressed & XINPUT_GAMEPAD_Y)
                     lobby::Kick(list[size_t(g_row)].slot);
                 return;
             }
