@@ -48,7 +48,7 @@ graphics, audio, input, files and saves. It is a native program, not an emulator
 
 ## Features
 
-| | |
+| Feature | What you get |
 |---|---|
 | **Smooth and sharp** | 30, 60, 120 fps or unlimited, up to 4K. DLSS (NVIDIA RTX), FSR 3.1 (Windows), FXAA and SMAA |
 | **Any screen** | 16:9, 16:10, 21:9 and 32:9, showing more of the world instead of stretching it |
