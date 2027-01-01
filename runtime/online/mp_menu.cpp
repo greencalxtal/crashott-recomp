@@ -97,6 +97,8 @@ namespace mp::menu
         constexpr float ROWS_Y = 170.0f, ROW_PITCH = 54.0f, ROW_CELL = 40.0f;
         constexpr float LIST_PITCH = 44.0f, LIST_CELL = 32.0f;
         constexpr float HELP_Y = 540.0f, HELP_CELL = 26.0f;
+        // The game's row of extra keys, over its B BACK / SELECT A (the name entry's X ERASE / DONE Y).
+        constexpr float KEYS_Y = 592.0f, KEYS_CELL = 36.0f, KEYS_LEFT = 262.0f, KEYS_RIGHT = 1012.0f;
         constexpr uint64_t OPEN_DELAY_MS = 120, FADE_IN_MS = 220, FADE_OUT_MS = 110, BACK_PRESS_MS = 200, REDRAW_MS = 250;
         constexpr uint64_t REPEAT_DELAY_MS = 380, REPEAT_MS = 90;
 
@@ -544,7 +546,7 @@ namespace mp::menu
         // PASTE (LB) in the middle.
         void DrawTypingHints(const View& v, const Palette& pal, bool paste = false)
         {
-            constexpr float Y = 592.0f, CELL = 36.0f, LEFT = 262.0f, RIGHT = 1012.0f;
+            constexpr float Y = KEYS_Y, CELL = KEYS_CELL, LEFT = KEYS_LEFT, RIGHT = KEYS_RIGHT;
             std::string erase = std::string("\xC2\xB3 ") + T("ERASE", "APAGAR"), done = std::string(T("DONE", "PRONTO")) + " \xC2\xB4";
             float end = Draw(v, FontId::Large, erase, LEFT, Y, CELL, pal.normal);
             AddZone(LEFT - 10.0f, Y - 6.0f, end + 10.0f, Y + CELL + 6.0f, Hit::Erase);
@@ -745,20 +747,20 @@ namespace mp::menu
         void DrawCodeLine(const View& v, const Palette& pal, float y, float cell)
         {
             std::string line = g_showCode ? settings::Tr(TXT_CODE_LABEL) + lobby::InviteCode() : settings::Tr(TXT_CODE_HIDDEN);
-            Draw(v, FontId::Small, line, VIRTUAL_W * 0.5f, y, cell, pal.info, 0.5f, 980.0f);
+            Draw(v, FontId::Small, line, VIRTUAL_W * 0.5f, y, cell, pal.help, 0.5f, 980.0f);  // help: the light colour
         }
 
-        // The code keys (no rows): SELECT (ICON_BACK) SHOW / HIDE CODE left of the centre, RB (ICON_RB) COPY CODE right of it
-        // (the copied note replaces COPY CODE for a moment). The glyphs are the PASTE hint's style; a click on a label works too.
-        void DrawCodeKeys(const View& v, const Palette& pal, float y)
+        // The code keys (no rows), as the game's extra keys: SELECT (ICON_BACK) SHOW / HIDE CODE on the left, COPY CODE
+        // RB (ICON_RB) on the right (the copied note replaces COPY CODE for a moment). A click on a label works too.
+        void DrawCodeKeys(const View& v, const Palette& pal)
         {
             std::string show = std::string("\xC2\xB5 ") + ShowLabel();  // ICON_BACK
-            std::string copy = std::string("\xC2\xB8 ") + CopyLabel();  // ICON_RB
-            const float mid = VIRTUAL_W * 0.5f;
-            Draw(v, FontId::Small, show, mid - 24.0f, y, SUB_CELL, pal.normal, 1.0f, 480.0f);
-            Draw(v, FontId::Small, copy, mid + 24.0f, y, SUB_CELL, pal.normal, 0.0f, 480.0f);
-            AddZone(mid - 24.0f - Width(FontId::Small, show, SUB_CELL) - 20.0f, y - 6.0f, mid, y + SUB_CELL + 6.0f, Hit::Reveal);
-            AddZone(mid, y - 6.0f, mid + 24.0f + Width(FontId::Small, copy, SUB_CELL) + 20.0f, y + SUB_CELL + 6.0f, Hit::Copy);
+            std::string copy = CopyLabel() + " \xC2\xB8";               // ICON_RB
+            float end = Draw(v, FontId::Large, show, KEYS_LEFT, KEYS_Y, KEYS_CELL, pal.normal, 0.0f, 360.0f);
+            AddZone(KEYS_LEFT - 10.0f, KEYS_Y - 6.0f, end + 10.0f, KEYS_Y + KEYS_CELL + 6.0f, Hit::Reveal);
+            float start = KEYS_RIGHT - std::min(Width(FontId::Large, copy, KEYS_CELL), 360.0f);
+            Draw(v, FontId::Large, copy, KEYS_RIGHT, KEYS_Y, KEYS_CELL, pal.normal, 1.0f, 360.0f);
+            AddZone(start - 10.0f, KEYS_Y - 6.0f, KEYS_RIGHT + 10.0f, KEYS_Y + KEYS_CELL + 6.0f, Hit::Copy);
         }
 
         void RasterizeFull(const View& v, int width, int height)
@@ -849,8 +851,8 @@ namespace mp::menu
                 }
                 else
                 {
-                    DrawCodeKeys(v, pal, SUB_Y);
-                    DrawCodeLine(v, pal, SUB_Y + SUB_CELL + 6.0f, SUB_CELL);
+                    DrawCodeKeys(v, pal);
+                    DrawCodeLine(v, pal, SUB_Y, SUB_CELL);
                     DrawRoster(v, pal, ROWS_Y, false);
                     DrawHelp(v, pal, { lobby::HostInGame() ? T("The host is in a level: you join the next one it starts.",
                                                                "O host está numa fase: você entra na próxima que ele começar.")
@@ -865,8 +867,6 @@ namespace mp::menu
                     float left = VIRTUAL_W - right;
                     AddZone(left - 20.0f, y - 6.0f, right + 20.0f, y + SUB_CELL + 6.0f, Hit::Look);
                 }
-                DrawHelp(v, pal, { lobby::GetState() == lobby::State::Joined ? T("Left / right: your color    B: leave", "Esquerda / direita: sua cor    B: sair")
-                                                                             : T("B: leave", "B: sair") }, HELP_Y + 40.0f);
                 break;
             }
             case Screen::Message:
@@ -908,7 +908,7 @@ namespace mp::menu
                 RasterizeHostPassword(v, DIMMED);
                 return;
             }
-            constexpr float NET = 22.0f, TOP = ROWS_Y - 20.0f, BOTTOM = HELP_Y - 12.0f;
+            constexpr float NET = 22.0f, TOP = ROWS_Y - 20.0f, BOTTOM = KEYS_Y - 16.0f;
             std::vector<lobby::Player> list = lobby::Players();
             int players = int(list.size());
             Draw(v, FontId::Large, "MULTIPLAYER", VIRTUAL_W * 0.5f, TITLE_Y, TITLE_CELL, pal.title, 0.5f, 980.0f);
@@ -919,7 +919,7 @@ namespace mp::menu
             float listCell = std::min(LIST_CELL, listPitch - 6.0f);
             DrawRoster(v, pal, TOP, true, nullptr, listCell, listPitch);
             float y = TOP + players * listPitch + 10.0f;
-            float pitch = std::clamp((BOTTOM - y) / float(LOBBY_ROWS), 32.0f, ROW_PITCH), cell = std::min(ROW_CELL, pitch - 8.0f);
+            float pitch = std::clamp((BOTTOM - y - (g_row < players && !list[size_t(g_row)].me ? 30.0f : 0.0f)) / float(LOBBY_ROWS), 32.0f, ROW_PITCH), cell = std::min(ROW_CELL, pitch - 8.0f);
             float cx = VIRTUAL_W * 0.5f;
             for (int row = 0; row < LOBBY_ROWS; row++)
             {
@@ -942,14 +942,10 @@ namespace mp::menu
                     AddZone(left - 20.0f, y - 6.0f, right + 20.0f, y + cell + 6.0f, Hit::Row, players + row, row == ROW_CLOSE);
                 y += pitch;
             }
-            std::string help = g_row < players ? (list[size_t(g_row)].me ? T("Left / right: your color", "Esquerda / direita: sua cor") : T("A: kick", "A: expulsar"))
-                             : g_row == players + ROW_STORY ? T("A: play the next level with everybody", "A: jogar a próxima fase com todos")
-                             : g_row == players + ROW_LEVEL ? T("Left / right: a level you finished   A: play it with everybody",
-                                                                "Esquerda / direita: uma fase que você já passou   A: jogar com todos")
-                             : g_row == players + ROW_CLOSE ? T("A: close the session (the HUB goes on alone)", "A: encerrar a sessão (o HUB segue sozinho)")
-                                                            : T("A / left / right: change", "A / esquerda / direita: mudar");
-            DrawHelp(v, pal, { help });
-            DrawCodeKeys(v, pal, HELP_Y + HELP_CELL + 8.0f);  // under the help line, the code's keys
+            // No help lines, as the game's menus; only A on another player needs saying (it kicks).
+            if (g_row < players && !list[size_t(g_row)].me)
+                DrawHelp(v, pal, { T("A: kick", "A: expulsar") }, KEYS_Y - 30.0f);
+            DrawCodeKeys(v, pal);
         }
 
         // A client's menu in a level, over the game (which goes on).
