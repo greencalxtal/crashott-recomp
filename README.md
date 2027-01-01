@@ -9,7 +9,6 @@ Built from your own copy, on your own computer.
 
 [![Release](https://img.shields.io/github/v/release/greencalxtal/crashott-recomp?include_prereleases&label=release&color=f28c00)](https://github.com/greencalxtal/crashott-recomp/releases)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-2b6cb0)
-![Renderer](https://img.shields.io/badge/renderer-Vulkan%201.3-ac162c)
 [![License](https://img.shields.io/badge/license-MIT-3da639)](LICENSE)
 
 [**Download**](https://github.com/greencalxtal/crashott-recomp/releases) ·
