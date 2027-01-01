@@ -82,6 +82,8 @@ namespace mp::menu
         constexpr int32_t EXIT_TO_SKINS = 67, EXIT_SKIN_CONFIRMED = 1059, EXIT_SKIN_BACK = 1061;
         constexpr uint32_t SHOWN_SKIN = 0x82497508;  // the skin screen's preview: {skin shown, its strings, template hash}
         constexpr uint32_t FRONTEND_SKIN_TO_DISPLAY = 16640;  // CFrontendManager: the skin the skin screen starts on
+        // CFrontendManager: 0x80 while a screen changes; the game ignores START while it is set.
+        constexpr uint32_t FRONTEND_FLAGS = 16652;
         constexpr int32_t SAVE_EXITS[] = { 1090, 1091, 1177, 1178, 1185, 1186, 1199, 1200 };
         constexpr uint32_t MANAGERS = 0x824A7A24, LEVEL_INDEX = 24;
         // The levels (settings/direct_boot.cpp): managers +156 (count +316), a level's name at +32; the first 20 are the
@@ -161,6 +163,9 @@ namespace mp::menu
         constexpr int32_t GO_NONE = -2, GO_STORY = -1;
         std::atomic<int32_t> g_hostGo{ GO_NONE };
         std::atomic<uint64_t> g_hostGoAt{ 0 };
+        // Host: taken from the HUB to the options screen (node 99), where its lobby is drawn over the game's own
+        // animated cloth; back to the HUB to start what was chosen there.
+        std::atomic<bool> g_hostAway{ false };
         int g_levelPick = -1;  // the level shown on the lobby's LEVEL row (an index of the game's levels)
         bool g_cutsceneHold = false;  // game thread: at a cutscene's start (lobby::HoldAtCutscene) since the last other node
         // Game thread: a level is running (gameplay, node 638, since its load). Its pause and other in-level menus
@@ -168,9 +173,17 @@ namespace mp::menu
         // ends (the end screens' exits, the leaving nodes, the HUB, the main menu) and where a level is started.
         bool g_levelRunning = false;
         std::atomic<bool> g_pickerHost{ false };
+        bool ScreenChanging(PPCContext& ctx, uint8_t* base)
+        {
+            PPCContext call = ctx;
+            sub_821FB4F0(call, base);
+            call.r4.u64 = 6;
+            sub_821FA440(call, base);
+            return call.r3.u32 >= 0x40000000 && (PPC_LOAD_U8(call.r3.u32 + FRONTEND_FLAGS) & 0x80);
+        }
+
         void OpenPicker(bool host);
         std::atomic<uint32_t> g_node{ UINT32_MAX };
-        std::atomic<bool> g_panelShown{ false };  // the HUB panel is on screen
 
         // Render thread.
         Screen g_screen = Screen::Root;
@@ -199,7 +212,7 @@ namespace mp::menu
         const Palette* g_palette = &CLOTH;
 
         // The mouse / touch: what each part of the screen does, as last drawn (virtual units).
-        enum class Hit : uint8_t { Row, RowLeft, RowRight, Back, Accept, Key, Erase, Confirm, Panel, Anywhere, Look, Up, Down, GameLeft, GameRight, Paste, Reveal, Copy };
+        enum class Hit : uint8_t { Row, RowLeft, RowRight, Back, Accept, Key, Erase, Confirm, Anywhere, Look, Up, Down, GameLeft, GameRight, Paste, Reveal, Copy };
         struct HitZone
         {
             float x0, y0, x1, y1;
@@ -884,25 +897,11 @@ namespace mp::menu
             DrawBoxFooter(v, box, y, back, note, pal.help, pal.info);
         }
 
-        // The main menu's cloth over the whole screen (art::ComposeBackdrop), made again only at another size.
-        void DrawCloth(const View& v, int width, int height)
-        {
-            static art::Image cloth;
-            if (cloth.w != width || cloth.h != height)
-            {
-                cloth.w = width, cloth.h = height;
-                cloth.px = art::ComposeBackdrop(width, height, v.s);
-                art::ClearCache();  // its scaled copies of the art are not needed again
-            }
-            g_canvas.Blit(cloth, 0, 0);
-        }
-
-        // Host, at the HUB: its own menu in place of the game's HUB menu (nothing of it shows), laid out as the other
-        // MULTIPLAYER screens on the main menu's cloth: the code, the players, CONTINUE STORY / LEVEL and the session's
+        // Host: its lobby in place of the game's HUB menu, over the emptied options screen (the game's animated
+        // cloth) as the other MULTIPLAYER screens: the code, the players, CONTINUE STORY / LEVEL and the session's
         // options. With many players the lines get closer so everything fits above the help.
         void RasterizeLobby(const View& v, int width, int height)
         {
-            DrawCloth(v, width, height);
             const Palette& pal = CLOTH;
             if (g_screen == Screen::HostPassword)
             {
@@ -977,53 +976,6 @@ namespace mp::menu
                 y += ROW_PITCH;
             }
             DrawBoxFooter(v, box, y + 8.0f, back, "", pal.help, pal.info);
-        }
-
-        // The HUB panel, at the top right: as wide and as high as its lines (the code, the internet's
-        // state, the players and their ping), kept inside its frame.
-        constexpr float PANEL_R = 1268.0f, PANEL_T = 8.0f;
-        constexpr float PANEL_TITLE = 24.0f, PANEL_NET = 18.0f, PANEL_NAME = 22.0f, PANEL_PING = 20.0f, PANEL_PITCH = 26.0f;
-
-        void RasterizePanel(const View& v)
-        {
-            const Palette& pal = DIMMED;
-            std::vector<lobby::Player> players = lobby::Players();
-            std::string title = "MULTIPLAYER " + std::to_string(players.size()) + "/" + std::to_string(lobby::GetOptions().maxPlayers);
-            std::string hint = "\xC2\xB5 LOBBY";
-            std::vector<std::string> net = Wrap(lobby::InternetText(g_portuguese), FontId::Small, PANEL_NET, 300.0f);
-            auto name = [](const lobby::Player& p) { return std::to_string(p.slot + 1) + " " + p.name; };
-            auto ping = [](const lobby::Player& p) { return p.slot ? std::to_string(p.pingMs) + " ms" : std::string(); };
-            float contentW = std::max({ Width(FontId::Small, title, PANEL_TITLE), Width(FontId::Small, hint, PANEL_NAME) });
-            for (const std::string& line : net)
-                contentW = std::max(contentW, Width(FontId::Small, line, PANEL_NET));
-            for (const lobby::Player& p : players)
-                contentW = std::max(contentW, Width(FontId::Small, name(p), PANEL_NAME) + 16.0f + Width(FontId::Small, ping(p), PANEL_PING));
-            contentW = std::clamp(contentW, 220.0f, 340.0f);
-            float contentH = PANEL_TITLE + 8.0f + net.size() * (PANEL_NET + 4.0f) + 8.0f + players.size() * PANEL_PITCH + 6.0f + PANEL_NAME;
-            Box box = FitBox(contentW, contentH, PANEL_R, 1.0f, PANEL_T);
-            DrawBox(v, box);
-            AddZone(box.x0, box.y0, box.x1, box.y1, Hit::Panel);
-            float y = box.Top();
-            Draw(v, FontId::Small, title, box.Left(y, PANEL_TITLE), y, PANEL_TITLE, pal.title, 0.0f, box.Room(y, PANEL_TITLE));
-            y += PANEL_TITLE + 8.0f;
-            for (const std::string& line : net)
-            {
-                Draw(v, FontId::Small, line, box.Left(y, PANEL_NET), y, PANEL_NET, pal.help, 0.0f, box.Room(y, PANEL_NET));
-                y += PANEL_NET + 4.0f;
-            }
-            y += 8.0f;
-            for (const lobby::Player& p : players)
-            {
-                float left = box.Left(y, PANEL_NAME), right = box.Right(y, PANEL_NAME);
-                std::string ms = ping(p);
-                float msW = ms.empty() ? 0.0f : std::min(Width(FontId::Small, ms, PANEL_PING), (right - left) * 0.4f);
-                Draw(v, FontId::Small, name(p), left, y, PANEL_NAME, pal.normal, 0.0f, right - left - (ms.empty() ? 0.0f : msW + 16.0f));
-                if (!ms.empty())
-                    Draw(v, FontId::Small, ms, right, y + (PANEL_NAME - PANEL_PING) * 0.5f, PANEL_PING, pal.info, 1.0f, msW);
-                y += PANEL_PITCH;
-            }
-            y += 6.0f;
-            Draw(v, FontId::Small, hint, box.Left(y, PANEL_NAME), y, PANEL_NAME, pal.help, 0.0f, box.Room(y, PANEL_NAME));
         }
 
         View MakeView(int width, int height)
@@ -1110,7 +1062,6 @@ namespace mp::menu
             case Hit::Key: g_tapped += char32_t(zone->index); return 0;
             case Hit::Erase: return XINPUT_GAMEPAD_X;
             case Hit::Confirm: g_tapped += U'\r'; return 0;
-            case Hit::Panel: return XINPUT_GAMEPAD_BACK;
             case Hit::Paste: return XINPUT_GAMEPAD_LEFT_SHOULDER;
             case Hit::Reveal: return XINPUT_GAMEPAD_BACK;  // the code keys (CodeButtons)
             case Hit::Copy: return XINPUT_GAMEPAD_RIGHT_SHOULDER;
@@ -1177,7 +1128,7 @@ namespace mp::menu
                 input::pc::SetTextEntry(false);
             g_textEntry = false;
             g_showCode = true;
-            g_closing = !g_lobbyModal && !g_levelModal;  // the lobby at the HUB just goes (the panel is back)
+            g_closing = !g_lobbyModal && !g_levelModal;  // the host's lobby and a client's level menu just go
             g_open = false;
             g_lobbyModal = false;
             g_levelModal = false;
@@ -1532,7 +1483,10 @@ namespace mp::menu
                 return;
             }
             CodeButtons(pressed);
-            // (B: nothing. The lobby is the host's HUB: no way back to the game's own menu.)
+            // B (the options screen's own BACK hint) goes to CLOSE SESSION, the way back; A there confirms.
+            // (BACK is the code keys' SELECT, CodeButtons.)
+            if (pressed & XINPUT_GAMEPAD_B)
+                g_row = players + ROW_CLOSE;
             if (pressed & XINPUT_GAMEPAD_DPAD_UP)
                 g_row = (g_row + rows - 1) % rows;
             if (pressed & XINPUT_GAMEPAD_DPAD_DOWN)
@@ -1618,7 +1572,7 @@ namespace mp::menu
             g_pickerHost = host;
             g_pickerRequest = true;
             Close(false);
-            Log("[mp] menu: SKIN AND COLOR (%s)", host ? "host, from the HUB" : "client, from the wait");
+            Log("[mp] menu: SKIN AND COLOR (%s)", host ? "host" : "client, from the wait");
         }
 
         bool PickerWanted() { return g_picker && g_node == NODE_SKINS && lobby::GetState() != lobby::State::Off; }
@@ -1701,16 +1655,12 @@ namespace mp::menu
             }
         }
 
-        bool PanelWanted()
-        {
-            return g_node == NODE_HUB && lobby::GetState() == lobby::State::Hosting && !lobby::HostInGame();
-        }
-
         // True while something is drawn.
         bool Update()
         {
             uint64_t now = plat::TickCountMs();
-            if (g_requested.exchange(false) && !g_open)
+            // The host's own way to node 99 raises the SETTINGS marker: its lobby opens below, the session stays.
+            if (g_requested.exchange(false) && !g_open && !(g_hostAway && lobby::GetState() == lobby::State::Hosting))
             {
                 bool resume = g_resumeOpen.exchange(false) && lobby::GetState() == lobby::State::Joined;
                 if (!resume && lobby::GetState() != lobby::State::Off)
@@ -1750,23 +1700,23 @@ namespace mp::menu
                 g_openedAt = now - OPEN_DELAY_MS;
                 Log("[mp] menu: the client's menu in the level (the game goes on)");
             }
-            bool panel = PanelWanted(), picker = PickerWanted();
+            bool picker = PickerWanted();
             // The host at the HUB: its lobby in place of the game's HUB menu (also back from SKIN AND COLOR or a
             // level), but not while a level it chose is starting.
             bool starting = g_hostGo.load() != GO_NONE || now - g_hostGoAt.load() < 3000;
-            if (!g_open && panel && !picker && !g_releasing && !g_closing && !starting)
+            if (!g_open && g_hostAway && g_node == NODE_OPTIONS && lobby::GetState() == lobby::State::Hosting && !picker &&
+                !g_pickerRequest && !g_releasing && !g_closing && !starting)
             {
                 bool again = g_reopenLobby.exchange(false);
                 g_palette = &DIMMED;
                 g_lobbyModal = true;
                 Go(Screen::Lobby, LobbyPlayerRows() + (again ? ROW_LOOK : ROW_STORY));
                 Open();
-                g_openedAt = now - OPEN_DELAY_MS;
-                Log("[mp] lobby opened at the HUB%s", again ? " (after SKIN AND COLOR)" : "");
+                g_resumeOpen = false;
+                Log("[mp] lobby opened over the options screen%s", again ? " (after SKIN AND COLOR)" : "");
             }
-            if (!g_open && !g_releasing && !g_closing && !panel && !picker)
+            if (!g_open && !g_releasing && !g_closing && !picker)
             {
-                g_panelShown = false;
                 g_pickerShown = false;
                 return false;
             }
@@ -1775,7 +1725,7 @@ namespace mp::menu
                 Log("[mp] menu: START seen by the menu: %s", g_open ? "the open screen gets it" : g_releasing ? "ignored: a screen is closing" : g_closing ? "ignored: a screen is closing" : "no screen open (the game gets it)");
             if (!g_open)
             {
-                uint16_t pressed = Pressed(buttons) | ((panel && g_panelShown) || (picker && g_pickerShown) ? MouseButtons() : 0);
+                uint16_t pressed = Pressed(buttons) | (picker && g_pickerShown ? MouseButtons() : 0);
                 if (picker && (pressed & (XINPUT_GAMEPAD_DPAD_UP | XINPUT_GAMEPAD_DPAD_DOWN)))
                 {
                     colors::Step(pressed & XINPUT_GAMEPAD_DPAD_UP ? -1 : 1);
@@ -1786,28 +1736,16 @@ namespace mp::menu
                     g_releasing = false;
                 if (g_closing && now - g_closedAt >= FADE_OUT_MS)
                     g_closing = false;
-                // The HUB panel: BACK opens the lobby.
-                if (panel && !g_releasing && (pressed & XINPUT_GAMEPAD_BACK))
-                {
-                    g_palette = &DIMMED;
-                    g_lobbyModal = true;
-                    Go(Screen::Lobby);
-                    Open();
-                    g_openedAt = now - OPEN_DELAY_MS;
-                    Log("[mp] lobby opened at the HUB");
-                }
-                g_panelShown = panel;
                 if (now - g_lastDraw >= REDRAW_MS)
                     g_dirty = true;
-                return panel || picker || g_closing;
+                return picker || g_closing;
             }
-            g_panelShown = false;
             if (g_started.exchange(false))
             {
                 Close(false);
                 return true;
             }
-            if (g_lobbyModal && (!panel || g_node != NODE_HUB))
+            if (g_lobbyModal && (g_node != NODE_OPTIONS || lobby::GetState() != lobby::State::Hosting))
             {
                 Close(false);  // the level started, or the session closed
                 return true;
@@ -1859,8 +1797,6 @@ namespace mp::menu
                 if (!g_lobbyModal)
                     RasterizeFull(v, width, height);
             }
-            if (!g_open && g_panelShown)
-                RasterizePanel(v);
             if (!g_open && g_pickerShown)
                 RasterizePicker(v);
             g_canvas.Export(g_pixels);
@@ -1902,7 +1838,10 @@ namespace mp::menu
 
     bool BlocksGameInput()
     {
-        return g_open || g_releasing || g_requested;
+        // The host's way between its HUB and the options screen takes no buttons either: B there would leave to
+        // the main menu.
+        return g_open || g_releasing || g_requested || (g_hostAway && (g_node == NODE_HUB || g_node == NODE_OPTIONS)) ||
+            (g_hostGo.load() != GO_NONE && g_node == NODE_HUB);
     }
 
     bool TakesTouch()
@@ -1918,7 +1857,7 @@ namespace mp::menu
 
     uint16_t HiddenButtons()
     {
-        return (g_panelShown ? XINPUT_GAMEPAD_BACK : 0) | (g_pickerShown ? XINPUT_GAMEPAD_DPAD_UP | XINPUT_GAMEPAD_DPAD_DOWN : 0);
+        return g_pickerShown ? XINPUT_GAMEPAD_DPAD_UP | XINPUT_GAMEPAD_DPAD_DOWN : 0;
     }
 
     bool PickerOpen() { return g_picker && g_node == NODE_SKINS; }
@@ -2066,6 +2005,28 @@ namespace mp::menu
             Log("[mp] menu: back in the lobby (exit %d)", EXIT_SETTINGS);
             return EXIT_SETTINGS;
         }
+        // Host: its lobby is on the options screen (the game's animated cloth), not over the HUB. There and back
+        // by exits of other screens, as the skin screen's: nothing of the loaded game is touched.
+        if (node == NODE_HUB || node == NODE_MAIN_MENU)
+        {
+            bool starting = g_hostGo.load() != GO_NONE || plat::TickCountMs() - g_hostGoAt.load() < 3000;
+            g_hostAway = false;
+            if (node == NODE_HUB && exit < 0 && state == lobby::State::Hosting && !lobby::HostInGame() && !starting &&
+                !g_pickerRequest && !g_picker)
+            {
+                g_hostAway = true;
+                g_resumeOpen = true;  // the SETTINGS marker is ours, not the settings screen's
+                Log("[mp] menu: host: from the HUB to the options screen for its lobby (exit %d)", EXIT_SETTINGS);
+                return EXIT_SETTINGS;
+            }
+        }
+        if (g_hostAway && node == NODE_OPTIONS && !g_pickerRequest &&
+            (state != lobby::State::Hosting || g_hostGo.load() != GO_NONE))
+        {
+            g_resumeOpen = false;
+            Log("[mp] menu: host: back to the HUB (exit %d)", EXIT_TO_HUB);
+            return EXIT_TO_HUB;
+        }
         // SKIN AND COLOR: the game's skin screen from the host's HUB or a client's wait, showing the skin worn.
         if (g_pickerRequest && (node == NODE_HUB || node == NODE_OPTIONS) && (state == lobby::State::Hosting || state == lobby::State::Joined))
         {
@@ -2110,7 +2071,7 @@ namespace mp::menu
                 lobby::HostBackInMenus();
             // The host's choice in its lobby: CONTINUE STORY (the HUB's own Y), or a level (StartLevel + SkipToLevel,
             // as a client follows the host).
-            if (node == NODE_HUB && exit < 0 && !g_open)
+            if (node == NODE_HUB && exit < 0 && !g_open && !ScreenChanging(ctx, base))
             {
                 int32_t go = g_hostGo.exchange(GO_NONE);
                 if (go == GO_STORY)

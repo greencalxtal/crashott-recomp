@@ -1579,9 +1579,9 @@ input = [
     ["@load_complete"], [1, "A"],
     ["@hub"], [2, "SHOT"], [14, "SHOT"], [15, "A"],
     ["@gameplay_ready"], [3, "SHOT"], [12, "SHOT"], [20, "SHOT"], [22, "START"], [23, "SHOT"], [23.5, "DOWN"], [24, "DOWN"], [24.5, "SHOT"], [25, "A"], [26, "SHOT"], [26.5, "LEFT"], [27, "A"], [28, "SHOT"], [31, "SHOT"], [33, "A"], [36, "SHOT"], [38, "A"], [41, "SHOT"],
-    ["@hub#2"], [3, "SHOT"], [5, "BACK"], [6.5, "UP"], [7, "SHOT"], [7.5, "A"], [9, "SHOT"],
+    ["@hub#2"], [3, "SHOT"], [5, "BACK"], [7, "SHOT"], [7.5, "A"], [9, "SHOT"],
 ]
-expect = { exit = ["timeout"], events = ["main_menu", "hub", "gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[lobby\] hosting on', 'PauseGame\(true\) skipped', 'left the session: out of the level'] }
+expect = { exit = ["timeout"], events = ["main_menu", "hub", "gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[lobby\] hosting on', 'PauseGame\(true\).*skipped', 'left the session: out of the level'] }
 
 [profiles.mp_nat_host]
 description = "Internet without a server (online/mp_nat.h): a host like mp_lobby_host with CRASH_MP_NAT = 1 (UPnP on the router + STUN); waits for the result in the HUB, shows the code and status and closes the session (the port mapping is removed)"
@@ -1673,7 +1673,7 @@ input = [
     ["@main_menu"], [2, "DOWN"], [2.5, "DOWN"], [3.5, "A"], [5.5, "A"], [6.3, "SHOT"], [7, "A"],
     ["@hub"], [2, "SHOT"], [3, "BACK"], [4, "SHOT"], [4.5, "B"], [6, "SHOT"],
 ]
-expect = { exit = ["timeout"], events = ["main_menu", "hub"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[lobby\] hosting on', 'hosted new game: to the HUB', '\[mp\] lobby opened at the HUB'] }
+expect = { exit = ["timeout"], events = ["main_menu", "hub"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[lobby\] hosting on', 'hosted new game: to the HUB', '\[mp\] lobby opened over the options screen'] }
 
 [profiles.mp_cine_host]
 description = "Opening cutscene online: CREATE GAME > NEW GAME up to the HUB, waits for mp_cine_c1 and mp_cine_c2 (code), CONTINUE STORY (Y) takes all 3 into L1_E1 with the opening cutscene; the host holds B and skips: the clients skip too and everyone appears next to the host. Windows in quadrants"
@@ -1851,7 +1851,7 @@ input = [["@gameplay_ready"], [5, "P2_X"], [5.1, "SHOT"], [5.25, "SHOT"], [5.4, 
 expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['player 3.s input registered'] }
 
 [profiles.mp_skin_cor]
-description = "Host's SKIN AND COLOUR: NEW GAME up to the HUB, BACK opens the lobby, SKIN AND COLOUR opens the game's skin screen (3D preview) with the colour box; right changes the skin, down changes the colour, A confirms and the lobby returns"
+description = "Host's SKIN AND COLOUR: NEW GAME up to the HUB, the lobby opens by itself, SKIN AND COLOUR opens the game's skin screen (3D preview) with the colour box; right changes the skin, down changes the colour, A confirms and the lobby returns"
 test = false
 timeout = 75
 fps_limit = 60
@@ -1863,7 +1863,7 @@ input = [
     ["@main_menu"], [2, "DOWN"], [2.5, "DOWN"], [3.5, "A"], [5.5, "A"], [7, "A"],
     ["@hub"], [4, "SHOT"], [4.3, "DOWN"], [4.6, "DOWN"], [5, "A"], [9, "SHOT"], [10, "RIGHT"], [12, "SHOT"], [13, "DOWN"], [14, "SHOT"], [15, "DOWN"], [16, "SHOT"], [17, "A"], [18.5, "SHOT"], [19, "LEFT"], [19.5, "A"], [23, "SHOT"], [24, "SHOT"],
 ]
-expect = { exit = ["timeout"], events = ["hub"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['SKIN AND COLOR: the skin screen', 'lobby opened at the HUB \(after SKIN AND COLOR\)'] }
+expect = { exit = ["timeout"], events = ["hub"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['SKIN AND COLOR: the skin screen', 'lobby opened over the options screen'] }
 
 [profiles.mp_skin_cor_c]
 description = "Client's SKIN AND COLOUR (with mp_lobby_host_new): joins by code, Y while waiting opens the game's skin screen, right changes the skin, down the colour, YES confirms and returns to the lobby wait"

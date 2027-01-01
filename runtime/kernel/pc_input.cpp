@@ -236,7 +236,7 @@ namespace input::pc
         // menu, which it opened), Backspace / Delete
         // = X (the frontend's "X BACK" in the name entry, "X ERASE"), Tab = Y ("Y BACK", "Y NO",
         // "Y DONE"), P = START ("DONE START"), Q / E = LB / RB ("CONTINUE STORY RB"), R = BACK (the online code's
-        // SELECT: show or hide the code; the HUB panel's LOBBY).
+        // SELECT: show or hide the code).
         uint16_t MenuButtons(const std::vector<uint16_t>& scriptKeys)
         {
             uint16_t buttons = 0;

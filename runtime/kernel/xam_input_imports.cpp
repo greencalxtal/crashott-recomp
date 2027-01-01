@@ -467,7 +467,7 @@ namespace
             achievements::FilterGameInput(state.Gamepad, poll);
             if (settings::menu::BlocksGameInput() || dev::console::BlocksGameInput() || mp::menu::BlocksGameInput())
                 state.Gamepad = {};
-            state.Gamepad.wButtons &= ~mp::menu::HiddenButtons();  // BACK opens the lobby at the HUB
+            state.Gamepad.wButtons &= ~mp::menu::HiddenButtons();  // the colour arrows on the skin screen are the menu's
             state.Gamepad.wButtons |= settings::menu::GameButtons() | mp::menu::GameButtons();  // B when it closes
             mp::LocalPad(&state.Gamepad, poll);  // online prototype: player 1's pad to the peer
         }

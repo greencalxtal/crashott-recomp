@@ -432,14 +432,13 @@ sized by them (pads, positions, snaps, hitpoints, camera interests, knock-outs),
   roster). The first time MULTIPLAYER opens (no saved name and no `CRASH_MP_NAME`) YOUR NAME comes first,
   filled with the default (`CRASH_MP_NAME`, else the OS user's / the device's model); B goes on to the menu with it.
   Precedence: the saved name, else `CRASH_MP_NAME`, else the OS user's.
-- **Frames**: every screen in one of the game's message boxes (the HUB panel, the lobby, its password, the
+- **Frames**: every screen in one of the game's message boxes (the lobby, its password, the
   messages, a client's menu in a level; also the settings' restart question and the save screens' delete
   question) is sized by its lines, and each line keeps clear of the frame. MSG_Background's curl keeps its
   aspect, so it grows with the box's height and reaches ~88% of its third in, over most of the height: the
   room on a line comes from the frame itself (`menu_art::FrameTopInset` / `FrameSideInset` / `FrameOuterSize`,
   measured on the image's border pixels, so a mod's frame is followed; `mp_menu.cpp` `Box` / `FitBox`). A text
-  wider than its room shrinks to 80% and is then cut with "..." (`menu_art::FitText`); the panel wraps the
-  internet's state, the lobby's rows get closer with many players so the box stays on the screen. The host's choice opens the session and closes the screen without B: the next condition of
+  wider than its room shrinks to 80% and is then cut with "..." (`menu_art::FitText`); the lobby's rows get closer with many players so the box stays on the screen. The host's choice opens the session and closes the screen without B: the next condition of
   node 99 returns the main menu's own exit, 88 (NEW GAME -> name entry) or 89 (LOAD GAME -> the slot screen); a
   new game's last screen (node 322, `FadeOut`) takes exit 309, the loaded game's `ExitToHUB` (`EndAccess` +
   `FadeIn` -> 575, the HUB), instead of 323 (`StartLevelByName(L1_E1)`); exit 380 (`GotoGameState(LEVEL_SELECT)`)
@@ -463,8 +462,8 @@ sized by them (pads, positions, snaps, hitpoints, camera interests, knock-outs),
 - **Joining with a code**: a joiner asks every address at once (a HELLO each 0.5 s, `mp_lobby.cpp` `Join`), keeps
   the one that answers, and gives up after 6 s with NO ANSWER FROM THE HOST. Over a VPN it needs the VPN connected on
   both computers.
-- **Showing it**: the game never shows an address. The code is shown by default at the host's lobby and
-  at the HUB and on a joiner's waiting screen, and every opening of the screens starts with it shown. The keys are not rows: SELECT (BACK)
+- **Showing it**: the game never shows an address. The code is shown by default at the host's lobby
+  and on a joiner's waiting screen, and every opening of the screens starts with it shown. The keys are not rows: SELECT (BACK)
   shows / hides the code (SHOW CODE / HIDE CODE), RB copies it to the clipboard ("COPIED" / "COULD NOT COPY" for
   two seconds). They work from any row, on the pad, the keyboard (R = BACK, E = RB) and the mouse (click on the
   labels). Logs never show a code or an address, nor the Discord join secret (`discord_presence.cpp`).
@@ -479,9 +478,12 @@ sized by them (pads, positions, snaps, hitpoints, camera interests, knock-outs),
   server; a session is host + direct addresses only. Test: `tests/online/security.py` (two made-up players against
   a real host on UDP 47810: a pad from another port is dropped, no player is told another's token; run it by hand,
   one online test at a time). Not done yet: salted passwords, encrypted or authenticated traffic, attempt limits.
-- **At the HUB** (node 575) the host gets its own menu instead of the game's HUB menu (2026-10-29: the lobby opens
-  by itself there and covers the whole screen with the main menu's cloth, `menu_art::ComposeBackdrop`, the
-  launcher's background; B does nothing, there is no way back to the HUB's grid): the code, the players (A on a
+- **At the HUB** (node 575) the host gets its own menu instead of the game's HUB menu. It is not drawn over the
+  HUB: the HUB's first condition takes exit 91 to the emptied options screen (node 99), so the lobby is over the
+  game's own animated cloth; the host's choice takes exit 309 back to the HUB, where it is applied (CLOSE SESSION
+  goes back too and the HUB goes on alone). The loaded game is kept. B (the screen's BACK hint) moves to CLOSE SESSION; the game
+  takes no buttons on the way there and back. The lobby:
+  the code, the players (A on a
   player kicks that player), CONTINUE STORY (the HUB's own exit 604, `StartNextLevel`), LEVEL < n > (the save's
   unlocked story levels, the list of 20 level indices at 0x824A8070 the HUB's `Level_Timeline` reads, -1 = free;
   shown as "EP1 - A NEW HOP", the episode's title from the frontend bible key `Episode_<level>_Name` in the game's
@@ -570,7 +572,7 @@ PURPLE, BLUE, CYAN, GREEN, YELLOW, BROWN, WHITE (the jacked palette, P2's pale f
   that way, not in the game.
 - **Choosing**: MULTIPLAYER's first screen has a third row, COLOR / COR `< BLUE >` with a sample of the fur
   (left / right / A, or a click on its halves); in the lobby the player's own row changes it with left / right
-  (the host's lobby at the HUB: its row; a client waiting in LOBBY: left / right anywhere). The roster shows
+  (the host's lobby: its row; a client waiting in LOBBY: left / right anywhere). The roster shows
   every player's sample before its number. Saved at once in `settings.toml`, `[multiplayer] color = "blue"`
   (`settings::Values::mpColour`; an unknown id is orange). `CRASH_MP_COLOR=<id>` overrides it for a run (not saved).
 - **Protocol** (version 5): HELLO and every PING carry the colour the client wants (1 byte, the index in the
@@ -625,7 +627,7 @@ PURPLE, BLUE, CYAN, GREEN, YELLOW, BROWN, WHITE (the jacked palette, P2's pale f
   2 towards the STUN server (Time Exceeded from it) and the inner router's WAN address with an echo to the modem
   carrying the IP record-route option (`IcmpSendEcho`, no admin needed; Windows only); SSDP unicast to the modem,
   then its `AddPortMapping` to that WAN address. Open = mapped and the router's public address equals STUN's.
-- **States** on the HUB panel and the lobby: checking / open / "forward UDP port 47810 on the router" (STUN
+- **States** in the lobby: checking / open / "forward UDP port 47810 on the router" (STUN
   gave a public address, no UPnP) / "your network does not allow it (use a VPN)" (no public address: CGNAT).
   Closing the session deletes the mappings (both routers) on a thread; a stale Open never deletes a newer one.
 - **Hardening**: the host takes pads only from the address the lobby gave each slot; a client only from the
