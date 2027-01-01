@@ -6,7 +6,7 @@ no hay prueba de partida desde otra red todavía. Líneas de `runtime/online/`.
 
 ## Hoy
 
-- Anfitrión: MULTIPLAYER > HOST GAME; el código se ve con SHOW CODE en la pantalla de espera o en el HUB.
+- Anfitrión: MULTIPLAYER > HOST GAME; el código se ve por defecto en la pantalla de espera o en el lobby del HUB; SELECT (BACK) lo oculta o lo muestra.
   Invitado: FIND GAME > SERVER LIST (red local) o ENTER CODE (código o `IP[:puerto]`), con 6 s de espera.
 - El código lleva todas las direcciones del anfitrión (hasta 6), el puerto y el identificador de la partida,
   con comprobación CRC-32 (`mp_code.cpp`). Detalle en `multiplayer.md`, "Joining".
@@ -20,11 +20,11 @@ no hay prueba de partida desde otra red todavía. Líneas de `runtime/online/`.
 2. "Internet: open" solo significa que el router aceptó; nadie prueba la entrada desde fuera. Pendiente.
 3. Errores sin salida: hecho en parte; los motivos de rechazo dicen el siguiente paso (VPN, cortafuegos, UDP 47810).
 4. Tras fallar, el campo conserva lo escrito: hecho. La contraseña errónea sigue avisándose como WRONG PASSWORD.
-5. Copiar y pegar el código: hecho (COPY CODE; Ctrl+V y LB en el campo).
+5. Copiar y pegar el código: hecho (RB copia el código; Ctrl+V y LB en el campo).
 6. Idiomas: hecho para los textos nuevos (los siete de `settings::Tr`); el resto, sin revisar.
 7. Versiones distintas: hecho. Un código de otra versión con CRC bueno dice "update the game"; la lobby dice
    DIFFERENT VERSION. Códigos de 7 o 10 letras: ya no hay dos formatos, ahora un solo formato.
-8. La IP no se enseña en pantalla: hecho (el código va oculto hasta SHOW CODE; los registros y el secreto de
+8. La IP no se enseña en pantalla: hecho (el código se ve por defecto y SELECT lo oculta; los registros y el secreto de
    Discord no lo llevan).
 
 ## Seguridad

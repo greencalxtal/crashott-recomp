@@ -235,7 +235,8 @@ namespace input::pc
         // Menu keys (fixed): arrows / WASD = D-pad, Enter / Space = A, Esc = B (START on the pause
         // menu, which it opened), Backspace / Delete
         // = X (the frontend's "X BACK" in the name entry, "X ERASE"), Tab = Y ("Y BACK", "Y NO",
-        // "Y DONE"), P = START ("DONE START"), Q / E = LB / RB ("CONTINUE STORY RB").
+        // "Y DONE"), P = START ("DONE START"), Q / E = LB / RB ("CONTINUE STORY RB"), R = BACK (the online code's
+        // SELECT: show or hide the code; the HUB panel's LOBBY).
         uint16_t MenuButtons(const std::vector<uint16_t>& scriptKeys)
         {
             uint16_t buttons = 0;
@@ -253,6 +254,7 @@ namespace input::pc
             if (letters && key('P')) buttons |= XINPUT_GAMEPAD_START;
             if (letters && key('Q')) buttons |= XINPUT_GAMEPAD_LEFT_SHOULDER;
             if (letters && key('E')) buttons |= XINPUT_GAMEPAD_RIGHT_SHOULDER;
+            if (letters && key('R')) buttons |= XINPUT_GAMEPAD_BACK;
             return buttons;
         }
 

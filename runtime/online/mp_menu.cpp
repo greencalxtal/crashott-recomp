@@ -184,7 +184,7 @@ namespace mp::menu
         Screen g_afterMessage = Screen::Root;
         Screen g_returnTo = Screen::FindMode;  // where a failed join goes back to (the join field keeps its text)
         bool g_sentPassword = false;           // the last join sent a password (a refusal then means a wrong one)
-        bool g_showCode = false;               // the host's code is shown (hidden at each opening)
+        bool g_showCode = true;                // the host's code is shown (BACK hides it; shown again at each opening)
         std::string g_copyNote;                // "COPIED" / "COULD NOT COPY" after COPY CODE, for a moment
         uint64_t g_copyNoteUntil = 0;
         uint16_t g_previousButtons = 0, g_heldButton = 0;
@@ -199,7 +199,7 @@ namespace mp::menu
         const Palette* g_palette = &CLOTH;
 
         // The mouse / touch: what each part of the screen does, as last drawn (virtual units).
-        enum class Hit : uint8_t { Row, RowLeft, RowRight, Back, Accept, Key, Erase, Confirm, Panel, Anywhere, Look, Up, Down, GameLeft, GameRight, Paste };
+        enum class Hit : uint8_t { Row, RowLeft, RowRight, Back, Accept, Key, Erase, Confirm, Panel, Anywhere, Look, Up, Down, GameLeft, GameRight, Paste, Reveal, Copy };
         struct HitZone
         {
             float x0, y0, x1, y1;
@@ -601,7 +601,7 @@ namespace mp::menu
 
         // Lobby (host, at the HUB, in place of the game's HUB menu): its rows after the players. CONTINUE STORY and
         // LEVEL (the save's unlocked levels, 1-20) start the level for everybody.
-        enum LobbyRow { ROW_STORY, ROW_LEVEL, ROW_LOOK, ROW_PASSWORD, ROW_MAX_PLAYERS, ROW_KNOCK_OUT, ROW_CLOSE, ROW_COPY, ROW_REVEAL, LOBBY_ROWS };
+        enum LobbyRow { ROW_STORY, ROW_LEVEL, ROW_LOOK, ROW_PASSWORD, ROW_MAX_PLAYERS, ROW_KNOCK_OUT, ROW_CLOSE, LOBBY_ROWS };
 
         int LobbyPlayerRows() { return int(lobby::Players().size()); }
 
@@ -684,8 +684,6 @@ namespace mp::menu
                        (o.maxPlayers > lobby::STABLE_PLAYERS ? "  EXPERIMENTAL" : "");
             case ROW_KNOCK_OUT:
                 return std::string(T("KNOCK-OUT TIME", "TEMPO NOCAUTEADO")) + ":  \xC2\xBA " + std::to_string(o.knockOutSeconds) + " s \xC2\xBB";
-            case ROW_COPY: return CopyLabel();
-            case ROW_REVEAL: return ShowLabel();
             default: return T("CLOSE SESSION", "ENCERRAR SESSÃO");
             }
         }
@@ -729,24 +727,25 @@ namespace mp::menu
             DrawTypingHints(v, pal, true);
         }
 
-        // The host's code, hidden until SHOW CODE: the line of the code (or CODE HIDDEN), the copy and show rows.
-        // `y` is the line's top; the code line is drawn at `y`, centred.
+        // The host's code: the line of the code (or CODE HIDDEN). `y` is the line's top; the code line is drawn at `y`, centred.
+        // The keys (DrawCodeKeys) are drawn by the screens.
         void DrawCodeLine(const View& v, const Palette& pal, float y, float cell)
         {
             std::string line = g_showCode ? settings::Tr(TXT_CODE_LABEL) + lobby::InviteCode() : settings::Tr(TXT_CODE_HIDDEN);
             Draw(v, FontId::Small, line, VIRTUAL_W * 0.5f, y, cell, pal.info, 0.5f, 980.0f);
         }
 
-        // The host's two code rows in the Waiting screen: COPY CODE (row 0) left of the centre, SHOW CODE (row 1) right of it.
-        void DrawHostCodeRows(const View& v, const Palette& pal, float y)
+        // The code keys (no rows): SELECT (ICON_BACK) SHOW / HIDE CODE left of the centre, RB (ICON_RB) COPY CODE right of it
+        // (the copied note replaces COPY CODE for a moment). The glyphs are the PASTE hint's style; a click on a label works too.
+        void DrawCodeKeys(const View& v, const Palette& pal, float y)
         {
-            std::string copy = CopyLabel();
-            std::string show = ShowLabel();
+            std::string show = std::string("\xC2\xB5 ") + ShowLabel();  // ICON_BACK
+            std::string copy = std::string("\xC2\xB8 ") + CopyLabel();  // ICON_RB
             const float mid = VIRTUAL_W * 0.5f;
-            Draw(v, FontId::Small, copy, mid - 24.0f, y, SUB_CELL, g_row == 0 ? pal.selected : pal.normal, 1.0f, 480.0f);
-            Draw(v, FontId::Small, show, mid + 24.0f, y, SUB_CELL, g_row == 1 ? pal.selected : pal.normal, 0.0f, 480.0f);
-            AddZone(mid - 24.0f - Width(FontId::Small, copy, SUB_CELL) - 20.0f, y - 6.0f, mid, y + SUB_CELL + 6.0f, Hit::Row, 0);
-            AddZone(mid, y - 6.0f, mid + 24.0f + Width(FontId::Small, show, SUB_CELL) + 20.0f, y + SUB_CELL + 6.0f, Hit::Row, 1);
+            Draw(v, FontId::Small, show, mid - 24.0f, y, SUB_CELL, pal.normal, 1.0f, 480.0f);
+            Draw(v, FontId::Small, copy, mid + 24.0f, y, SUB_CELL, pal.normal, 0.0f, 480.0f);
+            AddZone(mid - 24.0f - Width(FontId::Small, show, SUB_CELL) - 20.0f, y - 6.0f, mid, y + SUB_CELL + 6.0f, Hit::Reveal);
+            AddZone(mid, y - 6.0f, mid + 24.0f + Width(FontId::Small, copy, SUB_CELL) + 20.0f, y + SUB_CELL + 6.0f, Hit::Copy);
         }
 
         void RasterizeFull(const View& v, int width, int height)
@@ -837,7 +836,7 @@ namespace mp::menu
                 }
                 else
                 {
-                    DrawHostCodeRows(v, pal, SUB_Y);
+                    DrawCodeKeys(v, pal, SUB_Y);
                     DrawCodeLine(v, pal, SUB_Y + SUB_CELL + 6.0f, SUB_CELL);
                     DrawRoster(v, pal, ROWS_Y, false);
                     DrawHelp(v, pal, { lobby::HostInGame() ? T("The host is in a level: you join the next one it starts.",
@@ -949,10 +948,9 @@ namespace mp::menu
                              : g_row == players + ROW_LEVEL ? T("Left / right: a level you finished   A: play it with everybody",
                                                                 "Esquerda / direita: uma fase que você já passou   A: jogar com todos")
                              : g_row == players + ROW_CLOSE ? T("A: close the session (the HUB goes on alone)", "A: encerrar a sessão (o HUB segue sozinho)")
-                             : g_row == players + ROW_COPY ? T("A: copy the code, to paste it in a chat", "A: copia o código, para colar num chat")
-                             : g_row == players + ROW_REVEAL ? T("A: show or hide the code on the screen", "A: mostra ou esconde o código na tela")
                                                             : T("A / left / right: change", "A / esquerda / direita: mudar");
             DrawHelp(v, pal, { help });
+            DrawCodeKeys(v, pal, HELP_Y + HELP_CELL + 8.0f);  // under the help line, the code's keys
         }
 
         // A client's menu in a level, over the game (which goes on).
@@ -1114,6 +1112,8 @@ namespace mp::menu
             case Hit::Confirm: g_tapped += U'\r'; return 0;
             case Hit::Panel: return XINPUT_GAMEPAD_BACK;
             case Hit::Paste: return XINPUT_GAMEPAD_LEFT_SHOULDER;
+            case Hit::Reveal: return XINPUT_GAMEPAD_BACK;  // the code keys (CodeButtons)
+            case Hit::Copy: return XINPUT_GAMEPAD_RIGHT_SHOULDER;
             case Hit::Look: return XINPUT_GAMEPAD_Y;
             case Hit::Up: return XINPUT_GAMEPAD_DPAD_UP;
             case Hit::Down: return XINPUT_GAMEPAD_DPAD_DOWN;
@@ -1165,7 +1165,7 @@ namespace mp::menu
             g_heldButton = 0;
             g_mouseMoves = input::pc::CursorMoves(), g_mouseClicks = input::pc::LeftClicks();
             g_tapped.clear();
-            g_showCode = false;  // the code is hidden again on every entry
+            g_showCode = true;  // the code is shown on every entry (BACK hides it)
             g_dirty = true;
             art::Ready(2000);
         }
@@ -1176,7 +1176,7 @@ namespace mp::menu
             if (g_textEntry)
                 input::pc::SetTextEntry(false);
             g_textEntry = false;
-            g_showCode = false;
+            g_showCode = true;
             g_closing = !g_lobbyModal && !g_levelModal;  // the lobby at the HUB just goes (the panel is back)
             g_open = false;
             g_lobbyModal = false;
@@ -1213,7 +1213,7 @@ namespace mp::menu
             }
         }
 
-        // The host's code to the clipboard; the row says so for two seconds.
+        // The host's code to the clipboard; the RB key says so for two seconds.
         void CopyCode()
         {
             bool ok = gpu::window::SetClipboardText(lobby::InviteCode());
@@ -1221,6 +1221,26 @@ namespace mp::menu
             g_copyNoteUntil = plat::TickCountMs() + 2000;
             g_dirty = true;
             Log(ok ? "[mp] menu: the code copied" : "[mp] menu: the code could not be copied");
+        }
+
+        // The code keys, in the host's lobby and in a client's Waiting (once the join is sent): SELECT (BACK) shows or hides
+        // the code, RB copies it. Here BACK is not a back (B is).
+        bool CodeScreen()
+        {
+            return g_screen == Screen::Lobby || (g_screen == Screen::Waiting && lobby::GetState() != lobby::State::Joining);
+        }
+
+        void CodeButtons(uint16_t pressed)
+        {
+            if (!CodeScreen())
+                return;
+            if (pressed & XINPUT_GAMEPAD_BACK)
+            {
+                g_showCode = !g_showCode;
+                g_dirty = true;
+            }
+            if (pressed & XINPUT_GAMEPAD_RIGHT_SHOULDER)
+                CopyCode();
         }
 
         // A join: the field it was typed in (Code or Password) is the screen a refusal returns to, with its text.
@@ -1335,7 +1355,8 @@ namespace mp::menu
         // A screen opened from the main menu.
         void UpdateFull(uint16_t pressed)
         {
-            bool back = pressed & (XINPUT_GAMEPAD_B | XINPUT_GAMEPAD_BACK);
+            bool back = pressed & XINPUT_GAMEPAD_B;  // BACK is the code keys' SELECT (CodeButtons), not a back
+            CodeButtons(pressed);
             int rows = int(Rows().size());
             if (rows)
             {
@@ -1476,16 +1497,6 @@ namespace mp::menu
                     else
                         ShowMessage(ReasonMessage(reason), reason == lobby::Reason::Password ? Screen::Password : g_returnTo);
                 }
-                else if (state != lobby::State::Joining)
-                {
-                    // The host's code: row 0 COPY CODE, row 1 SHOW / HIDE CODE (Up / Down between them).
-                    if (pressed & (XINPUT_GAMEPAD_DPAD_UP | XINPUT_GAMEPAD_DPAD_DOWN))
-                        g_row = 1 - g_row;
-                    if (accept && g_row == 0)
-                        CopyCode();
-                    else if (accept && g_row == 1)
-                        g_showCode = !g_showCode;
-                }
                 break;
             }
             case Screen::Message:
@@ -1511,7 +1522,7 @@ namespace mp::menu
             int players = LobbyPlayerRows(), rows = players + LOBBY_ROWS;
             if (g_screen == Screen::HostPassword)
             {
-                if (pressed & (XINPUT_GAMEPAD_B | XINPUT_GAMEPAD_BACK))
+                if (pressed & XINPUT_GAMEPAD_B)
                     Go(Screen::Lobby, players + ROW_PASSWORD);
                 else if (EditField(pressed, PASSWORD_LENGTH))
                 {
@@ -1520,6 +1531,7 @@ namespace mp::menu
                 }
                 return;
             }
+            CodeButtons(pressed);
             // (B: nothing. The lobby is the host's HUB: no way back to the game's own menu.)
             if (pressed & XINPUT_GAMEPAD_DPAD_UP)
                 g_row = (g_row + rows - 1) % rows;
@@ -1569,10 +1581,6 @@ namespace mp::menu
                 o.knockOutSeconds = TIMES[std::clamp(at + change, 0, 2)];
                 lobby::SetOptions(o);
             }
-            else if (row == ROW_COPY && accept)
-                CopyCode();
-            else if (row == ROW_REVEAL && accept)
-                g_showCode = !g_showCode;
             else if (row == ROW_CLOSE && accept)
             {
                 lobby::Leave();
@@ -1587,7 +1595,7 @@ namespace mp::menu
                 g_row = (g_row + LEVEL_MENU_ROWS - 1) % LEVEL_MENU_ROWS;
             if (pressed & XINPUT_GAMEPAD_DPAD_DOWN)
                 g_row = (g_row + 1) % LEVEL_MENU_ROWS;
-            if ((pressed & (XINPUT_GAMEPAD_B | XINPUT_GAMEPAD_BACK | XINPUT_GAMEPAD_START)) ||
+            if ((pressed & (XINPUT_GAMEPAD_B | XINPUT_GAMEPAD_START)) ||
                 ((pressed & XINPUT_GAMEPAD_A) && g_row == ROW_RESUME))
                 Close(false);
             else if ((pressed & XINPUT_GAMEPAD_A) && g_row == ROW_SETTINGS)

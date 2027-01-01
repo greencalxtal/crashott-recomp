@@ -463,10 +463,11 @@ sized by them (pads, positions, snaps, hitpoints, camera interests, knock-outs),
 - **Joining with a code**: a joiner asks every address at once (a HELLO each 0.5 s, `mp_lobby.cpp` `Join`), keeps
   the one that answers, and gives up after 6 s with NO ANSWER FROM THE HOST. Over a VPN it needs the VPN connected on
   both computers.
-- **Showing it**: the game never shows an address. The host's code is hidden on its Waiting screen (CODE HIDDEN)
-  until SHOW CODE / HIDE CODE (row 1); COPY CODE (row 0) puts it on the clipboard ("COPIED" / "COULD NOT COPY" for
-  two seconds). The host's lobby at the HUB has the same two rows. The code is hidden again at each
-  opening of the screens. Logs never show a code or an address, nor the Discord join secret (`discord_presence.cpp`).
+- **Showing it**: the game never shows an address. The code is shown by default at the host's lobby and
+  at the HUB and on a joiner's waiting screen, and every opening of the screens starts with it shown. The keys are not rows: SELECT (BACK)
+  shows / hides the code (SHOW CODE / HIDE CODE), RB copies it to the clipboard ("COPIED" / "COULD NOT COPY" for
+  two seconds). They work from any row, on the pad, the keyboard (R = BACK, E = RB) and the mouse (click on the
+  labels). Logs never show a code or an address, nor the Discord join secret (`discord_presence.cpp`).
 - **Firewall**: a Windows host lets the game take UDP 47810 (the prompt on the first HOST GAME, private networks).
   Behind a router, forward UDP 47810 (or let UPnP do it, below). No answer: "NO ANSWER FROM THE HOST", with the hint
   to check the VPN on both computers and that the firewall lets UDP 47810 through.
