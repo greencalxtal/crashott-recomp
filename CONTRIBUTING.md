@@ -51,7 +51,7 @@ python -m unittest discover -s tests/unit   # what can be tested without the gam
 
 ## 2. Branches and pull requests
 
-- Never push to `main`. Create a branch per change: `git switch -c fix/menu-mouse-hover`.
+- Never push to `main` (the one exception is the release commit below). Create a branch per change: `git switch -c fix/menu-mouse-hover`.
 - Keep commits focused. Message: a short imperative summary line, a blank line, then what changed, why, and
   how it was verified (which test profiles). If an AI assistant co-wrote it, end with its
   `Co-Authored-By:` line.
@@ -61,6 +61,17 @@ python -m unittest discover -s tests/unit   # what can be tested without the gam
 - Update the docs in the same change: the matching `docs/internals/` file for new addresses, hooks or traps.
 - Push your branch and open a pull request against `main`. The repo owner reviews and merges; releases and
   tags are made only by the owner.
+
+### Releases (owner only)
+
+No release branch or pull request:
+
+1. Run the release tests (section 3).
+2. In `CHANGELOG.md`, move the `Unreleased` lines under a new `## [vX.Y.Z] - YYYY-MM-DD` heading and update the
+   links at the bottom.
+3. Commit that on `main`, push and wait for CI to pass.
+4. Tag it: `git tag -a vX.Y.Z -m "CrashOTT Recomp vX.Y.Z" && git push origin vX.Y.Z`.
+5. GitHub builds both installers into a draft release. Write the notes and publish it.
 
 ## 3. Test before opening a PR
 
