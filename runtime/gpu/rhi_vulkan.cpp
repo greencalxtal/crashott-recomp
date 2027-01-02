@@ -35,6 +35,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <cstring>
 #include <deque>
@@ -580,6 +581,7 @@ namespace gpu::rhi
             bool m_surfaceLost = false;  // VK_ERROR_SURFACE_LOST_KHR: made again (KeepSurface)
             uint32_t m_suboptimalStreak = 0;  // frames in a row with VK_SUBOPTIMAL_KHR (NoteSuboptimal)
             bool m_frameSuboptimal = false;
+            std::chrono::steady_clock::time_point m_acquirePollUntil{};  // no image in time: wait less until then
             bool m_vsync = false;
             bool m_surfaceCapabilities2 = false;  // instance: VK_KHR_get_surface_capabilities2 (Windows)
             bool m_fullScreenExclusive = false;   // device: VK_EXT_full_screen_exclusive (Windows)
@@ -3789,12 +3791,27 @@ float4 main(uint id : SV_VertexID) : SV_Position
             uint32_t slot = m_acquireIndex;
             WaitValue(m_acquireValues[slot]);  // the submission that waited on it is done
             VkSemaphore acquire = m_acquireSemaphores[slot];
-            VkResult result = vkAcquireNextImageKHR(m_device, m_swapchain, UINT64_MAX, acquire, VK_NULL_HANDLE, &m_imageIndex);
+            // A covered window may get its images back only about once a second (GNOME on Wayland), and
+            // the game would freeze meanwhile: give up after ACQUIRE_WAIT and, while none has come of
+            // late and the window is not the focused one, only look for one briefly.
+            // (ACQUIRE_POLL is not 0: RADV 25.0 on Wayland crashes in the call after a VK_NOT_READY)
+            constexpr auto ACQUIRE_WAIT = std::chrono::milliseconds(50);  // longer than a v-sync wait
+            constexpr auto ACQUIRE_POLL = std::chrono::milliseconds(1);
+            const bool poll = !window::IsFocused() && std::chrono::steady_clock::now() < m_acquirePollUntil;
+            const auto wait = poll ? ACQUIRE_POLL : ACQUIRE_WAIT;
+            const uint64_t timeout = std::chrono::nanoseconds(wait).count();
+            VkResult result = vkAcquireNextImageKHR(m_device, m_swapchain, timeout, acquire, VK_NULL_HANDLE, &m_imageIndex);
             if (result == VK_ERROR_OUT_OF_DATE_KHR)
             {
                 m_swapchainDirty = true;
                 Resize(m_swapchainExtent.width, m_swapchainExtent.height);
-                result = vkAcquireNextImageKHR(m_device, m_swapchain, UINT64_MAX, acquire, VK_NULL_HANDLE, &m_imageIndex);
+                result = vkAcquireNextImageKHR(m_device, m_swapchain, timeout, acquire, VK_NULL_HANDLE, &m_imageIndex);
+            }
+            if (result == VK_TIMEOUT || result == VK_NOT_READY)
+            {
+                // Nothing was acquired and the semaphore stays unsignalled: not shown.
+                m_acquirePollUntil = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+                return UnshownBackBuffer();
             }
             if (result == VK_SUBOPTIMAL_KHR)
                 NoteSuboptimal("vkAcquireNextImageKHR");

@@ -62,5 +62,9 @@ Tools: `tools/perf/`.
 - `tools/perf/`: `sampler.cpp` (SuspendThread + StackWalk64), `profile.py` (names from `build\CrashRecomp.map`
   + `functions.csv`), `system_callers.py` / `hot_lines.py` (source lines from the PDB; the runtime builds with
   `-gline-tables-only`), `bench.py`, `walk_window.py`.
+- A covered window (2027-01-02): GNOME on Wayland hands it its swap chain images about once a second, and
+  waiting for one without limit froze the game 1 s every 384 frames (a held skip button started over each
+  time). `BeginPresent` now waits at most 50 ms and draws the frame unshown. Don't poll with a timeout of 0:
+  RADV 25.0 crashes in the next acquire.
 - **Benchmark only with no other CrashRecomp.exe running**: concurrent instances produce fake hitches. Keep
   runs few and targeted.
