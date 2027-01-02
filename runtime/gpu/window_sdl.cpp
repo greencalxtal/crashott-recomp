@@ -366,6 +366,11 @@ namespace gpu::window
         return text;
     }
 
+    bool SetClipboardText(const std::string& text)
+    {
+        return SDL_SetClipboardText(text.c_str());
+    }
+
     void FlushDeadKey() {}
 
     void PostKey(uint32_t vk, uint32_t scan, bool extended)

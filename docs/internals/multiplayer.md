@@ -13,14 +13,25 @@ opened from the main menu's MULTIPLAYER** ("Lobby" below); with it off no hook c
 | `CRASH_MP_TRACE=1\|<ms>` | rooms + players once a second, every player move > 10 units in one frame |
 | `CRASH_MP_ROLE=host\|client` | the M1 UDP mirror; `CRASH_MP_PEER` (127.0.0.1), `CRASH_MP_PORT` (47810; client = +1), `CRASH_MP_HZ` (30) |
 | `CRASH_MP_SUPPRESS=ai,objectives` | client: skip CAIManager / CObjectiveManager updates once its level is up |
+| `CRASH_MP_LAG=<ms>`, `CRASH_MP_JITTER=<ms>`, `CRASH_MP_LOSS=<%>` | tests: hold each game packet received that long (one way), up to the jitter longer, and drop some |
 | `CRASH_MP_PLAYERS=<n>` | 2-8 players (the game's own limit is 4, 5-8 are experimental: "8 players" below); with more than 2, players 3-8 are spawned on every machine |
 | `CRASH_MP_SLOT=<n>` | client: its player, 1-7 (default 1; UDP port + slot); the host is 0 |
 | `CRASH_MP_SNAP=<units>` | client: a player further than this from the host's record is put back through its physics (default 1.0) |
+| `CRASH_MP_MAX_DISTANCE=<units>` | client: a player further than this from the host for 10 s is brought back beside the host; back within the limit minus 10 units cancels the countdown (default 120, 0 turns it off) |
+| `CRASH_MP_DROPS=0` | each machine drops its own mojo and items again; by default only the host creates them and the clients copy them (same on every machine) |
+| `CRASH_MP_CHARACTER_SMOOTH=0` | client, tests: draw enemies where the host's records put them, without smoothing between records |
+| `CRASH_MP_CHARACTER_FOLLOW=1` | client, tests: the enemies' physics moves to the host's place every frame (measured worse: off) |
+| `CRASH_MP_CHARACTER_LATE=0` | client, tests: enemies are not placed again after the physics step (the picture then shows the client's own AI) |
 | `CRASH_MP_CHARACTER_SNAP=<units>` | client: an enemy further than this from the host's record goes there through its physics (default 0.75) |
 | `CRASH_MP_MIRROR=all` / `CRASH_MP_SPAWN_NAMES=0` | tests: mirror every actor's transform as before / keep the game's spawn names |
 | `CRASH_MP_NAME=<name>` | the player's name in the lobby when none was saved (`[multiplayer] name`, typed on the MULTIPLAYER screens; default: the OS user's, A-Z 0-9, 12 letters); it also skips the first-time name screen |
-| `CRASH_MP_PASSWORD` / `CRASH_MP_CODE` | tests: the host's password and what a client's password field starts with / what ENTER CODE starts with |
+| `CRASH_MP_PASSWORD` / `CRASH_MP_CODE` | tests: the host's password and what a client's password field starts with / what ENTER CODE starts with (a code or an IP) |
 | `CRASH_MP_TELEPORT=x,y,z` | host, tests: once both players are on foot, put P1 there and P2 2 units further along x (`mp_m3_host`: the first fight of L1_E1) |
+| `CRASH_MP_JOIN=0` | client, tests: do not take its player to the host's side when it comes in |
+| `CRASH_MP_LEVEL_FOLLOW=0` | client, tests: do not load the host's level when it is in another |
+| `CRASH_MP_FOLLOW=0` | tests: enemies are not driven along the host's timed poses (the earlier mirroring) |
+| `CRASH_MP_WATCH=0\|1` | the per-frame record of `tools/mp_state.py` (on by itself in a test run) |
+| `CRASH_MP_TEST=<file>` | the in-game test director (`online-testing.md`) |
 
 Profiles (`test = false`): `mp_stream_vanilla`, `mp_stream_union`, `mp_stream_all`, `mp_host` + `mp_client`
 (run together; windows side by side through `CRASH_RESTART_WINDOW`), `mp_tres_crash`, `mp_m2_host` + `mp_m2_client`,
@@ -291,6 +302,10 @@ arrays). So up to 4 players, all native Crashes, no puppets:
   (`ETriggeredBy_MID_POINT_OF_ALL_ACTIVE_PLAYERS`, the point between the players, `sub_82152810`) or -2
   (`EITHER_PLAYER`, players 1 and 2) are met online by any player in play inside the volume (`sub_8213B280`): the
   combat volumes spawned their enemies only once every Crash stood near.
+- **Trigger volume registry**: the active volumes live in a fixed array of 75 (`0x8249D394` {begin, end,
+  capacity}, made by `sub_8241DE80`) and an activation that does not fit is silently dropped. With every room
+  resident L1_E1 activates 100 (34 offline by the start of gameplay), so `PlaySpike`, combat volumes and the
+  level end never fired; `mp_stream.cpp` enlarges it to 512.
 - **No backpack**: online (or with `CRASH_MP_PLAYERS`) `SetPlayerEnteringBackpack` (`sub_82153348`) is skipped for a
   Crash on foot, `IsOkayToEnterBackpack` says no and `EnterOtherPlayersBackpack` fails the game's way.
 - **Network**: slots (host 0, clients `CRASH_MP_SLOT` 1-3, UDP port + slot). Each machine plays its own slot as
@@ -413,30 +428,66 @@ sized by them (pads, positions, snaps, hitpoints, camera interests, knock-outs),
   emptied PS2 options screen (node 99) and its marker (`PlaySoundSelect(4242)`) opens the MULTIPLAYER screens
   (`online/mp_menu.cpp`) instead of the settings, drawn the same way (game fonts and frames, overlay channel
   `BITMAP_MULTIPLAYER`, the game's input neutral while open).
-- **Screens**: NAME, HOST GAME (NEW GAME / LOAD GAME) and FIND GAME (SERVER LIST / ENTER CODE, then a password if
-  the host has one). The opened screen starts on HOST GAME (the tests' A / DOWN A still host / find).
+- **Screens**: NAME, HOST GAME (NEW GAME / LOAD GAME) and FIND GAME (SERVER LIST / ENTER CODE, a code or an IP, then a
+  password if the host has one). The opened screen starts on HOST GAME (the tests' A / DOWN A still host / find).
 - **The player's name**: the first row, `NAME: <name>`; A opens YOUR NAME (the field and the keys, as the
   password: A-Z 0-9, 12 letters), whose A / Enter / OK saves it in `settings.toml` (`[multiplayer] name`,
   `settings::Values::mpName`) and hands it to the lobby (`lobby::SetLocalName`, used in HELLO and the host's
   roster). The first time MULTIPLAYER opens (no saved name and no `CRASH_MP_NAME`) YOUR NAME comes first,
   filled with the default (`CRASH_MP_NAME`, else the OS user's / the device's model); B goes on to the menu with it.
   Precedence: the saved name, else `CRASH_MP_NAME`, else the OS user's.
-- **Frames**: every screen in one of the game's message boxes (the HUB panel, the lobby, its password, the
+- **Frames**: every screen in one of the game's message boxes (the lobby, its password, the
   messages, a client's menu in a level; also the settings' restart question and the save screens' delete
   question) is sized by its lines, and each line keeps clear of the frame. MSG_Background's curl keeps its
   aspect, so it grows with the box's height and reaches ~88% of its third in, over most of the height: the
   room on a line comes from the frame itself (`menu_art::FrameTopInset` / `FrameSideInset` / `FrameOuterSize`,
   measured on the image's border pixels, so a mod's frame is followed; `mp_menu.cpp` `Box` / `FitBox`). A text
-  wider than its room shrinks to 80% and is then cut with "..." (`menu_art::FitText`); the panel wraps the
-  internet's state, the lobby's rows get closer with many players so the box stays on the screen. The host's choice opens the session and closes the screen without B: the next condition of
+  wider than its room shrinks to 80% and is then cut with "..." (`menu_art::FitText`); the lobby's rows get closer with many players so the box stays on the screen. The host's choice opens the session and closes the screen without B: the next condition of
   node 99 returns the main menu's own exit, 88 (NEW GAME -> name entry) or 89 (LOAD GAME -> the slot screen); a
   new game's last screen (node 322, `FadeOut`) takes exit 309, the loaded game's `ExitToHUB` (`EndAccess` +
   `FadeIn` -> 575, the HUB), instead of 323 (`StartLevelByName(L1_E1)`); exit 380 (`GotoGameState(LEVEL_SELECT)`)
   got there too but stayed black (no fade in). A loaded game reaches the HUB by itself (308 -> 309 -> 575). A
   client waits in LOBBY (the host, the players, their ping); B leaves.
-- **At the HUB** (node 575) the host gets its own menu instead of the game's HUB menu (2026-10-29: the lobby opens
-  by itself there and covers the whole screen with the main menu's cloth, `menu_art::ComposeBackdrop`, the
-  launcher's background; B does nothing, there is no way back to the HUB's grid): the code, the players (A on a
+- **Joining** (FIND GAME): SERVER LIST is the LAN list (DISCOVER by broadcast: it does not cross a VPN). ENTER CODE
+  takes a code or an address: `IP` or `IP:port` (the dots are needed; digits only give "THE IP NEEDS ITS DOTS"; `.`
+  and `:` are keys of the field, typed or pasted, Ctrl+V / LB on a pad). A VPN address (Tailscale) is one more
+  address, typed or pasted. A refused text says why: NOT A VALID CODE OR IP, or "from a newer version: update the
+  game" (a code whose checksum is good but another version). A password is asked after the address, as for the
+  list. The field stays with the text when the join fails.
+- **The invite code** (`online/mp_code.h`, `mp_code.cpp`): one code for the whole session, "XXXX-XXXX-..."
+  (Crockford base 32, groups of 4). It carries every address the host has (1 to 6 IPv4): the public one first when
+  STUN / UPnP found it, then the private LANs, other real networks (a VPN too), and last the virtual ones (Docker,
+  virtual machines, WSL: the first to be cut), from `online/mp_addresses.h` (`System()`, `_win32.cpp` /
+  `_posix.cpp`; `Select()` is pure and tested). Then the port (left out when it is 47810) and the session's low 16
+  bits (the joiner's session identifier: an answer from another session is ignored). The end is a CRC-32 check, so a
+  typo is refused before anything is sent. Parse: case, '-' and spaces do not matter; O is 0, I and L are 1.
+  The host builds it from its current addresses (cached 2 s, rebuilt when the session, port or public address
+  changes).
+- **Joining with a code**: a joiner asks every address at once (a HELLO each 0.5 s, `mp_lobby.cpp` `Join`), keeps
+  the one that answers, and gives up after 6 s with NO ANSWER FROM THE HOST. Over a VPN it needs the VPN connected on
+  both computers.
+- **Showing it**: the game never shows an address. The code is shown by default at the host's lobby
+  and on a joiner's waiting screen, and every opening of the screens starts with it shown. The keys are not rows: SELECT (BACK)
+  shows / hides the code (SHOW CODE / HIDE CODE), RB copies it to the clipboard ("COPIED" / "COULD NOT COPY" for
+  two seconds). They work from any row, on the pad, the keyboard (R = BACK, E = RB) and the mouse (click on the
+  labels). Logs never show a code or an address, nor the Discord join secret (`discord_presence.cpp`).
+- **Firewall**: a Windows host lets the game take UDP 47810 (the prompt on the first HOST GAME, private networks).
+  Behind a router, forward UDP 47810 (or let UPnP do it, below). No answer: "NO ANSWER FROM THE HOST", with the hint
+  to check the VPN on both computers and that the firewall lets UDP 47810 through.
+- **Security of the lobby and the play packets**: a pad is taken only from the address the lobby gave that slot,
+  and a client takes packets only from the host (`mp_net.cpp`, `HostReceive`: the player's address is checked
+  before its slot is used; the hybrid channel's packets). A ROSTER gives each player only its own token (the others are 0; lobby protocol 20).
+  Names are cleaned (`CleanName`), the level and the player count in a ROSTER are range-checked, the server list is capped at
+  16. The relay transport (its `SetRelay` / `RelayActive` API and `SendToDirect`) is removed: there is no relay
+  server; a session is host + direct addresses only. Test: `tests/online/security.py` (two made-up players against
+  a real host on UDP 47810: a pad from another port is dropped, no player is told another's token; run it by hand,
+  one online test at a time). Not done yet: salted passwords, encrypted or authenticated traffic, attempt limits.
+- **At the HUB** (node 575) the host gets its own menu instead of the game's HUB menu. It is not drawn over the
+  HUB: the HUB's first condition takes exit 91 to the emptied options screen (node 99), so the lobby is over the
+  game's own animated cloth; the host's choice takes exit 309 back to the HUB, where it is applied (CLOSE SESSION
+  goes back too and the HUB goes on alone). The loaded game is kept. B (the screen's BACK hint) moves to CLOSE SESSION; the game
+  takes no buttons on the way there and back. The lobby:
+  the code, the players (Y on a
   player kicks that player), CONTINUE STORY (the HUB's own exit 604, `StartNextLevel`), LEVEL < n > (the save's
   unlocked story levels, the list of 20 level indices at 0x824A8070 the HUB's `Level_Timeline` reads, -1 = free;
   shown as "EP1 - A NEW HOP", the episode's title from the frontend bible key `Episode_<level>_Name` in the game's
@@ -446,8 +497,11 @@ sized by them (pads, positions, snaps, hitpoints, camera interests, knock-outs),
   of the game's float), CLOSE SESSION (the HUB then goes on alone). The choice is made on the render thread and
   taken by the game thread at the HUB's next condition (`g_hostGo`). When the host reaches InGame (node 630) its level index (managers +24) goes
   to the clients in the roster; each one, on its options screen / main menu / HUB, calls `Frontend:StartLevel`
-  (`sub_820F5D58`) with it and takes SkipToLevel (exit 51), as the console's `level` does. Joining is refused
-  while the host is in a level; the roster's player count is fixed then.
+  (`sub_820F5D58`) with it and takes SkipToLevel (exit 51), as the console's `level` does. The level's
+  number of players is fixed when it starts (the roster's `seats`): while the host is in it nobody new is let in, but the seat of a player who left it can be taken again.
+  The host then resets what it kept for that seat (packet sequences, pad, events, the objectives' log: sent again from
+  the first step), shows its Crash again (`RestorePlayer`, `sub_82154A58`) and the client loads the level and
+  comes up next to the host's player (`Join`). A player whose game crashed can come back once the host has dropped it (6 s).
 - **Protocol** (`online/mp_lobby.h`): "CML1" UDP packets on the game's socket, which now has an I/O thread
   (`mp_net.cpp`): lobby packets are handled there, the mirror's are queued for the game thread. DISCOVER (a
   client, every second, to 255.255.255.255 and 127.0.0.1) / ANNOUNCE (name, players, maximum, password, in a
@@ -456,9 +510,9 @@ sized by them (pads, positions, snaps, hitpoints, camera interests, knock-outs),
   6 s of silence drops a player (or the host). Slots stay 0..n-1 in join order while no level runs; the session
   sets `mp::Players()` and the mirror's role / slot / addresses (`mp::net::SetRole`, `SetClientAddress`), so a
   level started from the lobby is the `CRASH_MP_ROLE` prototype with the lobby's players. Host port 47810
-  (`CRASH_MP_PORT`), clients any. The invite code is the host's address in 7 Crockford base-32 letters
-  (`XXXX-XXX`; 10, `XXXXX-XXXXX`, with a port other than 47810): its public one once "Internet" below found
-  it, its LAN one otherwise. HELLO carries the password hashed (FNV-1a 64, protocol version 2).
+  (`CRASH_MP_PORT`), clients any. Lobby protocol version 19 (`VERSION` in `mp_lobby.cpp`): another one is
+  DENY'd as DIFFERENT VERSION. HELLO carries the password hashed (FNV-1a 64, protocol version 2). The invite code
+  is described under "Joining" above.
 - Text entry (the code, a password, the name): NEW GAME's name entry keyboard (`settings/keyboard.h`: digits and
   QWERTY on the game's rounded keys, ERASE / DONE), the D-pad from key to key, A the highlighted key, X erases,
   Y / START / DONE confirm, with X ERASE / DONE Y over the options screen's own B BACK / SELECT A; letters and
@@ -522,7 +576,7 @@ PURPLE, BLUE, CYAN, GREEN, YELLOW, BROWN, WHITE (the jacked palette, P2's pale f
   that way, not in the game.
 - **Choosing**: MULTIPLAYER's first screen has a third row, COLOR / COR `< BLUE >` with a sample of the fur
   (left / right / A, or a click on its halves); in the lobby the player's own row changes it with left / right
-  (the host's lobby at the HUB: its row; a client waiting in LOBBY: left / right anywhere). The roster shows
+  (the host's lobby: its row; a client waiting in LOBBY: left / right anywhere). The roster shows
   every player's sample before its number. Saved at once in `settings.toml`, `[multiplayer] color = "blue"`
   (`settings::Values::mpColour`; an unknown id is orange). `CRASH_MP_COLOR=<id>` overrides it for a run (not saved).
 - **Protocol** (version 5): HELLO and every PING carry the colour the client wants (1 byte, the index in the
@@ -577,7 +631,7 @@ PURPLE, BLUE, CYAN, GREEN, YELLOW, BROWN, WHITE (the jacked palette, P2's pale f
   2 towards the STUN server (Time Exceeded from it) and the inner router's WAN address with an echo to the modem
   carrying the IP record-route option (`IcmpSendEcho`, no admin needed; Windows only); SSDP unicast to the modem,
   then its `AddPortMapping` to that WAN address. Open = mapped and the router's public address equals STUN's.
-- **States** on the HUB panel and the lobby: checking / open / "forward UDP port 47810 on the router" (STUN
+- **States** in the lobby: checking / open / "forward UDP port 47810 on the router" (STUN
   gave a public address, no UPnP) / "your network does not allow it (use a VPN)" (no public address: CGNAT).
   Closing the session deletes the mappings (both routers) on a thread; a stale Open never deletes a newer one.
 - **Hardening**: the host takes pads only from the address the lobby gave each slot; a client only from the
@@ -626,6 +680,10 @@ PURPLE, BLUE, CYAN, GREEN, YELLOW, BROWN, WHITE (the jacked palette, P2's pale f
   the main menu, where the lobby opens again at the wait (exit 91 + the SETTINGS marker): the host's next level
   is followed from there. The host back at the main menu after its HUB closes the session (DENY host left):
   the clients' lobby says THE HOST LEFT; a client still in a level goes to the main menu.
+- **A level's end screens** (EpisodeComplete 1175: the MOJO tally and its stats pages, then ExitToHUB 1179; the
+  mojo room's 1182, ExitToHUB 1187) are the host's to leave: a client's ways out are held. When the host is gone
+  (another level, or back at its HUB) the client leaves by the HUB, then loads the host's level (or goes to the
+  lobby). Never a ForceReload under one of these screens: it stays drawn over the new level.
 - **A player who leaves** (gone from the roster: LEAVE, or 6 s of silence) is taken out of the level on every
   machine (`mp::RemovePlayer`): the behaviours `sub_82154A58` turned on when it was shown (Crash +224, +180,
   +220, +208, +216, +212, +244, +240, +228, +236) get vf11(0), the physics' collision off (`sub_82143698`),
@@ -667,6 +725,190 @@ PURPLE, BLUE, CYAN, GREEN, YELLOW, BROWN, WHITE (the jacked palette, P2's pale f
 - Test: `mp_quit_host` + `mp_quit_c` + `mp_quit_c2` (three windows, the code client quits by its menu, the host
   leaves, then closes the session); `mp_tres_sair` (local, 3 players, EXIT LEVEL to the HUB).
 
+## Characters driven by another machine
+
+`runtime/online/mp_follow.cpp`. The host's enemies on a client, a remote player on foot and a remote player's titan
+follow timed poses from the machine that owns them. They are shown 50-250 ms in the past, between two samples.
+
+- The pose goes in through the game's own move message (type 25, kind 4, `sub_82090268`), so the body, the room, the
+  speed and the accessories all agree. Writing the transform alone made characters jerk and collide with their own hats.
+- The accessories are not sent: each machine's `CAttacherBehaviour` places them.
+- An enemy's move travels as a fight tree node, like a player's.
+- A room sleeps when no local player is near (`sub_82257BE8`). The host now keeps awake the rooms near any player;
+  otherwise a client far from it saw frozen enemies, some in the air.
+- A client starts next to the host's player when it joins and after a level change.
+- A story step that switches a prop waits for that prop to be up, because the game drops the message otherwise.
+
+The switches that bring back each bug are listed in `runtime/online/mp.h`.
+
+## Titans
+
+- **Riding a titan**: the rider's machine sends the jack, the exit its Crash waits with, the titan's mounting move and
+  then the titan's moves and place. The copy must run the jack inside the titan's move: run before it, the rider's
+  own exit turns its gravity back on and it sinks into the floor.
+- The pair is made as the game does (`sub_8210B488`): `sub_820A0838(titan, rider)` also makes the rider update after its
+  titan (table at 0x82482760). Without it the rider was drawn 1.4 units too high while the titan stood or walked.
+- A player who grabs a titan waits (context +148 = 2) until the titan begins the move that puts it on. A client's
+  titans take the host's moves only, so that answer has to be let through (`Grabbed`): without it a client could only
+  get on a titan its own blows had just stunned, and hung there for good otherwise.
+- **Stun meter** (lobby version 12): `CJackingBehaviour` (vtable 0x820123B4, on the titan's actor; current `*(+40)`,
+  maximum `*(+44)`, state +1116, 0 up, 2 stunned) ran on each machine alone, so a titan stunned on one screen could
+  not be jacked on the other. The host's records carry it as a fraction (0 = stunned) and a client applies it
+  downwards through `sub_8211FD78`. Profiles `mp_titan_host` + `mp_titan_client` (run together; only the host has the
+  one-hit cheat).
+- Two titans (`mp_titan2_host` + `mp_titan2_client`): a client's jack shows on the host, both ride at once, and
+  the client leaving its titan leaves the host's alone. Open: the same with latency, enemies' AI and real damage
+  (a report of a partner's dismount killing one's own titan, not reproduced).
+- **Jacks diverge** (`mp_titan2` with 200 ms, 80 ms jitter, 5% loss and the enemies' AI on): each machine decides
+  by itself, from the replayed pads, whether a player got on a titan. The client showed both players riding, the
+  host neither. A jack has to be sent as state by the machine of the player who makes it.
+
+## Syncing the players' actions
+
+Pads alone diverge (see "Titans"): each machine picks every player's next action from its own world. So the
+player's own machine picks, and the others follow (`runtime/online/mp_actions.cpp`; `CRASH_MP_ACTIONS=0` turns
+it off).
+
+- A character's action is a node of its fight tree (`fighttrees\\Crash.bfig`, `Strong.bfig`...; print with
+  `tools/frontend_tree.py --bfig`). Every change goes through `sub_820A0FA0(context, node, exit)`; the exit runs the
+  script (`self:CloseOpportunity`...). Context: +16 the actor, +72 the current node, +148 mode.
+- **Node addresses are not the same between runs** (the trees' load order moves them; seen on a loaded PC). A node:
+  +8 / +12 name hashes (not unique), +16 parent, +20 children count, +28 children array, +32 low half its number in
+  the tree (file order, as the tool prints). All trees hang from one root. So an action travels as (tree name,
+  node number, exit number).
+- The owner sends its player's changes, numbered, the last 32 in every packet ("CMA1", resent for 1 s). A machine
+  applies them in order, one a frame, and ignores its own transitions for that player's copy. Changes without an
+  exit come from the game's code and are left to each machine.
+- The titan a player rides goes the same way. Left to itself, a client's copy of the host's titan took its
+  "discard" node when the client got off its own, and died.
+- Getting on a titan: the owner sends the titan's name before the game renames it, and the copy calls
+  `CJackingBehaviour::StartJacking` (`sub_82120C08(behaviour, titan)`) with that actor; the copy's own calls are
+  skipped.
+- A copy has not always opened what its exits close: `sub_82128A30` (close an opportunity) reads a null entry
+  then, and is skipped when `sub_82380760(0x8249D1D8, 0x821275B0, key)` finds none.
+- Checked with `mp_titan_*`, `mp_titan2_*` and `mp_m3_*` on one PC **without latency**: `tools/run_game.py` drops
+  every `CRASH_*` variable of the shell, so `CRASH_MP_LAG` / `JITTER` / `LOSS` only work from a profile's `env`.
+- Not done: two different PCs, more than two players.
+
+## Friendly fire (`dev/friendly_fire.cpp`)
+
+- With friendly fire off, a player's damage to another player, or to the titan another player rides, is 0. The hook
+  is the first line of `sub_82110448` (`dev_cheats.cpp`), before `mp::Hitpoints` can send the hit; damage only, healing
+  is not touched.
+- `mp::OwnerOf(actor)` gives the player index (0-7, this machine) an actor is or rides (`PlayerActor`, the guest words
+  at `CGameDatabase + 24 + 4*i` for the game's two riders, and `actions::TitanOf` online). It works with online off.
+- Hits that a client applies from the host's hitpoint records (`applyingHitpoints`, `mp::ApplyingHostState`) are never
+  filtered: their damager is the host's player.
+- The host's setting wins online: every second the host sends `EVENT_RULES` (36, one byte: 1 = on) to each client, from
+  `SendRules` (`mp_net.cpp`, not behind `ApplyMojo`'s returns). A client uses it through `mp::HostFriendlyFire()`
+  (-1 until it comes, reset with the session). Offline: `CRASH_FRIENDLY_FIRE` (not "0" = on), else `settings.friendlyFire`.
+- Lobby protocol 21 (`VERSION` in `mp_lobby.cpp`) added the rule.
+
+## Lockstep (phase 1: is the game repeatable?)
+
+Test bench: `runtime/online/mp_sim.cpp` (`CRASH_SIM=1`). Profiles `sim_a` + `sim_b` at once, two copies with no
+connection, both pads played by step; then `python tools/sim_compare.py a/sim_state.txt b/sim_state.txt`
+(`sim_state.txt` is in each run folder: every actor's transform per step, `N` lines = moves, `P` = pad reads).
+
+What it takes to repeat:
+- **Fixed step**: the main loop `sub_821FC198` (CUberManager::vf10) gets exactly 1/60 s per update.
+- **Held start**: from the level request until no actor has appeared for 3 s, updates get 1e-7 s, so it does not
+  matter how long each machine takes to load. Holding the menus too hangs the boot.
+- **Game time**: the float at `0x8249D640` counts seconds since the game started, menus included (props turn by
+  it). Set to 1024 at the level request: ahead, because going back to 0 left the loading fade on screen.
+- **Update counters**: `0x824A2538` (CCollisionManager: which collision groups an update tests, `counter % N`) and
+  the main loop's `+320`. Set to 0 at the level request. Collectables showed it: same spawn, different path.
+- **Counter**: `sub_823E8988` (QueryPerformanceCounter, behind every clock and timer) counts steps inside a step.
+- **Random**: `rand` (`sub_823D33C0`) and the inline multiply-with-carry states (29 addresses) seeded at the
+  level request and at step 0.
+- **Pads fixed per step**: the game also reads them between steps, at moments that depend on the machine.
+
+Results (two copies on one PC):
+- 648 s of walking and hitting: the same 1435 moves, every transform bit-identical (the players by 1e-7 in the
+  first 8 steps).
+- 138 s with `tools/dev_lua/sim_fight.lua` (Lua blocks at `@sim+<seconds>`): both players stun, jack, ride and
+  leave a Spike, then both change zone twice. Bit-identical with the two copies equally fast. The second round
+  of Spikes was never mounted.
+- **Loads**: what is read in the background arrived on a step that depended on the machine (with one copy at
+  `nice -n 19` on 2 cores, actors differed from the first spawn on). Fix: between steps, wait until the loader
+  threads are blocked with nothing signaled (`LoaderThreadsIdle`): `core::DriveThread`, `om::TaskThread`,
+  `CSoundResourceManager::ClipLoadThread` and the two threads started at `0x82281B38`. Audio's own threads are
+  not waited for.
+- **The port's own deadlines** (`mp_players.cpp`: revives, gathering) used the PC's clock, so a fallen player came
+  back a step apart. They use `mp::GameMs()`, which counts updates in the bench.
+
+Result: six runs of 138 s in a row, alternating equal speed and one copy slowed, with no difference at all.
+Not tried: two different PCs, Windows against Linux.
+
+Phase 2, views (in the bench so far, `CRASH_SIM_VIEW=0|1`): the simulation keeps the game's one camera, and each
+copy draws from 8 units behind its own player in that camera's direction, restoring the camera object after the
+draw (`sub_82225AD0`, CRenderManager::vf10). The direction is the same, so sticks need no turning. No collision:
+the view can go through walls. The online mode does not use it yet (it still removes camera interests).
+
+**Sound** ran at the sound card's pace, so on a slow machine it ended on an earlier step. The bench steps the
+audio clock (`audio/audio_clock.h`: 800 samples per update) and also waits for audio's `RenderThread`.
+
+**Loaders held during a step** (2026-12-27). Waiting for them between steps was not enough: a load asked for in a
+step could arrive inside it on one machine and after it on another (seen with one copy slowed: copies apart from
+the zone change at step 5418). Now a loader starts nothing while a step runs (`HoldLoaders`, `kernel/objects.cpp`),
+so it arrives before the next one. They are released if the step itself waits (WaitForObjects, a contended critical
+section, a sleep or a yield loop: `StepBlocked`) and, as a last resort, after 2 s. Without the release on the other
+waits a slowed copy hung. The releases inside a step are a remaining source of timing dependence.
+Results with one copy slowed (nice 19, 2 cores): 11 runs of about 150 s identical. **Fixed (2026-12-29):** a common
+stall was the D3D GPU fence wait (`sub_8226D968`/`sub_8226C958`) spinning while loaders were held; the 2 s wall-clock
+release fired (bursts of 7 loader threads) and could desync. Hook now calls `StepBlocked("d3d fence/stall")` so
+loaders are released deterministically at that wait. `net_host/net_join` local: 10428 steps (174 s), 0 stalls, 0 diffs.
+Still open: other unknown spins without `StepBlocked` would fall back to the 2 s release (nondeterministic).
+
+**Check** (one PC): 6 cycles of 100 s with zone changes and, in the first three, Spike fights and jacks. A 13th
+`DO_SpawnEnemy` crashes the game (null entry in the list `sub_82200BD0` walks), in every copy; not traced further.
+Not tried: a second computer, Windows against Linux. Same binary on Intel and AMD should compute floats alike
+(`-mavx`, no fused multiply-add, the console's estimate instructions translated as exact divisions); four
+instructions go through the system's libm (`vexptefp`, `vlogefp`). Lockstep needs a state checksum and a resync
+whatever happens.
+
+**Lockstep over the network** (2026-12-28, `mp_lockstep.cpp`; profiles `net_host` + `net_join`, then
+`tools/sim_compare.py`). `CRASH_LOCKSTEP=host|join`: the host is player 1, the guest player 2, each draws from behind
+its own player (the follow view; the game's own second camera is parked, below). Only the pads travel, by UDP, each
+taking effect 6 steps (100 ms) later on both; every packet repeats the last 32, so a lost one costs nothing. Both
+start counting once both are in the level. Every 60 steps each side sends a checksum of the actors and logs a
+difference. Checked on one PC with scripted pads, 60-90 ms and 2 % loss each way: 170 s with no actor ever different.
+- **Fixed (2026-12-28): the view changed the simulation.** Cause: the per-camera cull pass (`sub_82256EC0`) set/cleared
+  drawable+336 bit 6 from the active camera's frustum and skipped the drawable update/draw when culled. That bit also
+  gates `IsFadeComplete` (ExitWhenFaded, `CRenderBehaviour` query case 9 in `sub_8214C7A0`), so a dead enemy could
+  finish fading only in the copy whose camera kept it in frustum (SimSpike1/2 diverged at 2808/2825/2928/2945). Fix in
+  `runtime/online/mp_sim.cpp`: during follow-view draw force frustum visible (`sub_82254AC0`) so updates run on both
+  copies, and restore only bit 6 after the cull pass so the camera-dependent cull flag does not leak into sim state.
+  Verified with `sim_a`/`sim_b` (per-player views) + `tools/sim_compare.py`: 39917 steps (~665 s), no rand/actor-set
+  diff, no actor ever differed.
+- **Fixed (2026-12-29): desync intermitente por loader hold.** Causa: el wait de GPU (`sub_8226D968`/`sub_8226C958`) giraba sin `StepBlocked` mientras los loaders estaban bloqueados; el timeout de 2 s (reloj de pared) los soltaba dentro del step. Fix: `StepBlocked("d3d fence/stall")` en esos hooks; además checksum lockstep reforzado a 64-bit (`CLS2`) para detectar desync real. Verificado `net_host/net_join` local: 10428 pasos (174 s), 0 stalls, 0 diffs, checksums iguales.
+- Also open: solo 2 copias en 1 PC con pads scriptados; no menú/lobby, no HUD por jugador, pausa/cutscenes no revisadas; no resync tras diferencia; cualquier otro spin sin `StepBlocked` caería al fallback de 2 s.
+
+**Own game camera per player** (wanted: what the port did before; not built):
+- `CCameraManager` (manager 4) keeps camera actors in four fixed slots (+420, end pointer +436); a level has one:
+  a `CActor` with `CCameraBehaviourController`, `CCameraVolumeBehaviour`, `CScriptCameraBehaviour` and
+  `CCameraTransitionBehaviour`. Each update runs over all slots, and each interest added or removed is sent to
+  all. Remove: `sub_821B26C8`.
+- Plan: a second camera actor on both machines, each told only of its player; both write the one
+  `pure3d::VectorCamera` (CRenderManager +356), so keep a copy after each update; draw the own one; turn player
+  N's stick by camera N (`sub_821EBC70`).
+- 18 functions read the view camera (collectables, `CAITaskCombatMoveEncircle`, `CSoundManager`, script and
+  cinematic cameras...): in lockstep all of them but the stick must read camera 1 on both machines.
+- Built in the bench, `CRASH_SIM_CAMERAS=1` (off by default; `mp_sim.cpp`). The level's `camera.blua` makes its
+  camera with `newActor(CCameraBehaviourController, _R, "Camera1")`; it is run a second time with the name changed
+  as its reader hands it over (`sub_8224DB10`). Making it later from the dev Lua does not work (black screen, then
+  a crash on the next spawn). Each player's interest is told only to its camera (`sub_821B2830`); the second
+  camera's view is loaded before its update and put away after it, so the game reads the first one's.
+- **The second copy's screen does not follow player 2** (2026-12-28, screenshots at the same step with
+  `CRASH_SIM_SHOTS`): at steps 2100 and 4300 it is the same picture as the first copy's (player 1), and at 1500
+  it is black. Cause not found. The positions of both players were equal in the two copies at every shot. Also
+  open: about 16 freezes of 2 s in 2 min against 3 with the camera off, and the stick turn is not checked.
+
+Design decision (phase 2): **the players are always in the same zone.** When one moves to another zone of the
+map or enters a challenge, the others are teleported there, as couch co-op's shared camera does. Both machines then
+load the same rooms at the same time; while they load, time is held as at the level start (a waiting screen if one
+machine is slower).
+
 ## Recommended architecture
 
 - **One real player per machine, the others native Crashes on its inputs** (up to 4, the game's limit; 8
@@ -687,3 +929,30 @@ PURPLE, BLUE, CYAN, GREEN, YELLOW, BROWN, WHITE (the jacked palette, P2's pale f
 | M2 client input drives a Crash on the host | **first slice done** (the host's native P2 on the client's pad, both players on foot from the start, physics teleports, above); input mirroring for animation and local prediction, above); players 3-4 as native Crashes on their own controllers, 4 machines, above; left: snap against time-aligned records over real latency | 1-2 weeks left |
 | M3 combat / enemies / level change, up to 4 | **first slice done** (same enemies on both machines, host hitpoints and deaths, above); fight-tree node sync (animation), spawn/despawn and death events, jacking titans (titan = host actor ridden by a puppet), objectives/cinematics/level change as host events, death/respawn per player | 5-8 weeks |
 | M4 lobby, colour select, internet | **first slice done** (MULTIPLAYER menu, LAN list, code, password, kick, options, "Lobby" above); colour select done ("Colours"); left: protocol versioning / reliability layer, STUN hole punching + TURN relay on a small VPS, reconnect | 3-4 weeks (+ VPS) |
+
+## Dropped items
+
+Loose items from enemies and breakables (mojo, health, extra life, free jack, multiplier) all come out of
+`CSpawnerBehaviour`'s spawn loop, `sub_82136848`. Only the host runs it (`runtime/online/mp_drops.cpp`): it sends each
+item (`EVENT_DROP`: template, name, place, direction, speed, collector). A client zeroes the collectable counts of its
+own spawners and makes the host's item with `sub_821363E8`, giving it the host's name, so pickups and removals match by
+name. A player that enters the level gets what lies around; an item the host's digest still has and the client lost is
+made again. Level items and objective spawns are not drops and are left alone.
+
+The host also decides when a drop comes to rest and starts blinking (`EVENT_DROP_STATE`: level, name, state, time,
+place). A client's copy has its life set to -1, so it never expires by itself; it goes when the host's is gone.
+
+The host announces itself (a 1-byte `EVENT_DROP`) to each player that enters the level; a client keeps making its own
+drops until it hears that, so a host with `CRASH_MP_DROPS=0` leaves the clients as they were. A level load clears the
+tables, and the host sends no removals while its level unloads.
+
+**Who gets a drop** (`EVENT_CLAIM`, `EVENT_TAKEN`). The reward comes when the item's flight to the player ends, 0.5 to
+1 s after the touch (`sub_8210CB70`, message 9/4), in the same step that deletes it. So the host has that long to decide:
+
+- A client that touches a drop sends a claim. The first touch or claim on the host wins; the host tells everyone.
+- A client that lost deletes its flying item before the reward. One that never touched it moves the item onto the
+  winner's copy, whose touch is the only remote one that counts.
+- A claim that never completes stops holding the item after 6 s.
+
+Level items are not assigned: every player's copy collects them on every machine, so two players who touch the same
+golden mask at once both get it.

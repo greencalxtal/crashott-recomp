@@ -3,8 +3,9 @@
 // Button icons for the device in use (prompt_icons.cpp): the game's Xbox 360 icons (the font
 // glyphs 0xB1-0xBE: A B X Y BACK START RT RB stick < > rotate LT LB, each its own small texture)
 // swapped for PlayStation ones (Cross / Circle / Square / Triangle, L1 R1 L2 R2, Options, the
-// touchpad) or for the keyboard keys and mouse buttons bound to that button. The replacements are
-// drawn here (shapes + the game's own Titans font for the labels; nothing taken from other games).
+// touchpad), for Nintendo Switch ones (B A Y X letters on dark discs, the - and + signs, ZR R ZL L)
+// or for the keyboard keys and mouse buttons bound to that button. The replacements are drawn here
+// (shapes + the game's own Titans font for the labels; nothing taken from other games).
 //
 // The renderer (gpu/xenos_renderer.cpp) recognises the game's icon textures by their HD texture
 // key (gpu/hd_textures.h), so the menus, the HUD prompts and the tutorial texts all change; the
@@ -56,7 +57,7 @@ namespace settings::prompts
     void RegisterIconPatches();
     void WidenIconsInPackage(std::vector<uint8_t>& package);
 
-    // --prompt-preview <dir>: a sheet of the game's icons and ours (PlayStation, keyboard in
+    // --prompt-preview <dir>: a sheet of the game's icons and ours (PlayStation, Switch, keyboard in
     // gameplay and in menus) at a few sizes, as PNG, without starting the game. Returns the exit code.
     int Preview(const std::filesystem::path& directory);
 }

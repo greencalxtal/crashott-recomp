@@ -412,6 +412,8 @@ namespace settings
                 ok = ParseBool(lower, values.skipCutscenes);
             else if (name == "game.discord")
                 ok = ParseBool(lower, values.discord);
+            else if (name == "game.friendly_fire")
+                ok = ParseBool(lower, values.friendlyFire);
             else if (section == "controls" && ApplyControl(values.controls, key, value, ok))
                 ;
             else if (name == "paths.game")
@@ -535,7 +537,8 @@ namespace settings
                 << "invert_axis = " << (v.invertAxis ? "true" : "false") << "   # invert axis (the game's option), applies at once\n"
                 << "autosave = " << (v.autosave ? "true" : "false") << "   # autosave to the chosen slot; false = never\n"
                 << "skip_cutscenes = " << (v.skipCutscenes ? "true" : "false") << "   # hold B (or ESC) to skip cutscenes and videos, with a prompt in the corner; applies at once\n"
-                << "discord = " << (v.discord ? "true" : "false") << "   # Discord Rich Presence: the game, episode and play time on your Discord profile; applies at once\n\n";
+                << "discord = " << (v.discord ? "true" : "false") << "   # Discord Rich Presence: the game, episode and play time on your Discord profile; applies at once\n"
+                << "friendly_fire = " << (v.friendlyFire ? "true" : "false") << "   # false = players cannot damage each other or the titan the other rides; online the host's value counts; applies at once\n\n";
             out << SerializeControls(v.controls);
             out << "\n[camera]\n"
                 << "free_camera = " << (v.freeCamera ? "true" : "false") << "   # free third-person camera (experimental), applies at once\n"

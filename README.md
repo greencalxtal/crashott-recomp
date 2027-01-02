@@ -51,7 +51,7 @@ graphics, audio, input, files and saves. It is a native program, not an emulator
 |---|---|
 | **Smooth and sharp** | 30, 60, 120 fps or unlimited, up to 4K. DLSS (NVIDIA RTX), FSR 3.1 (Windows), FXAA and SMAA |
 | **Any screen** | 16:9, 16:10, 21:9 and 32:9, showing more of the world instead of stretching it |
-| **Play your way** | Keyboard and mouse, Xbox and PlayStation controllers, local co-op |
+| **Play your way** | Keyboard and mouse, Xbox and PlayStation controllers, local co-op. Xbox, PlayStation, Nintendo Switch or keyboard button icons |
 | **Online co-op** (beta) | Play the story together from two computers |
 | **Definitive Edition** | Lighting remaster, optional HD AI Remaster textures and models, skippable cutscenes |
 | **Comfort** | Launcher, in-game settings screen, optional subtitles, Brazilian Portuguese translation |
@@ -124,8 +124,8 @@ The result is in `dist/`. To make the installer: `python tools/build.py package`
 
 ## Playing
 
-The defaults stay close to the console (1280x720, extras off). The frame rate and the rest are in **Options** and
-in the launcher; the console ran at 30 fps.
+The defaults stay close to the console (1280x720, extras off), except the frame rate, which is 60 fps (the
+console ran at 30). The frame rate and the rest are in **Options** and in the launcher.
 
 | Key | Action |
 |---|---|

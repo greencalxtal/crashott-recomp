@@ -356,6 +356,9 @@ namespace boot
         return plat::TickCountMs() % START_PERIOD_MS < START_HELD_MS ? button : 0;
     }
 
+    bool Gameplay() { return g_progress.gameplay; }
+    bool LevelStarted() { return g_progress.levelStarted; }
+
     void Event(const char* name, const char* detail)
     {
         int64_t ms = input::ClockMs();

@@ -73,7 +73,8 @@ end
 
 -- An objective built by build(o) with DO_* / WAIT_* steps (the scripts' own objective system).
 function dev.objective(name, build)
-  local o = NewObjective(name)
+  -- Not resettable: a level change must not run it again (its locators are not in the next level: a crash).
+  local o = NewObjective(name, "", true)
   build(o)
   o:Done()
   return o

@@ -5,7 +5,7 @@
 //
 //   CRASH_MP=1                 turns the prototype on
 //   CRASH_MP_STREAM=<mode>     vanilla | union | all: which rooms stay loaded (mp_stream.cpp; a
-//                              MULTIPLAYER session: union unless set)
+//                              MULTIPLAYER session: all unless set)
 //   CRASH_MP_ANCHOR=x,y,z;...  positions that count as players for the room choice (mp_stream.cpp)
 //   CRASH_MP_TRACE=1|<ms>      rooms + players once a second (or every <ms>), and every player that
 //                              moves more than 10 units in one frame ("[mp] stream ...", "[mp] actor ...")
@@ -20,6 +20,27 @@
 //   CRASH_MP_SNAP=<units>      a remote player further than this from where its machine says is put back (1.0)
 //   CRASH_MP_TELEPORT=x,y,z    host, tests: both players put there once they are on foot
 //   CRASH_MP_LEASH=<units>     how far apart the players may go (default 0 = no limit; mp_net.cpp)
+//   CRASH_MP_MODEL=mirror      the old mirror net code only (also CRASH_MP_HYBRID=0); default hybrid: reliable
+//                              channel, player snapshots, world digest (mp_hybrid.cpp)
+//   CRASH_MP_DIGEST_MS=<ms>    hybrid: the host sends every actor's name + hitpoints this often (default 2000, 0 = off);
+//                              a client logs "[mp][world] digest ..." with what differs from its own world
+//   CRASH_MP_OBJECTIVE_SYNC=0  objectives run on each machine on its own (default: the host's steps, mp_objectives.h)
+//   CRASH_MP_TEST_HIT=<ms>     tests: every <ms> this machine's player kills the nearest enemy, from
+//                              CRASH_MP_TEST_HIT_AFTER ms after the level is up (default 15000)
+//   CRASH_MP_TEST=<file>       online test scenario, on both machines (mp_test.h, docs/internals/online-testing.md)
+//   Each of these brings back a bug that was fixed (tests, negative controls):
+//   CRASH_MP_WAKE_ROOMS=0      the host lets the rooms sleep where only a remote player is: enemies frozen, in the air
+//   CRASH_MP_FOLLOW=0          characters drawn over their local simulation: they jerk
+//   CRASH_MP_FOLLOW_PLAYERS=0  the other players' copies run on their pads alone and drift
+//   CRASH_MP_NPC_NODES=0       each machine picks the enemies' moves
+//   CRASH_MP_ACCESSORIES=1     what characters wear is mirrored too: it floats, they bump into it
+//   CRASH_MP_JOIN=0            a client starts at the level's start, not next to the host
+//   CRASH_MP_MOUNT=0           a remote rider stays hanging from its stunned titan
+//   CRASH_MP_GRAB=0            a client's player hangs for good from a titan its own blows did not just stun
+//   CRASH_MP_RIDER_ORDER=0     a remote rider updates before its titan: drawn floating above it
+//   CRASH_MP_PROP_WAIT=0       props the story switches on too early for a client stay missing
+//   CRASH_MP_NPC_TRACE=1       logs the characters' moves and "[ride]" lines (rider's place on its titan)
+//   CRASH_MP_OBJECTIVE_PROBE=1 logs "[mp][objective] id=.. obj=.. step=i/n t=ms" when an objective's step changes
 
 #include <cstdint>
 #include <string>
@@ -46,6 +67,9 @@ namespace mp
     bool Trace();
     uint32_t TraceIntervalMs();  // CRASH_MP_TRACE=<ms> (1 = 1000)
     uint64_t NowMs();
+    // The clock of what happens in the game (revives, gathering the players): NowMs, or counted in updates
+    // when the simulation has to repeat (mp_sim.h).
+    uint64_t GameMs();
 
     // The player actors: CGameDatabase +16 / +20 (the game's two players) and the extra Crashes
     // the prototype added (AddPlayer).
@@ -82,8 +106,14 @@ namespace mp
     // A cutscene ended (settings/skip_cinematics.cpp): online, shortly after, every player is put next to
     // the host's (the game places players 1 and 2; players 3-8 would stay where they were).
     void CinematicDone();
+    // A new level starts (mp_net.cpp): player 1's Crash is shown again once it is seen or shown by the fallback.
+    void OwnCrashNewLevel();
     // A player who left the session: hidden, without collision nor AI target, out of play (on every machine).
     void RemovePlayer(PPCContext& ctx, uint8_t* base, uint32_t index);
+    void RestorePlayer(PPCContext& ctx, uint8_t* base, uint32_t index);  // its seat was taken again: back, hidden until it plays
+    // A remote player not playing in this level yet is hidden (false) and shown beside player 1 once it plays (true).
+    // Idempotent: call every frame from the host's level loop. Player 1 is always present.
+    void SetPlayerPresent(PPCContext& ctx, uint8_t* base, uint32_t index, bool present);
     // Online (or more than two players): nobody enters another player's backpack.
     bool NoBackpack();
 
@@ -105,6 +135,7 @@ namespace mp
     // dev/dev_skins.cpp's CStreamManager::vf05 hook: a level load (the names of the actors spawned in it
     // start again, the same on every machine).
     void LevelLoaded();
+    void LevelUnloading();
     // The UDP socket, opened by CRASH_MP_ROLE at startup or by the lobby (mp_lobby.cpp). One I/O thread
     // owns its receiving: lobby packets ("CML1") go to lobby::OnPacket on that thread, the rest is queued
     // for the game thread. Addresses are IPv4, host byte order.
@@ -121,6 +152,13 @@ namespace mp
         void SetClientAddress(uint32_t slot, uint32_t ip, int port);
         void SendTo(uint32_t ip, int port, const void* data, size_t size);
         void Broadcast(int port, const void* data, size_t size);  // 255.255.255.255 (the LAN)
+        Role GameRole();  // the session's (None offline)
+        int HostOtherLevel();  // client: the index of the level the host is in now, if not the one here; else -1
+        // A game event to a player (a client only to the host, slot 0): reliable and in order (mp_events.h).
+        void SendEvent(uint32_t slot, uint8_t type, const void* data, size_t size);
+        // The game asked to delete an actor (mp_sim.cpp's hook): a client's own player taking a pickup is
+        // told to the host, which makes sure its copy of that player takes it too.
+        void ActorDeleted(uint8_t* base, uint32_t actor);
     }
     // Moves a Crash through its physics only (its partner stays where it is).
     bool TeleportCrash(PPCContext& ctx, uint8_t* base, uint32_t crash, float x, float y, float z);
@@ -137,4 +175,15 @@ namespace mp
     // the host mirrors land here at once and go to the host (HIT packets); its other damage to them is 0
     // (the host's hitpoints come instead); on the host a remote player's copy deals none.
     double Hitpoints(uint32_t damageable, double delta, uint32_t damager);
+    // Friendly fire (dev/friendly_fire.cpp; works with online off): the player index (0-7, on this machine) that
+    // `actor` is, or rides, else -1 (0 -> -1).
+    int OwnerOf(uint32_t actor);
+    // True while a client applies the host's hitpoint records: their damager is the host's player, not filtered.
+    bool ApplyingHostState();
+    // The host's friendly fire rule as a client got it (EVENT_RULES): 1 on, 0 off; -1 if none came this session.
+    int HostFriendlyFire();
+    // The titans' stun meter, the same way (`jacking` = the CJackingBehaviour losing `delta`): this machine's player
+    // drains it here at once and on the host; the other players' copies do not.
+    double Stun(uint32_t jacking, double delta);
+    uint64_t SessionName(uint32_t actor);  // an actor's name for the other machines
 }

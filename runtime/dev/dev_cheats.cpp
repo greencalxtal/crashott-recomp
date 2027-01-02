@@ -15,6 +15,7 @@
 #include "../kernel/kernel.h"
 #include "../kernel/memory.h"
 #include "../online/mp.h"
+#include "friendly_fire.h"
 
 #include <algorithm>
 #include <atomic>
@@ -258,6 +259,8 @@ PPC_FUNC(sub_8211FD78)
 {
     if (dev::OneHitTitans() && ctx.f1.f64 < 0.0 && !t_resetStun)
         ctx.f1.f64 = -1.0e9;
+    if (ctx.f1.f64 < 0.0 && !t_resetStun)
+        ctx.f1.f64 = mp::Stun(ctx.r3.u32, ctx.f1.f64);
     __imp__sub_8211FD78(ctx, base);
 }
 
@@ -292,6 +295,8 @@ PPC_FUNC(sub_82097E68)
 
 PPC_FUNC(sub_82110448)
 {
+    if (ctx.f1.f64 < 0.0 && friendly::Blocks(ctx.r3.u32, ctx.r5.u32, ctx.f1.f64))
+        ctx.f1.f64 = 0.0;  // friendly fire off: a player's damage to a player (before Hitpoints may send it)
     ctx.f1.f64 = mp::Hitpoints(ctx.r3.u32, ctx.f1.f64, ctx.r5.u32);  // online: the host's hitpoints win
     if (getenv("CRASH_DEV_DAMAGE_DEBUG") && ctx.f1.f64 < 0.0)
     {

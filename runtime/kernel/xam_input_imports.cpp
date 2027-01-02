@@ -21,6 +21,7 @@
 #include "../dev/cheat_menu.h"
 #include "../achievements/achievements.h"
 #include "../online/mp.h"
+#include "../online/mp_sim.h"
 #include "../online/mp_menu.h"
 #include "../platform/platform.h"
 #include "../platform/crt.h"
@@ -466,7 +467,7 @@ namespace
             achievements::FilterGameInput(state.Gamepad, poll);
             if (settings::menu::BlocksGameInput() || dev::console::BlocksGameInput() || mp::menu::BlocksGameInput())
                 state.Gamepad = {};
-            state.Gamepad.wButtons &= ~mp::menu::HiddenButtons();  // BACK opens the lobby at the HUB
+            state.Gamepad.wButtons &= ~mp::menu::HiddenButtons();  // the colour arrows on the skin screen are the menu's
             state.Gamepad.wButtons |= settings::menu::GameButtons() | mp::menu::GameButtons();  // B when it closes
             mp::LocalPad(&state.Gamepad, poll);  // online prototype: player 1's pad to the peer
         }
@@ -479,6 +480,8 @@ namespace
             s_lastPad[user] = state.Gamepad;
         }
         state.dwPacketNumber = s_packet[user];
+        if (connected)
+            mp::sim::Pad(user, &state.Gamepad);  // test bench (online/mp_sim.h)
         return connected;
     }
 }

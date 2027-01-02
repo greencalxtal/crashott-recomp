@@ -1,0 +1,53 @@
+# level: L1_E1
+# timeout: 200
+# client_delay: 8
+# description: proves the detectors: the client shows each fault on purpose, one after another
+# controls: yes
+wait client timeout 90
+teleport all -58.5 -1 64
+lua all dev.objective("MpF", function(o) for i = 1, 5 do o:DO_SpawnEnemy("MpFGroup", "MpFEnemy" .. i, "Characters:Chiratta", "NIS_20", "", 20, false) end end)
+sleep 3
+lua host local s = objectManager:lookupObject(":Streamer") for i, v in ipairs({ {-60, -1, 72}, {-54, -1, 72}, {-57, -1, 70}, {-61, -1, 75}, {-54, -1, 69} }) do local n = "MpFEnemy" .. i local a = s:GetActorByName(n) or s:GetActorByName("ref_" .. n) if a then a.m_BehaviourController.m_PhysicsBehaviour:Teleport(tovector(v[1], v[2] + 0.5, v[3])) end end
+wait fodder >= 5 timeout 10
+sleep 2
+fault client none
+sleep 7
+fault client freeze
+sleep 1
+lua host local s = objectManager:lookupObject(":Streamer") for i, v in ipairs({ {-56, -1, 72}, {-50, -1, 72}, {-53, -1, 70}, {-57, -1, 75}, {-50, -1, 69} }) do local n = "MpFEnemy" .. i local a = s:GetActorByName(n) or s:GetActorByName("ref_" .. n) if a then a.m_BehaviourController.m_PhysicsBehaviour:Teleport(tovector(v[1], v[2] + 0.5, v[3])) end end
+sleep 6
+fault client lift
+sleep 7
+fault client twitch
+sleep 7
+fault client turn
+sleep 7
+fault client glasses
+sleep 7
+fault client late
+sleep 1
+hit host fodder 1
+sleep 6
+fault client off
+killall host fodder
+lua all dev.objective("MpT", function(o) for i = 1, 1 do o:DO_SpawnEnemy("MpTGroup", "MpTTitan" .. i, "Characters:Spike", "NIS_20", "", 20, false) end end)
+sleep 3
+lua host local s = objectManager:lookupObject(":Streamer") for i, v in ipairs({ {-57, -1, 60} }) do local n = "MpTTitan" .. i local a = s:GetActorByName(n) or s:GetActorByName("ref_" .. n) if a then a.m_BehaviourController.m_PhysicsBehaviour:Teleport(tovector(v[1], v[2] + 0.5, v[3])) end end
+teleport all -58.5 -1 64
+wait titan >= 1 timeout 10
+jack host
+sleep 1
+fault client none
+sleep 5
+fault client seat
+sleep 5
+fault client node
+sleep 5
+fault client vanish
+sleep 5
+fault client zone
+teleport client -57 -2 20
+sleep 2
+together
+sleep 2
+fault client off

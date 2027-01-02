@@ -1,0 +1,37 @@
+# level: L1_E1
+# timeout: 220
+# client_delay: 8
+# invincible: no
+# description: with no friendly fire (the host's setting) the players hit each other, on foot and on titans: no hitpoints lost
+# env: CRASH_DEV_ONE_HIT_TITANS=1 CRASH_DEV_NO_AI=1 CRASH_DEV_DAMAGE_DEBUG=1 CRASH_FRIENDLY_FIRE=0
+teleport host -57 -2 40
+wait client timeout 90
+together
+teleport all -58.5 -1 64
+sleep 1
+hpmark all
+duel host 6 X
+duel client 6 X
+duel host 4 Y
+duel client 4 Y
+sleep 1
+unhurt all
+checkpoint foot
+lua all dev.objective("MpT", function(o) for i = 1, 2 do o:DO_SpawnEnemy("MpTGroup", "MpTTitan" .. i, "Characters:Spike", "NIS_20", "", 20, false) end end)
+sleep 3
+lua host local s = objectManager:lookupObject(":Streamer") for i, v in ipairs({ {-60, -1, 60}, {-54, -1, 60} }) do local n = "MpTTitan" .. i local a = s:GetActorByName(n) or s:GetActorByName("ref_" .. n) if a then a.m_BehaviourController.m_PhysicsBehaviour:Teleport(tovector(v[1], v[2] + 0.5, v[3])) end end
+teleport all -58.5 -1 64
+wait titan >= 2 timeout 10
+jack host
+sleep 1
+jack client
+sleep 2
+checkpoint riding
+hpmark all
+duel host 8 X
+duel client 8 X
+duel host 5 Y
+duel client 5 Y
+sleep 1
+unhurt all
+checkpoint titans

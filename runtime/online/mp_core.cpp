@@ -1,6 +1,7 @@
 // Online multiplayer prototype: switches and the player list (mp.h).
 
 #include "mp.h"
+#include "mp_sim.h"
 #include "../diagnostics.h"
 #include "../kernel/memory.h"
 
@@ -98,7 +99,7 @@ namespace mp
     StreamMode Stream()
     {
         const Config& c = Get();
-        return !c.streamSet && g_session.load(std::memory_order_relaxed) ? StreamMode::Union : c.stream;
+        return !c.streamSet && g_session.load(std::memory_order_relaxed) ? StreamMode::All : c.stream;
     }
     bool Trace() { return Get().trace; }
 
@@ -121,6 +122,8 @@ namespace mp
         return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
     }
 
+    uint64_t GameMs() { return sim::Enabled() ? sim::Ms() : NowMs(); }
+
     std::vector<uint32_t> PlayerActors()
     {
         std::vector<uint32_t> out;
@@ -131,6 +134,9 @@ namespace mp
         for (uint32_t actor : g_extra)
             if (std::find(out.begin(), out.end(), actor) == out.end())
                 out.push_back(actor);
+        // Across a level reload both lists can still name the old level's actors: only real actors with a
+        // transform.
+        std::erase_if(out, [](uint32_t actor) { return LoadBE32(actor) != 0x820007A4 || LoadBE32(actor + 44) < 0x10000; });
         return out;
     }
 

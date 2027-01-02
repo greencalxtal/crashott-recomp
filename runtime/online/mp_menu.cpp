@@ -7,10 +7,14 @@
 #include "mp_menu.h"
 #include "mp.h"
 #include "mp_colors.h"
+#include "mp_code.h"
 #include "mp_lobby.h"
+#include "mp_test.h"
+#include "mp_tether.h"
 #include "../diagnostics.h"
 #include "../dev/dev_tools.h"
 #include "../gpu/overlay.h"
+#include "../gpu/window.h"
 #include "../kernel/input.h"
 #include "../kernel/kernel.h"
 #include "../kernel/memory.h"
@@ -23,6 +27,7 @@
 #include "../settings/settings.h"
 #include "../settings/settings_menu.h"
 #include "../settings/title_logo.h"
+#include "../settings/ui_text.h"
 
 #include <algorithm>
 #include <atomic>
@@ -61,6 +66,9 @@ namespace mp::menu
         // Without a save (a client) the pause is NoSavePauseScreen, whose EXIT LEVEL goes to the HUB
         // without a save screen (1114 -> EpisodeComplete 1115 -> ExitContinue 1116 -> LoadingHUBScreen).
         constexpr uint32_t NODE_GAME_RUNNING = 638, NODE_PAUSE = 1081, NODE_LEAVING_LEVEL = 1088;
+        // A level's end screens (the MOJO tally; a mojo room's) and the way from them to the HUB (573 loads it).
+        constexpr uint32_t NODE_EPISODE_COMPLETE = 1175, NODE_MOJO_ROOM_COMPLETE = 1182, NODE_LOADING_HUB = 573;
+        constexpr int32_t EXIT_MOJO_ROOM_TO_HUB = 1187;
         constexpr uint32_t NODE_PAUSE_NO_SAVE = 1109, NODE_LEAVING_LEVEL_NO_SAVE = 1115;
         constexpr int32_t EXIT_DROP_OUT = 1098, EXIT_LEAVE_LEVEL = 1099, EXIT_SAVE_AND_EXIT = 1087;
         constexpr int32_t EXIT_DROP_OUT_NO_SAVE = 1123, EXIT_LEAVE_LEVEL_NO_SAVE = 1124, EXIT_EXIT_NO_SAVE = 1114;
@@ -78,6 +86,8 @@ namespace mp::menu
         constexpr int32_t EXIT_TO_SKINS = 67, EXIT_SKIN_CONFIRMED = 1059, EXIT_SKIN_BACK = 1061;
         constexpr uint32_t SHOWN_SKIN = 0x82497508;  // the skin screen's preview: {skin shown, its strings, template hash}
         constexpr uint32_t FRONTEND_SKIN_TO_DISPLAY = 16640;  // CFrontendManager: the skin the skin screen starts on
+        // CFrontendManager: 0x80 while a screen changes; the game ignores START while it is set.
+        constexpr uint32_t FRONTEND_FLAGS = 16652;
         constexpr int32_t SAVE_EXITS[] = { 1090, 1091, 1177, 1178, 1185, 1186, 1199, 1200 };
         constexpr uint32_t MANAGERS = 0x824A7A24, LEVEL_INDEX = 24;
         // The levels (settings/direct_boot.cpp): managers +156 (count +316), a level's name at +32; the first 20 are the
@@ -91,6 +101,10 @@ namespace mp::menu
         constexpr float ROWS_Y = 170.0f, ROW_PITCH = 54.0f, ROW_CELL = 40.0f;
         constexpr float LIST_PITCH = 44.0f, LIST_CELL = 32.0f;
         constexpr float HELP_Y = 540.0f, HELP_CELL = 26.0f;
+        // The game's row of extra keys, over its B BACK / SELECT A (the name entry's X ERASE / DONE Y).
+        constexpr float KEYS_Y = 592.0f, KEYS_CELL = 36.0f, KEYS_LEFT = 262.0f, KEYS_RIGHT = 1012.0f;
+        // The code keys (SHOW / HIDE CODE, COPY CODE): smaller and higher, so the lobby's rows keep clear of them.
+        constexpr float CODE_KEYS_Y = 566.0f, CODE_KEYS_CELL = 28.0f;
         constexpr uint64_t OPEN_DELAY_MS = 120, FADE_IN_MS = 220, FADE_OUT_MS = 110, BACK_PRESS_MS = 200, REDRAW_MS = 250;
         constexpr uint64_t REPEAT_DELAY_MS = 380, REPEAT_MS = 90;
 
@@ -157,16 +171,33 @@ namespace mp::menu
         constexpr int32_t GO_NONE = -2, GO_STORY = -1;
         std::atomic<int32_t> g_hostGo{ GO_NONE };
         std::atomic<uint64_t> g_hostGoAt{ 0 };
+        // Host: taken from the HUB to the options screen (node 99), where its lobby is drawn over the game's own
+        // animated cloth; back to the HUB to start what was chosen there.
+        std::atomic<bool> g_hostAway{ false };
         int g_levelPick = -1;  // the level shown on the lobby's LEVEL row (an index of the game's levels)
         bool g_cutsceneHold = false;  // game thread: at a cutscene's start (lobby::HoldAtCutscene) since the last other node
+        // Game thread: a level is running (gameplay, node 638, since its load). Its pause and other in-level menus
+        // return to the level through node 630 (InGame, RESUME): that is not a load to wait for. Cleared where a level
+        // ends (the end screens' exits, the leaving nodes, the HUB, the main menu) and where a level is started.
+        bool g_levelRunning = false;
+        int g_endFollow = -1;  // game thread: a client without a lobby, the host's level to load from the HUB
         std::atomic<bool> g_pickerHost{ false };
+        bool ScreenChanging(PPCContext& ctx, uint8_t* base)
+        {
+            PPCContext call = ctx;
+            sub_821FB4F0(call, base);
+            call.r4.u64 = 6;
+            sub_821FA440(call, base);
+            return call.r3.u32 >= 0x40000000 && (PPC_LOAD_U8(call.r3.u32 + FRONTEND_FLAGS) & 0x80);
+        }
+
         void OpenPicker(bool host);
         std::atomic<uint32_t> g_node{ UINT32_MAX };
-        std::atomic<bool> g_panelShown{ false };  // the HUB panel is on screen
 
         // Render thread.
         Screen g_screen = Screen::Root;
         int g_row = 0;
+        std::vector<int> g_lobbySlots;  // the slots of the lobby's player rows when g_row was last placed
         bool g_portuguese = false;
         std::string g_field;      // the code, password or name being typed
         size_t g_cursor = 0;
@@ -174,6 +205,11 @@ namespace mp::menu
         std::string g_joinTarget;  // what the password is for (a code or an address)
         std::string g_message;
         Screen g_afterMessage = Screen::Root;
+        Screen g_returnTo = Screen::FindMode;  // where a failed join goes back to (the join field keeps its text)
+        bool g_sentPassword = false;           // the last join sent a password (a refusal then means a wrong one)
+        bool g_showCode = true;                // the host's code is shown (BACK hides it; shown again at each opening)
+        std::string g_copyNote;                // "COPIED" / "COULD NOT COPY" after COPY CODE, for a moment
+        uint64_t g_copyNoteUntil = 0;
         uint16_t g_previousButtons = 0, g_heldButton = 0;
         uint64_t g_heldSince = 0, g_lastRepeat = 0;
         uint64_t g_openedAt = 0, g_closedAt = 0, g_lastDraw = 0;
@@ -186,7 +222,7 @@ namespace mp::menu
         const Palette* g_palette = &CLOTH;
 
         // The mouse / touch: what each part of the screen does, as last drawn (virtual units).
-        enum class Hit : uint8_t { Row, RowLeft, RowRight, Back, Accept, Key, Erase, Confirm, Panel, Anywhere, Look, Up, Down, GameLeft, GameRight };
+        enum class Hit : uint8_t { Row, RowLeft, RowRight, Back, Accept, Key, Erase, Confirm, Anywhere, Look, Up, Down, GameLeft, GameRight, Paste, Reveal, Copy, Kick };
         struct HitZone
         {
             float x0, y0, x1, y1;
@@ -198,9 +234,66 @@ namespace mp::menu
         uint32_t g_mouseMoves = 0, g_mouseClicks = 0;
         std::u32string g_tapped;  // letters clicked on the screen's keys
 
-        constexpr const char* CODE_LETTERS = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
         constexpr const char* PASSWORD_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-        constexpr size_t SHORT_CODE_LENGTH = 7, CODE_LENGTH = 10, PASSWORD_LENGTH = 12, NAME_LENGTH = 12;  // codes, names: mp_lobby.h
+        // The join field takes a code or an IP (mp_code.h): up to 64 characters. Names: 12 (mp_lobby.h).
+        constexpr size_t JOIN_LENGTH = 64, PASSWORD_LENGTH = 12, NAME_LENGTH = 12;
+        constexpr float JOIN_CELL = 40.0f;  // the join field's lines (two at most)
+
+        // The texts of the menu's new and rewritten screens (settings::Tr: the game's language).
+        constexpr settings::UiText TXT_JOIN_TITLE = { "PASTE A CODE OR AN IP", "COLE UM CÓDIGO OU UM IP", "COLLEZ UN CODE OU UNE IP",
+                                                      "CODE ODER IP EINFUEGEN", "PEGA UN CÓDIGO O UNA IP", "INCOLLA UN CODICE O UN IP",
+                                                      "PLAK EEN CODE OF EEN IP" };
+        constexpr settings::UiText TXT_JOIN_ABOUT = {
+            "Type or paste the host's code, or its IP (with the dots)", "Digite ou cole o código do host, ou o IP dele (com os pontos)",
+            "Tapez ou collez le code de l'hote, ou son IP (avec les points)", "Code oder IP des Hosts eingeben oder einfuegen (mit den Punkten)",
+            "Escribe o pega el código del host, o su IP (con los puntos)", "Scrivi o incolla il codice dell'host, o il suo IP (con i punti)",
+            "Typ of plak de code van de host, of zijn IP (met de punten)" };
+        constexpr settings::UiText TXT_JOIN_EMPTY = { "TYPE A CODE OR AN IP", "DIGITE UM CÓDIGO OU UM IP", "TAPEZ UN CODE OU UNE IP",
+                                                      "CODE ODER IP EINGEBEN", "ESCRIBE UN CÓDIGO O UNA IP", "SCRIVI UN CODICE O UN IP",
+                                                      "TYP EEN CODE OF EEN IP" };
+        constexpr settings::UiText TXT_JOIN_NODOTS = {
+            "THE IP NEEDS ITS DOTS: FOUR NUMBERS WITH DOTS", "O IP PRECISA DOS PONTOS: QUATRO NÚMEROS COM PONTOS",
+            "L'IP A BESOIN DE SES POINTS: QUATRE NOMBRES AVEC DES POINTS", "DIE IP BRAUCHT IHRE PUNKTE: VIER ZAHLEN MIT PUNKTEN",
+            "LA IP NECESITA SUS PUNTOS: CUATRO NÚMEROS CON PUNTOS", "L'IP VUOLE I SUOI PUNTI: QUATTRO NUMERI CON PUNTI",
+            "HET IP-ADRES HEEFT PUNTEN NODIG: VIER GETALLEN MET PUNTEN" };
+        constexpr settings::UiText TXT_JOIN_NEWER = {
+            "THIS CODE IS FROM A NEWER VERSION: UPDATE THE GAME", "ESTE CODIGO E DE UMA VERSAO MAIS NOVA: ATUALIZE O JOGO",
+            "CE CODE VIENT D'UNE VERSION PLUS RECENTE: METTEZ LE JEU A JOUR", "DIESER CODE IST VON EINER NEUEREN VERSION: SPIEL AKTUALISIEREN",
+            "ESTE CÓDIGO ES DE UNA VERSIÓN NUEVA: ACTUALIZA EL JUEGO", "QUESTO CODICE E' DI UNA VERSIONE PIU' NUOVA: AGGIORNA IL GIOCO",
+            "DEZE CODE IS VAN EEN NIEUWERE VERSIE: WERK HET SPEL BIJ" };
+        constexpr settings::UiText TXT_JOIN_BAD = { "NOT A VALID CODE OR IP", "NAO E UM CODIGO NEM UM IP VALIDO", "CE N'EST NI UN CODE NI UNE IP VALIDE",
+                                                    "KEIN GUELTIGER CODE UND KEINE GUELTIGE IP", "NO ES UN CÓDIGO NI UNA IP VÁLIDOS",
+                                                    "NON E' UN CODICE NE' UN IP VALIDO", "GEEN GELDIGE CODE OF IP" };
+        constexpr settings::UiText TXT_NO_ANSWER = {
+            "No answer. Check that the VPN is connected on both computers and that the firewall lets UDP 47810 through.",
+            "Sem resposta. Confira se a VPN esta conectada nos dois computadores e se o firewall deixa passar UDP 47810.",
+            "Pas de reponse. Verifiez que le VPN est connecte sur les deux ordinateurs et que le pare-feu laisse passer UDP 47810.",
+            "Keine Antwort. Pruefen Sie, ob das VPN auf beiden Computern verbunden ist und die Firewall UDP 47810 durchlaesst.",
+            "Sin respuesta. Comprueba que la VPN está conectada en los dos equipos y que el cortafuegos deja pasar UDP 47810.",
+            "Nessuna risposta. Controlla che la VPN sia connessa su entrambi i computer e che il firewall lasci passare UDP 47810.",
+            "Geen antwoord. Controleer of de VPN op beide computers verbonden is en of de firewall UDP 47810 doorlaat." };
+        constexpr settings::UiText TXT_WRONG_PASSWORD = { "WRONG PASSWORD", "SENHA ERRADA", "MOT DE PASSE INCORRECT", "FALSCHES PASSWORT",
+                                                          "CLAVE INCORRECTA", "PASSWORD ERRATA", "FOUT WACHTWOORD" };
+        constexpr settings::UiText TXT_VERSION = {
+            "DIFFERENT VERSION: THE HOST PLAYS ANOTHER VERSION OF THE GAME", "VERSAO DIFERENTE: O HOST JOGA OUTRA VERSAO",
+            "VERSION DIFFERENTE: L'HOTE JOUE UNE AUTRE VERSION", "ANDERE VERSION: DER HOST SPIELT EINE ANDERE VERSION",
+            "VERSIÓN DISTINTA: EL HOST JUEGA OTRA VERSIÓN", "VERSIONE DIVERSA: L'HOST GIOCA UN'ALTRA VERSIONE",
+            "ANDERE VERSIE: DE HOST SPEELT EEN ANDERE VERSIE" };
+        constexpr settings::UiText TXT_COPY = { "COPY CODE", "COPIAR CÓDIGO", "COPIER LE CODE", "CODE KOPIEREN", "COPIAR CÓDIGO",
+                                                "COPIA CODICE", "CODE KOPIEREN" };
+        constexpr settings::UiText TXT_COPIED = { "COPIED", "COPIADO", "COPIE", "KOPIERT", "COPIADO", "COPIATO", "GEKOPIEERD" };
+        constexpr settings::UiText TXT_COPY_FAILED = { "COULD NOT COPY", "NAO FOI POSSIVEL COPIAR", "COPIE IMPOSSIBLE",
+                                                       "KOPIEREN FEHLGESCHLAGEN", "NO SE PUDO COPIAR", "COPIA NON RIUSCITA", "KOPIEREN MISLUKT" };
+        constexpr settings::UiText TXT_SHOW_CODE = { "SHOW CODE", "MOSTRAR CÓDIGO", "AFFICHER LE CODE", "CODE ZEIGEN", "MOSTRAR CÓDIGO",
+                                                     "MOSTRA CODICE", "CODE TONEN" };
+        constexpr settings::UiText TXT_HIDE_CODE = { "HIDE CODE", "OCULTAR CÓDIGO", "MASQUER LE CODE", "CODE VERBERGEN", "OCULTAR CÓDIGO",
+                                                     "NASCONDI CODICE", "CODE VERBERGEN" };
+        constexpr settings::UiText TXT_CODE_HIDDEN = { "CODE HIDDEN", "CÓDIGO OCULTO", "CODE CACHE", "CODE VERBORGEN", "CÓDIGO OCULTO",
+                                                       "CODICE NASCOSTO", "CODE VERBORGEN" };
+        constexpr settings::UiText TXT_CODE_LABEL = { "Code ", "Código ", "Code ", "Code ", "Código ", "Codice ", "Code " };
+        constexpr settings::UiText TXT_PASTE = { "PASTE", "COLAR", "COLLER", "EINFUEGEN", "PEGAR", "INCOLLA", "PLAKKEN" };
+        constexpr settings::UiText TXT_CONNECTING = { "Connecting...", "Conectando...", "Connexion...", "Verbinden...", "Conectando...",
+                                                      "Connessione...", "Verbinden..." };
 
         const char* T(const char* en, const char* pt) { return g_portuguese ? pt : en; }
 
@@ -380,7 +473,7 @@ namespace mp::menu
             case Screen::HostMode: return T("HOST GAME", "CRIAR PARTIDA");
             case Screen::FindMode: return T("FIND GAME", "ENCONTRAR PARTIDA");
             case Screen::Servers: return T("SERVER LIST", "LISTA DE PARTIDAS");
-            case Screen::Code: return T("ENTER CODE", "DIGITAR CÓDIGO");
+            case Screen::Code: return settings::Tr(TXT_JOIN_TITLE);
             case Screen::Password:
             case Screen::HostPassword: return T("PASSWORD", "SENHA");
             case Screen::Name: return T("YOUR NAME", "SEU NOME");
@@ -390,21 +483,15 @@ namespace mp::menu
             }
         }
 
-        // The field being typed: the code as XXXX-XXX (XXXXX-XXXXX once it has more than 7 letters), the
-        // password or the name as is; '_' where letters are missing, the one under the cursor in the selected colour.
-        void DrawField(const View& v, const Palette& pal, float y, bool code)
+        // The password or the name being typed: as is, '_' where letters are missing, the one under the cursor in the
+        // selected colour.
+        void DrawField(const View& v, const Palette& pal, float y)
         {
-            size_t length = code ? (g_field.size() > SHORT_CODE_LENGTH ? CODE_LENGTH : SHORT_CODE_LENGTH) : std::max(g_field.size() + 1, size_t(6));
-            length = std::min(length, code ? CODE_LENGTH : PASSWORD_LENGTH);
-            float cell = 46.0f, pitch = 36.0f, dash = code ? 26.0f : 0.0f;
-            float total = length * pitch + dash, x = VIRTUAL_W * 0.5f - total * 0.5f;
+            size_t length = std::min(std::max(g_field.size() + 1, size_t(6)), PASSWORD_LENGTH);
+            float cell = 46.0f, pitch = 36.0f;
+            float total = length * pitch, x = VIRTUAL_W * 0.5f - total * 0.5f;
             for (size_t i = 0; i < length; i++)
             {
-                if (code && i == (length == SHORT_CODE_LENGTH ? 4u : 5u))
-                {
-                    Draw(v, FontId::Large, "-", x + dash * 0.5f, y, cell, pal.info, 0.5f);
-                    x += dash;
-                }
                 std::string c = i < g_field.size() ? std::string(1, g_field[i]) : "_";
                 Draw(v, FontId::Large, c, x + pitch * 0.5f, y, cell, i == g_cursor ? pal.selected : i < g_field.size() ? pal.normal : pal.info, 0.5f);
                 x += pitch;
@@ -412,46 +499,75 @@ namespace mp::menu
         }
         constexpr float FIELD_CELL = 46.0f;
 
-        // The field's letters and length (the screen typing it).
-        const char* FieldLetters() { return g_screen == Screen::Code ? CODE_LETTERS : PASSWORD_LETTERS; }
-        size_t FieldMaximum()
+        // The join field (Code): a code or an IP, shown in up to two lines (shrunk past that), its cursor at the end.
+        void DrawJoinField(const View& v, const Palette& pal, float y)
         {
-            return g_screen == Screen::Code ? CODE_LENGTH : g_screen == Screen::Name ? NAME_LENGTH : PASSWORD_LENGTH;
+            std::vector<std::string> lines = Wrap(g_field + "_", FontId::Large, JOIN_CELL, 980.0f);
+            for (size_t i = 0; i < lines.size() && i < 2; i++)
+            {
+                bool last = i + 1 == lines.size() || i == 1;
+                Draw(v, FontId::Large, lines[i], VIRTUAL_W * 0.5f, y, JOIN_CELL, last ? pal.selected : pal.normal, 0.5f, 980.0f);
+                y += JOIN_CELL + 4.0f;
+            }
         }
 
-        // A character as the field takes it: upper case, and in a code O / I / L as 0 / 1 (0 if it takes none).
+        // Punctuation keys (DOT, COLON) are on the join field's keyboard only; every keyboard call takes the same flag.
+        bool Punctuation() { return g_screen == Screen::Code; }
+
+        // The field's length (the screen typing it).
+        size_t FieldMaximum()
+        {
+            return g_screen == Screen::Code ? JOIN_LENGTH : g_screen == Screen::Name ? NAME_LENGTH : PASSWORD_LENGTH;
+        }
+
+        // A character as the field takes it (0 if it takes none). The join field: upper case letters, digits, '.' and ':',
+        // and O / I / L as 0 / 1 (codes have none of them). The others: letters and digits.
         char FieldChar(char32_t c)
         {
+            if (c >= 128)
+                return 0;
             char ch = char(toupper(int(c)));
-            if (FieldLetters() == CODE_LETTERS)
+            if (g_screen == Screen::Code)
+            {
                 ch = ch == 'O' ? '0' : ch == 'I' || ch == 'L' ? '1' : ch;
-            return c < 128 && strchr(FieldLetters(), ch) ? ch : 0;
+                return isalnum(uint8_t(ch)) || ch == '.' || ch == ':' ? ch : 0;
+            }
+            return ch && strchr(PASSWORD_LETTERS, ch) ? ch : 0;
         }
 
         // The keys (NEW GAME's name entry keyboard) from `top`; a key that does nothing now is dimmed.
         void DrawKeys(const View& v, float top)
         {
-            bool full = g_field.size() >= FieldMaximum(), empty = g_field.empty();
+            bool full = g_field.size() >= FieldMaximum(), empty = g_field.empty(), punctuation = Punctuation();
             keyboard::Draw(g_canvas, v.s, v.ox, v.oy, top, g_key, g_portuguese,
                            [&](char32_t c) {
                                return c == keyboard::ERASE || c == keyboard::DONE ? !empty : !full && FieldChar(c) != 0;
                            },
                            [&](int key, float x0, float y0, float x1, float y1) {
-                               char32_t c = keyboard::Keys()[size_t(key)].c;
+                               char32_t c = keyboard::Keys(punctuation)[size_t(key)].c;
                                AddZone(x0, y0, x1, y1, c == keyboard::ERASE ? Hit::Erase : c == keyboard::DONE ? Hit::Confirm : Hit::Key, int(c));
-                           });
+                           },
+                           punctuation);
         }
 
-        // X ERASE / DONE Y as the name entry's, over the options screen's own B BACK / SELECT A.
-        void DrawTypingHints(const View& v, const Palette& pal)
+        // X ERASE / DONE Y as the name entry's, over the options screen's own B BACK / SELECT A. The join field has
+        // PASTE (LB) in the middle.
+        void DrawTypingHints(const View& v, const Palette& pal, bool paste = false)
         {
-            constexpr float Y = 592.0f, CELL = 36.0f, LEFT = 262.0f, RIGHT = 1012.0f;
+            constexpr float Y = KEYS_Y, CELL = KEYS_CELL, LEFT = KEYS_LEFT, RIGHT = KEYS_RIGHT;
             std::string erase = std::string("\xC2\xB3 ") + T("ERASE", "APAGAR"), done = std::string(T("DONE", "PRONTO")) + " \xC2\xB4";
             float end = Draw(v, FontId::Large, erase, LEFT, Y, CELL, pal.normal);
             AddZone(LEFT - 10.0f, Y - 6.0f, end + 10.0f, Y + CELL + 6.0f, Hit::Erase);
             float start = RIGHT - Width(FontId::Large, done, CELL);
             Draw(v, FontId::Large, done, RIGHT, Y, CELL, pal.normal, 1.0f);
             AddZone(start - 10.0f, Y - 6.0f, RIGHT + 10.0f, Y + CELL + 6.0f, Hit::Confirm);
+            if (paste)
+            {
+                std::string text = std::string("\xC2\xBE ") + settings::Tr(TXT_PASTE);  // ICON_LB
+                float half = Width(FontId::Large, text, CELL) * 0.5f, cx = VIRTUAL_W * 0.5f;
+                Draw(v, FontId::Large, text, cx, Y, CELL, pal.normal, 0.5f);
+                AddZone(cx - half - 16.0f, Y - 6.0f, cx + half + 16.0f, Y + CELL + 6.0f, Hit::Paste);
+            }
         }
 
         void DrawHelp(const View& v, const Palette& pal, const std::vector<std::string>& lines, float y = HELP_Y)
@@ -495,7 +611,7 @@ namespace mp::menu
                 Draw(v, FontId::Small, RosterName(p), nameX, y, cell, style, 0.0f, right - nameX - sideW - ROSTER_GAP);
                 Draw(v, FontId::Small, side, right, y, cell, style, 1.0f, sideW);
                 if (host && p.slot != 0)
-                    AddZone(left - 20.0f, y - 6.0f, right + 20.0f, y + cell + 6.0f, Hit::Row, int(i), true);
+                    AddZone(left - 20.0f, y - 6.0f, right + 20.0f, y + cell + 6.0f, Hit::Kick, int(i), true);
                 else if (p.me)  // the player's own row: left / right half change its colour
                 {
                     float mid = (left + right) * 0.5f;
@@ -559,6 +675,15 @@ namespace mp::menu
             return g_levelPick;
         }
 
+        // The copy and show texts (the copied / failed note replaces COPY CODE for a moment).
+        std::string CopyLabel()
+        {
+            if (!g_copyNote.empty() && plat::TickCountMs() < g_copyNoteUntil)
+                return g_copyNote;
+            return settings::Tr(TXT_COPY);
+        }
+        std::string ShowLabel() { return settings::Tr(g_showCode ? TXT_HIDE_CODE : TXT_SHOW_CODE); }
+
         std::string LobbyRowText(int row)
         {
             lobby::Options o = lobby::GetOptions();
@@ -608,12 +733,42 @@ namespace mp::menu
 
         // A field typed on the cloth (the code, a password, the name): what it is, the field, the keys and the
         // hints, as NEW GAME's name entry.
-        void DrawTyping(const View& v, const Palette& pal, const std::string& about, bool code)
+        void DrawTyping(const View& v, const Palette& pal, const std::string& about)
         {
             Draw(v, FontId::Small, about, VIRTUAL_W * 0.5f, SUB_Y + 4.0f, SUB_CELL, pal.help, 0.5f, 980.0f);
-            DrawField(v, pal, ROWS_Y - 40.0f, code);
+            DrawField(v, pal, ROWS_Y - 40.0f);
             DrawKeys(v, ROWS_Y + 26.0f);
             DrawTypingHints(v, pal);
+        }
+
+        // The join field: its text in two lines at most, the keys under them (two lines take the keys lower).
+        void DrawJoin(const View& v, const Palette& pal)
+        {
+            Draw(v, FontId::Small, settings::Tr(TXT_JOIN_ABOUT), VIRTUAL_W * 0.5f, SUB_Y + 4.0f, SUB_CELL, pal.help, 0.5f, 980.0f);
+            DrawJoinField(v, pal, ROWS_Y - 50.0f);
+            DrawKeys(v, ROWS_Y + 56.0f);
+            DrawTypingHints(v, pal, true);
+        }
+
+        // The host's code: the line of the code (or CODE HIDDEN). `y` is the line's top; the code line is drawn at `y`, centred.
+        // The keys (DrawCodeKeys) are drawn by the screens.
+        void DrawCodeLine(const View& v, const Palette& pal, float y, float cell)
+        {
+            std::string line = g_showCode ? settings::Tr(TXT_CODE_LABEL) + lobby::InviteCode() : settings::Tr(TXT_CODE_HIDDEN);
+            Draw(v, FontId::Small, line, VIRTUAL_W * 0.5f, y, cell, pal.help, 0.5f, 980.0f);  // help: the light colour
+        }
+
+        // The code keys (no rows), as the game's extra keys: SELECT (ICON_BACK) SHOW / HIDE CODE on the left, COPY CODE
+        // RB (ICON_RB) on the right (the copied note replaces COPY CODE for a moment). A click on a label works too.
+        void DrawCodeKeys(const View& v, const Palette& pal)
+        {
+            std::string show = std::string("\xC2\xB5 ") + ShowLabel();  // ICON_BACK
+            std::string copy = CopyLabel() + " \xC2\xB8";               // ICON_RB
+            float end = Draw(v, FontId::Large, show, KEYS_LEFT, CODE_KEYS_Y, CODE_KEYS_CELL, pal.normal, 0.0f, 360.0f);
+            AddZone(KEYS_LEFT - 10.0f, CODE_KEYS_Y - 6.0f, end + 10.0f, CODE_KEYS_Y + CODE_KEYS_CELL + 6.0f, Hit::Reveal);
+            float start = KEYS_RIGHT - std::min(Width(FontId::Large, copy, CODE_KEYS_CELL), 360.0f);
+            Draw(v, FontId::Large, copy, KEYS_RIGHT, CODE_KEYS_Y, CODE_KEYS_CELL, pal.normal, 1.0f, 360.0f);
+            AddZone(start - 10.0f, CODE_KEYS_Y - 6.0f, KEYS_RIGHT + 10.0f, CODE_KEYS_Y + CODE_KEYS_CELL + 6.0f, Hit::Copy);
         }
 
         void RasterizeFull(const View& v, int width, int height)
@@ -687,42 +842,43 @@ namespace mp::menu
                 break;
             }
             case Screen::Code:
-                DrawTyping(v, pal, T("The host's code (in its HUB panel)", "O código do host (no painel do HUB dele)"), true);
+                DrawJoin(v, pal);
                 break;
             case Screen::Password:
-                DrawTyping(v, pal, T("This game has a password", "Esta partida tem senha"), false);
+                DrawTyping(v, pal, T("This game has a password", "Esta partida tem senha"));
                 break;
             case Screen::Name:
-                DrawTyping(v, pal, T("Your name in the games online (A-Z, 0-9, up to 12)", "O seu nome nas partidas online (A-Z, 0-9, até 12)"), false);
+                DrawTyping(v, pal, T("Your name in the games online (A-Z, 0-9, up to 12)", "O seu nome nas partidas online (A-Z, 0-9, até 12)"));
                 break;
             case Screen::Waiting:
             {
                 lobby::State state = lobby::GetState();
+                // With many players the roster's lines get closer, so it stays above the code keys and the help.
+                constexpr float ROSTER_SPAN = 296.0f;
+                float rosterPitch = std::min(LIST_PITCH, ROSTER_SPAN / float(std::max(size_t(1), lobby::Players().size())));
+                float rosterCell = std::min(LIST_CELL, rosterPitch - 6.0f);
                 if (state == lobby::State::Joining)
                 {
-                    Draw(v, FontId::Small, std::string(T("Connecting to ", "Conectando a ")) + lobby::Address() + "...", VIRTUAL_W * 0.5f, ROWS_Y,
-                         SUB_CELL, pal.help, 0.5f, 980.0f);
+                    Draw(v, FontId::Small, settings::Tr(TXT_CONNECTING), VIRTUAL_W * 0.5f, ROWS_Y, SUB_CELL, pal.help, 0.5f, 980.0f);
                 }
                 else
                 {
-                    Draw(v, FontId::Small, std::string(T("Code ", "Código ")) + lobby::InviteCode(), VIRTUAL_W * 0.5f, SUB_Y, SUB_CELL, pal.help, 0.5f,
-                         980.0f);
-                    DrawRoster(v, pal, ROWS_Y, false);
+                    DrawCodeKeys(v, pal);
+                    DrawCodeLine(v, pal, SUB_Y, SUB_CELL);
+                    DrawRoster(v, pal, ROWS_Y, false, nullptr, rosterCell, rosterPitch);
                     DrawHelp(v, pal, { lobby::HostInGame() ? T("The host is in a level: you join the next one it starts.",
                                                                "O host está numa fase: você entra na próxima que ele começar.")
-                                                           : T("Waiting for the host to start a level...", "Esperando o host começar uma fase...") });
+                                                           : T("Waiting for the host to start a level...", "Esperando o host começar uma fase...") }, HELP_Y - 16.0f);  // a little up, clear of the code keys
                 }
                 if (lobby::GetState() == lobby::State::Joined)
                 {
                     std::string look = std::string("\xC2\xB4 ") + T("SKIN AND COLOR", "SKIN E COR");
                     // Under the players (the waiting text is at the help's place).
-                    float y = ROWS_Y + float(lobby::Players().size()) * LIST_PITCH + 24.0f;
+                    float y = ROWS_Y + float(lobby::Players().size()) * rosterPitch + 16.0f;
                     float right = Draw(v, FontId::Small, look, VIRTUAL_W * 0.5f, y, SUB_CELL, pal.selected, 0.5f, 600.0f);
                     float left = VIRTUAL_W - right;
                     AddZone(left - 20.0f, y - 6.0f, right + 20.0f, y + SUB_CELL + 6.0f, Hit::Look);
                 }
-                DrawHelp(v, pal, { lobby::GetState() == lobby::State::Joined ? T("Left / right: your color    B: leave", "Esquerda / direita: sua cor    B: sair")
-                                                                             : T("B: leave", "B: sair") }, HELP_Y + 40.0f);
                 break;
             }
             case Screen::Message:
@@ -746,53 +902,36 @@ namespace mp::menu
             float y = box.Top();
             Draw(v, FontId::Large, title, VIRTUAL_W * 0.5f, y, TITLE, pal.title, 0.5f, box.Room(y, TITLE));
             y += TITLE + 16.0f;
-            DrawField(v, pal, y, false);
+            DrawField(v, pal, y);
             y += FIELD_CELL + 20.0f;
             DrawKeys(v, y);
             y += keysH + 16.0f;
             DrawBoxFooter(v, box, y, back, note, pal.help, pal.info);
         }
 
-        // The main menu's cloth over the whole screen (art::ComposeBackdrop), made again only at another size.
-        void DrawCloth(const View& v, int width, int height)
-        {
-            static art::Image cloth;
-            if (cloth.w != width || cloth.h != height)
-            {
-                cloth.w = width, cloth.h = height;
-                cloth.px = art::ComposeBackdrop(width, height, v.s);
-                art::ClearCache();  // its scaled copies of the art are not needed again
-            }
-            g_canvas.Blit(cloth, 0, 0);
-        }
-
-        // Host, at the HUB: its own menu in place of the game's HUB menu (nothing of it shows), laid out as the other
-        // MULTIPLAYER screens on the main menu's cloth: the code, the players, CONTINUE STORY / LEVEL and the session's
+        // Host: its lobby in place of the game's HUB menu, over the emptied options screen (the game's animated
+        // cloth) as the other MULTIPLAYER screens: the code, the players, CONTINUE STORY / LEVEL and the session's
         // options. With many players the lines get closer so everything fits above the help.
         void RasterizeLobby(const View& v, int width, int height)
         {
-            DrawCloth(v, width, height);
             const Palette& pal = CLOTH;
             if (g_screen == Screen::HostPassword)
             {
                 RasterizeHostPassword(v, DIMMED);
                 return;
             }
-            constexpr float NET = 22.0f, TOP = ROWS_Y - 20.0f, BOTTOM = HELP_Y - 12.0f;
+            constexpr float NET = 22.0f, TOP = ROWS_Y - 20.0f, BOTTOM = CODE_KEYS_Y - 8.0f;
             std::vector<lobby::Player> list = lobby::Players();
             int players = int(list.size());
-            std::string code = lobby::InviteCode(), local = lobby::LocalCode();
-            std::string codeLine = std::string(T("Code ", "Código ")) + code +
-                                   (code != local ? std::string(T("   LAN ", "   rede local ")) + local : "   " + lobby::Address());
             Draw(v, FontId::Large, "MULTIPLAYER", VIRTUAL_W * 0.5f, TITLE_Y, TITLE_CELL, pal.title, 0.5f, 980.0f);
-            Draw(v, FontId::Small, codeLine, VIRTUAL_W * 0.5f, SUB_Y, SUB_CELL, pal.info, 0.5f, 980.0f);
+            DrawCodeLine(v, pal, SUB_Y, SUB_CELL);
             Draw(v, FontId::Small, lobby::InternetText(g_portuguese), VIRTUAL_W * 0.5f, SUB_Y + SUB_CELL + 6.0f, NET, pal.help, 0.5f, 980.0f);
             // The players, then the rows (in the larger font, as the other screens' rows).
-            float listPitch = std::clamp((BOTTOM - TOP) * 0.4f / std::max(players, 1), 28.0f, LIST_PITCH);
+            float listPitch = std::clamp((BOTTOM - TOP) * 0.4f / std::max(players, 1), 22.0f, LIST_PITCH);
             float listCell = std::min(LIST_CELL, listPitch - 6.0f);
             DrawRoster(v, pal, TOP, true, nullptr, listCell, listPitch);
             float y = TOP + players * listPitch + 10.0f;
-            float pitch = std::clamp((BOTTOM - y) / float(LOBBY_ROWS), 32.0f, ROW_PITCH), cell = std::min(ROW_CELL, pitch - 8.0f);
+            float pitch = std::clamp((BOTTOM - y - (g_row < players && !list[size_t(g_row)].me ? 30.0f : 0.0f)) / float(LOBBY_ROWS), 28.0f, ROW_PITCH), cell = std::min(ROW_CELL, pitch - 8.0f);
             float cx = VIRTUAL_W * 0.5f;
             for (int row = 0; row < LOBBY_ROWS; row++)
             {
@@ -815,13 +954,10 @@ namespace mp::menu
                     AddZone(left - 20.0f, y - 6.0f, right + 20.0f, y + cell + 6.0f, Hit::Row, players + row, row == ROW_CLOSE);
                 y += pitch;
             }
-            std::string help = g_row < players ? (list[size_t(g_row)].me ? T("Left / right: your color", "Esquerda / direita: sua cor") : T("A: kick", "A: expulsar"))
-                             : g_row == players + ROW_STORY ? T("A: play the next level with everybody", "A: jogar a próxima fase com todos")
-                             : g_row == players + ROW_LEVEL ? T("Left / right: a level you finished   A: play it with everybody",
-                                                                "Esquerda / direita: uma fase que você já passou   A: jogar com todos")
-                             : g_row == players + ROW_CLOSE ? T("A: close the session (the HUB goes on alone)", "A: encerrar a sessão (o HUB segue sozinho)")
-                                                            : T("A / left / right: change", "A / esquerda / direita: mudar");
-            DrawHelp(v, pal, { help });
+            // No help lines, as the game's menus; only A on another player needs saying (it kicks).
+            if (g_row < players && !list[size_t(g_row)].me)
+                DrawHelp(v, pal, { std::string("\xC2\xB4 ") + T("KICK", "EXPULSAR") }, CODE_KEYS_Y - 30.0f);
+            DrawCodeKeys(v, pal);
         }
 
         // A client's menu in a level, over the game (which goes on).
@@ -848,55 +984,6 @@ namespace mp::menu
                 y += ROW_PITCH;
             }
             DrawBoxFooter(v, box, y + 8.0f, back, "", pal.help, pal.info);
-        }
-
-        // The HUB panel, at the top right: as wide and as high as its lines (the code, the internet's
-        // state, the players and their ping), kept inside its frame.
-        constexpr float PANEL_R = 1268.0f, PANEL_T = 8.0f;
-        constexpr float PANEL_TITLE = 24.0f, PANEL_CODE = 26.0f, PANEL_NET = 18.0f, PANEL_NAME = 22.0f, PANEL_PING = 20.0f, PANEL_PITCH = 26.0f;
-
-        void RasterizePanel(const View& v)
-        {
-            const Palette& pal = DIMMED;
-            std::vector<lobby::Player> players = lobby::Players();
-            std::string title = "MULTIPLAYER " + std::to_string(players.size()) + "/" + std::to_string(lobby::GetOptions().maxPlayers);
-            std::string code = lobby::InviteCode(), hint = "\xC2\xB5 LOBBY";
-            std::vector<std::string> net = Wrap(lobby::InternetText(g_portuguese), FontId::Small, PANEL_NET, 300.0f);
-            auto name = [](const lobby::Player& p) { return std::to_string(p.slot + 1) + " " + p.name; };
-            auto ping = [](const lobby::Player& p) { return p.slot ? std::to_string(p.pingMs) + " ms" : std::string(); };
-            float contentW = std::max({ Width(FontId::Small, title, PANEL_TITLE), Width(FontId::Small, code, PANEL_CODE), Width(FontId::Small, hint, PANEL_NAME) });
-            for (const std::string& line : net)
-                contentW = std::max(contentW, Width(FontId::Small, line, PANEL_NET));
-            for (const lobby::Player& p : players)
-                contentW = std::max(contentW, Width(FontId::Small, name(p), PANEL_NAME) + 16.0f + Width(FontId::Small, ping(p), PANEL_PING));
-            contentW = std::clamp(contentW, 220.0f, 340.0f);
-            float contentH = PANEL_TITLE + 8.0f + PANEL_CODE + 6.0f + net.size() * (PANEL_NET + 4.0f) + 8.0f + players.size() * PANEL_PITCH + 6.0f + PANEL_NAME;
-            Box box = FitBox(contentW, contentH, PANEL_R, 1.0f, PANEL_T);
-            DrawBox(v, box);
-            AddZone(box.x0, box.y0, box.x1, box.y1, Hit::Panel);
-            float y = box.Top();
-            Draw(v, FontId::Small, title, box.Left(y, PANEL_TITLE), y, PANEL_TITLE, pal.title, 0.0f, box.Room(y, PANEL_TITLE));
-            y += PANEL_TITLE + 8.0f;
-            Draw(v, FontId::Small, code, box.Left(y, PANEL_CODE), y, PANEL_CODE, pal.selected, 0.0f, box.Room(y, PANEL_CODE));
-            y += PANEL_CODE + 6.0f;
-            for (const std::string& line : net)
-            {
-                Draw(v, FontId::Small, line, box.Left(y, PANEL_NET), y, PANEL_NET, pal.help, 0.0f, box.Room(y, PANEL_NET));
-                y += PANEL_NET + 4.0f;
-            }
-            y += 8.0f;
-            for (const lobby::Player& p : players)
-            {
-                float left = box.Left(y, PANEL_NAME), right = box.Right(y, PANEL_NAME);
-                std::string ms = ping(p);
-                float msW = ms.empty() ? 0.0f : std::min(Width(FontId::Small, ms, PANEL_PING), (right - left) * 0.4f);
-                Draw(v, FontId::Small, name(p), left, y, PANEL_NAME, pal.normal, 0.0f, right - left - (ms.empty() ? 0.0f : msW + 16.0f));
-                if (!ms.empty())
-                    Draw(v, FontId::Small, ms, right, y + (PANEL_NAME - PANEL_PING) * 0.5f, PANEL_PING, pal.info, 1.0f, msW);
-                y += PANEL_PITCH;
-            }
-            y += 6.0f;
-            Draw(v, FontId::Small, hint, box.Left(y, PANEL_NAME), y, PANEL_NAME, pal.help, 0.0f, box.Room(y, PANEL_NAME));
         }
 
         View MakeView(int width, int height)
@@ -965,7 +1052,7 @@ namespace mp::menu
             if (!zone)
                 return 0;
             int before = g_row;
-            if ((zone->hit == Hit::Row || zone->hit == Hit::RowLeft || zone->hit == Hit::RowRight) && g_row != zone->index)
+            if ((zone->hit == Hit::Row || zone->hit == Hit::Kick || zone->hit == Hit::RowLeft || zone->hit == Hit::RowRight) && g_row != zone->index)
             {
                 g_row = zone->index;
                 g_dirty = true;
@@ -975,6 +1062,7 @@ namespace mp::menu
             switch (zone->hit)
             {
             case Hit::Row: return zone->askFirst && before != zone->index ? 0 : XINPUT_GAMEPAD_A;
+            case Hit::Kick: return before != zone->index ? 0 : XINPUT_GAMEPAD_Y;  // a second tap kicks (the lobby's Y)
             case Hit::RowLeft: return XINPUT_GAMEPAD_DPAD_LEFT;
             case Hit::RowRight: return XINPUT_GAMEPAD_DPAD_RIGHT;
             case Hit::Back: return XINPUT_GAMEPAD_B;
@@ -983,7 +1071,9 @@ namespace mp::menu
             case Hit::Key: g_tapped += char32_t(zone->index); return 0;
             case Hit::Erase: return XINPUT_GAMEPAD_X;
             case Hit::Confirm: g_tapped += U'\r'; return 0;
-            case Hit::Panel: return XINPUT_GAMEPAD_BACK;
+            case Hit::Paste: return XINPUT_GAMEPAD_LEFT_SHOULDER;
+            case Hit::Reveal: return XINPUT_GAMEPAD_BACK;  // the code keys (CodeButtons)
+            case Hit::Copy: return XINPUT_GAMEPAD_RIGHT_SHOULDER;
             case Hit::Look: return XINPUT_GAMEPAD_Y;
             case Hit::Up: return XINPUT_GAMEPAD_DPAD_UP;
             case Hit::Down: return XINPUT_GAMEPAD_DPAD_DOWN;
@@ -1004,8 +1094,37 @@ namespace mp::menu
 
         bool g_textEntry = false;  // the keyboard types text (a field's screen)
 
+        std::vector<int> LobbySlots()
+        {
+            std::vector<int> slots;
+            for (const lobby::Player& p : lobby::Players())
+                slots.push_back(int(p.slot));
+            return slots;
+        }
+
+        // The players' rows come before the options: one who joins or leaves must not move the cursor to another
+        // row (a host about to start the story had its A kick the player who had just joined).
+        void KeepLobbyRow()
+        {
+            std::vector<int> slots = LobbySlots();
+            if (slots == g_lobbySlots)
+                return;
+            int before = int(g_lobbySlots.size()), now = int(slots.size());
+            if (g_row >= before)
+                g_row += now - before;
+            else
+            {
+                auto same = std::find(slots.begin(), slots.end(), g_lobbySlots[size_t(g_row)]);
+                g_row = same != slots.end() ? int(same - slots.begin()) : now + ROW_STORY;  // its player left
+            }
+            g_lobbySlots = std::move(slots);
+            g_dirty = true;
+        }
+
         void Go(Screen screen, int row = 0)
         {
+            if (screen == Screen::Lobby)
+                g_lobbySlots = LobbySlots();
             g_screen = screen;
             g_row = row;
             g_dirty = true;
@@ -1031,10 +1150,11 @@ namespace mp::menu
             g_open = true;
             g_closing = false;
             g_openedAt = plat::TickCountMs();
-            g_previousButtons = input::MenuButtons();  // the A that chose the item is not a press here
+            g_previousButtons = input::MenuButtons() | mp::test::MenuPad();  // the A that chose the item is not a press here
             g_heldButton = 0;
             g_mouseMoves = input::pc::CursorMoves(), g_mouseClicks = input::pc::LeftClicks();
             g_tapped.clear();
+            g_showCode = true;  // the code is shown on every entry (BACK hides it)
             g_dirty = true;
             art::Ready(2000);
         }
@@ -1045,7 +1165,8 @@ namespace mp::menu
             if (g_textEntry)
                 input::pc::SetTextEntry(false);
             g_textEntry = false;
-            g_closing = !g_lobbyModal && !g_levelModal;  // the lobby at the HUB just goes (the panel is back)
+            g_showCode = true;
+            g_closing = !g_lobbyModal && !g_levelModal;  // the host's lobby and a client's level menu just go
             g_open = false;
             g_lobbyModal = false;
             g_levelModal = false;
@@ -1057,13 +1178,69 @@ namespace mp::menu
             Log("[mp] menu closed%s", back ? " (back to the main menu)" : "");
         }
 
+        // The text of a refused session (the lobby's reason), named for each case.
+        std::string ReasonMessage(lobby::Reason reason)
+        {
+            switch (reason)
+            {
+            case lobby::Reason::Password: return settings::Tr(TXT_WRONG_PASSWORD);
+            case lobby::Reason::Version: return settings::Tr(TXT_VERSION);
+            case lobby::Reason::NoAnswer: return settings::Tr(TXT_NO_ANSWER);
+            default: return lobby::ReasonText(reason, g_portuguese);
+            }
+        }
+
+        // The text of a refused join: what is wrong with the typed code or IP (NoDots, Newer, Bad), else the reason.
+        std::string JoinFailure(const std::string& text)
+        {
+            switch (mp::code::Parse(text).kind)
+            {
+            case mp::code::Kind::NoDots: return settings::Tr(TXT_JOIN_NODOTS);
+            case mp::code::Kind::Newer: return settings::Tr(TXT_JOIN_NEWER);
+            case mp::code::Kind::Bad: return settings::Tr(TXT_JOIN_BAD);
+            default: return ReasonMessage(lobby::LastReason());
+            }
+        }
+
+        // The host's code to the clipboard; the RB key says so for two seconds.
+        void CopyCode()
+        {
+            bool ok = gpu::window::SetClipboardText(lobby::InviteCode());
+            g_copyNote = settings::Tr(ok ? TXT_COPIED : TXT_COPY_FAILED);
+            g_copyNoteUntil = plat::TickCountMs() + 2000;
+            g_dirty = true;
+            Log(ok ? "[mp] menu: the code copied" : "[mp] menu: the code could not be copied");
+        }
+
+        // The code keys, in the host's lobby and in a client's Waiting (once the join is sent): SELECT (BACK) shows or hides
+        // the code, RB copies it. Here BACK is not a back (B is).
+        bool CodeScreen()
+        {
+            return g_screen == Screen::Lobby || (g_screen == Screen::Waiting && lobby::GetState() != lobby::State::Joining);
+        }
+
+        void CodeButtons(uint16_t pressed)
+        {
+            if (!CodeScreen())
+                return;
+            if (pressed & XINPUT_GAMEPAD_BACK)
+            {
+                g_showCode = !g_showCode;
+                g_dirty = true;
+            }
+            if (pressed & XINPUT_GAMEPAD_RIGHT_SHOULDER)
+                CopyCode();
+        }
+
+        // A join: the field it was typed in (Code or Password) is the screen a refusal returns to, with its text.
         void Join(const std::string& target, const std::string& password)
         {
             g_joinTarget = target;
+            g_returnTo = g_screen == Screen::Code || g_screen == Screen::Password ? g_screen : Screen::FindMode;
+            g_sentPassword = !password.empty();
             if (!lobby::Join(target, password))
             {
-                ShowMessage(g_screen == Screen::Code ? T("THAT IS NOT A VALID CODE", "ESSE CÓDIGO NÃO É VÁLIDO") : lobby::ReasonText(lobby::LastReason(), g_portuguese),
-                            g_screen);
+                ShowMessage(JoinFailure(target), g_returnTo);
                 return;
             }
             Go(Screen::Waiting);
@@ -1071,9 +1248,8 @@ namespace mp::menu
 
         // The field, as NEW GAME's name entry: typed letters (keyboard, taps), the D-pad from key to key, A the
         // highlighted key, X erases the last letter, Y / START (or DONE) confirm. True when confirmed.
-        bool EditField(uint16_t pressed, const char* letters, size_t maximum)
+        bool EditField(uint16_t pressed, size_t maximum)
         {
-            (void)letters;
             bool confirm = false;
             auto type = [&](char32_t c) {
                 if (char ch = FieldChar(c); ch && g_field.size() < maximum)
@@ -1099,24 +1275,31 @@ namespace mp::menu
                     erase();
                 else
                 {
-                    if (int key = keyboard::KeyOf(char32_t(toupper(int(c)))); key >= 0)
+                    if (int key = keyboard::KeyOf(char32_t(toupper(int(c))), Punctuation()); key >= 0)
                         g_key = key;
                     type(c);
                 }
             }
-            if (pressed & XINPUT_GAMEPAD_DPAD_LEFT) g_key = keyboard::Step(g_key, -1, 0);
-            if (pressed & XINPUT_GAMEPAD_DPAD_RIGHT) g_key = keyboard::Step(g_key, 1, 0);
-            if (pressed & XINPUT_GAMEPAD_DPAD_UP) g_key = keyboard::Step(g_key, 0, -1);
-            if (pressed & XINPUT_GAMEPAD_DPAD_DOWN) g_key = keyboard::Step(g_key, 0, 1);
+            if (pressed & XINPUT_GAMEPAD_DPAD_LEFT) g_key = keyboard::Step(g_key, -1, 0, Punctuation());
+            if (pressed & XINPUT_GAMEPAD_DPAD_RIGHT) g_key = keyboard::Step(g_key, 1, 0, Punctuation());
+            if (pressed & XINPUT_GAMEPAD_DPAD_UP) g_key = keyboard::Step(g_key, 0, -1, Punctuation());
+            if (pressed & XINPUT_GAMEPAD_DPAD_DOWN) g_key = keyboard::Step(g_key, 0, 1, Punctuation());
             if (pressed & XINPUT_GAMEPAD_A)
             {
-                char32_t c = keyboard::Keys()[size_t(g_key)].c;
+                char32_t c = keyboard::Keys(Punctuation())[size_t(g_key)].c;
                 if (c == keyboard::ERASE)
                     erase();
                 else if (c == keyboard::DONE)
                     confirm = true;
                 else
                     type(c);
+            }
+            // LB pastes the clipboard into the code (the PASTE key: mouse, keyboard and gamepad alike).
+            if (g_screen == Screen::Code && (pressed & XINPUT_GAMEPAD_LEFT_SHOULDER))
+            {
+                for (char c : gpu::window::ClipboardText())
+                    type(char32_t(uint8_t(c)));
+                g_dirty = true;
             }
             if (pressed & XINPUT_GAMEPAD_X)
                 erase();
@@ -1140,7 +1323,7 @@ namespace mp::menu
                 if (c != '-' && (screen != Screen::Name || isalnum(uint8_t(c))))
                     g_field += c;
             g_cursor = g_field.size();
-            g_key = keyboard::KeyOf('A');
+            g_key = keyboard::KeyOf('A', screen == Screen::Code);
             Go(screen);
         }
 
@@ -1161,7 +1344,8 @@ namespace mp::menu
         // A screen opened from the main menu.
         void UpdateFull(uint16_t pressed)
         {
-            bool back = pressed & (XINPUT_GAMEPAD_B | XINPUT_GAMEPAD_BACK);
+            bool back = pressed & XINPUT_GAMEPAD_B;  // BACK is the code keys' SELECT (CodeButtons), not a back
+            CodeButtons(pressed);
             int rows = int(Rows().size());
             if (rows)
             {
@@ -1189,7 +1373,7 @@ namespace mp::menu
                     Go(Screen::Root, ROOT_NAME);
                     break;
                 }
-                if (EditField(pressed, PASSWORD_LETTERS, NAME_LENGTH))
+                if (EditField(pressed, NAME_LENGTH))
                 {
                     if (g_field.empty())
                         ShowMessage(T("TYPE YOUR NAME", "DIGITE O SEU NOME"), Screen::Name);
@@ -1261,10 +1445,10 @@ namespace mp::menu
                     Go(Screen::FindMode, 1);
                     break;
                 }
-                if (EditField(pressed, CODE_LETTERS, CODE_LENGTH))
+                if (EditField(pressed, JOIN_LENGTH))
                 {
-                    if (g_field.size() != SHORT_CODE_LENGTH && g_field.size() != CODE_LENGTH)
-                        ShowMessage(T("THE CODE HAS 7 LETTERS", "O CÓDIGO TEM 7 LETRAS"), Screen::Code);
+                    if (g_field.empty())
+                        ShowMessage(settings::Tr(TXT_JOIN_EMPTY), Screen::Code);
                     else
                         Join(g_field, "");
                 }
@@ -1276,7 +1460,7 @@ namespace mp::menu
                     Go(Screen::FindMode, 0);
                     break;
                 }
-                if (EditField(pressed, PASSWORD_LETTERS, PASSWORD_LENGTH))
+                if (EditField(pressed, PASSWORD_LENGTH))
                     Join(g_joinTarget, g_field);
                 break;
             case Screen::Waiting:
@@ -1294,13 +1478,13 @@ namespace mp::menu
                 else if (state == lobby::State::Failed)
                 {
                     lobby::Reason reason = lobby::LastReason();
-                    if (reason == lobby::Reason::Password)
+                    if (reason == lobby::Reason::Password && !g_sentPassword)
                     {
                         BeginField(Screen::Password, Prefill("CRASH_MP_PASSWORD"));  // g_joinTarget stays
                         Log("[mp] menu: the host asks for a password");
                     }
                     else
-                        ShowMessage(lobby::ReasonText(reason, g_portuguese), Screen::FindMode);
+                        ShowMessage(ReasonMessage(reason), reason == lobby::Reason::Password ? Screen::Password : g_returnTo);
                 }
                 break;
             }
@@ -1327,16 +1511,21 @@ namespace mp::menu
             int players = LobbyPlayerRows(), rows = players + LOBBY_ROWS;
             if (g_screen == Screen::HostPassword)
             {
-                if (pressed & (XINPUT_GAMEPAD_B | XINPUT_GAMEPAD_BACK))
+                if (pressed & XINPUT_GAMEPAD_B)
                     Go(Screen::Lobby, players + ROW_PASSWORD);
-                else if (EditField(pressed, PASSWORD_LETTERS, PASSWORD_LENGTH))
+                else if (EditField(pressed, PASSWORD_LENGTH))
                 {
                     lobby::SetPassword(g_field);
                     Go(Screen::Lobby, players + ROW_PASSWORD);
                 }
                 return;
             }
-            // (B: nothing. The lobby is the host's HUB: no way back to the game's own menu.)
+            KeepLobbyRow();
+            CodeButtons(pressed);
+            // B (the options screen's own BACK hint) goes to CLOSE SESSION, the way back; A there confirms.
+            // (BACK is the code keys' SELECT, CodeButtons.)
+            if (pressed & XINPUT_GAMEPAD_B)
+                g_row = players + ROW_CLOSE;
             if (pressed & XINPUT_GAMEPAD_DPAD_UP)
                 g_row = (g_row + rows - 1) % rows;
             if (pressed & XINPUT_GAMEPAD_DPAD_DOWN)
@@ -1349,7 +1538,7 @@ namespace mp::menu
                 std::vector<lobby::Player> list = lobby::Players();
                 if (list[size_t(g_row)].me)
                     StepColour(pressed, true);  // the host's own row: its colour
-                else if (accept)
+                else if (pressed & XINPUT_GAMEPAD_Y)
                     lobby::Kick(list[size_t(g_row)].slot);
                 return;
             }
@@ -1399,7 +1588,7 @@ namespace mp::menu
                 g_row = (g_row + LEVEL_MENU_ROWS - 1) % LEVEL_MENU_ROWS;
             if (pressed & XINPUT_GAMEPAD_DPAD_DOWN)
                 g_row = (g_row + 1) % LEVEL_MENU_ROWS;
-            if ((pressed & (XINPUT_GAMEPAD_B | XINPUT_GAMEPAD_BACK | XINPUT_GAMEPAD_START)) ||
+            if ((pressed & (XINPUT_GAMEPAD_B | XINPUT_GAMEPAD_START)) ||
                 ((pressed & XINPUT_GAMEPAD_A) && g_row == ROW_RESUME))
                 Close(false);
             else if ((pressed & XINPUT_GAMEPAD_A) && g_row == ROW_SETTINGS)
@@ -1422,7 +1611,7 @@ namespace mp::menu
             g_pickerHost = host;
             g_pickerRequest = true;
             Close(false);
-            Log("[mp] menu: SKIN AND COLOR (%s)", host ? "host, from the HUB" : "client, from the wait");
+            Log("[mp] menu: SKIN AND COLOR (%s)", host ? "host" : "client, from the wait");
         }
 
         bool PickerWanted() { return g_picker && g_node == NODE_SKINS && lobby::GetState() != lobby::State::Off; }
@@ -1505,16 +1694,12 @@ namespace mp::menu
             }
         }
 
-        bool PanelWanted()
-        {
-            return g_node == NODE_HUB && lobby::GetState() == lobby::State::Hosting && !lobby::HostInGame();
-        }
-
         // True while something is drawn.
         bool Update()
         {
             uint64_t now = plat::TickCountMs();
-            if (g_requested.exchange(false) && !g_open)
+            // The host's own way to node 99 raises the SETTINGS marker: its lobby opens below, the session stays.
+            if (g_requested.exchange(false) && !g_open && !(g_hostAway && lobby::GetState() == lobby::State::Hosting))
             {
                 bool resume = g_resumeOpen.exchange(false) && lobby::GetState() == lobby::State::Joined;
                 if (!resume && lobby::GetState() != lobby::State::Off)
@@ -1554,30 +1739,32 @@ namespace mp::menu
                 g_openedAt = now - OPEN_DELAY_MS;
                 Log("[mp] menu: the client's menu in the level (the game goes on)");
             }
-            bool panel = PanelWanted(), picker = PickerWanted();
+            bool picker = PickerWanted();
             // The host at the HUB: its lobby in place of the game's HUB menu (also back from SKIN AND COLOR or a
             // level), but not while a level it chose is starting.
             bool starting = g_hostGo.load() != GO_NONE || now - g_hostGoAt.load() < 3000;
-            if (!g_open && panel && !picker && !g_releasing && !g_closing && !starting)
+            if (!g_open && g_hostAway && g_node == NODE_OPTIONS && lobby::GetState() == lobby::State::Hosting && !picker &&
+                !g_pickerRequest && !g_releasing && !g_closing && !starting)
             {
                 bool again = g_reopenLobby.exchange(false);
                 g_palette = &DIMMED;
                 g_lobbyModal = true;
                 Go(Screen::Lobby, LobbyPlayerRows() + (again ? ROW_LOOK : ROW_STORY));
                 Open();
-                g_openedAt = now - OPEN_DELAY_MS;
-                Log("[mp] lobby opened at the HUB%s", again ? " (after SKIN AND COLOR)" : "");
+                g_resumeOpen = false;
+                Log("[mp] lobby opened over the options screen%s", again ? " (after SKIN AND COLOR)" : "");
             }
-            if (!g_open && !g_releasing && !g_closing && !panel && !picker)
+            if (!g_open && !g_releasing && !g_closing && !picker)
             {
-                g_panelShown = false;
                 g_pickerShown = false;
                 return false;
             }
-            uint16_t buttons = input::MenuButtons();
+            uint16_t buttons = input::MenuButtons() | mp::test::MenuPad();
+            if ((buttons & ~g_previousButtons) & XINPUT_GAMEPAD_START)
+                Log("[mp] menu: START seen by the menu: %s", g_open ? "the open screen gets it" : g_releasing ? "ignored: a screen is closing" : g_closing ? "ignored: a screen is closing" : "no screen open (the game gets it)");
             if (!g_open)
             {
-                uint16_t pressed = Pressed(buttons) | ((panel && g_panelShown) || (picker && g_pickerShown) ? MouseButtons() : 0);
+                uint16_t pressed = Pressed(buttons) | (picker && g_pickerShown ? MouseButtons() : 0);
                 if (picker && (pressed & (XINPUT_GAMEPAD_DPAD_UP | XINPUT_GAMEPAD_DPAD_DOWN)))
                 {
                     colors::Step(pressed & XINPUT_GAMEPAD_DPAD_UP ? -1 : 1);
@@ -1588,28 +1775,16 @@ namespace mp::menu
                     g_releasing = false;
                 if (g_closing && now - g_closedAt >= FADE_OUT_MS)
                     g_closing = false;
-                // The HUB panel: BACK opens the lobby.
-                if (panel && !g_releasing && (pressed & XINPUT_GAMEPAD_BACK))
-                {
-                    g_palette = &DIMMED;
-                    g_lobbyModal = true;
-                    Go(Screen::Lobby);
-                    Open();
-                    g_openedAt = now - OPEN_DELAY_MS;
-                    Log("[mp] lobby opened at the HUB");
-                }
-                g_panelShown = panel;
                 if (now - g_lastDraw >= REDRAW_MS)
                     g_dirty = true;
-                return panel || picker || g_closing;
+                return picker || g_closing;
             }
-            g_panelShown = false;
             if (g_started.exchange(false))
             {
                 Close(false);
                 return true;
             }
-            if (g_lobbyModal && (!panel || g_node != NODE_HUB))
+            if (g_lobbyModal && (g_node != NODE_OPTIONS || lobby::GetState() != lobby::State::Hosting))
             {
                 Close(false);  // the level started, or the session closed
                 return true;
@@ -1661,8 +1836,6 @@ namespace mp::menu
                 if (!g_lobbyModal)
                     RasterizeFull(v, width, height);
             }
-            if (!g_open && g_panelShown)
-                RasterizePanel(v);
             if (!g_open && g_pickerShown)
                 RasterizePicker(v);
             g_canvas.Export(g_pixels);
@@ -1704,7 +1877,10 @@ namespace mp::menu
 
     bool BlocksGameInput()
     {
-        return g_open || g_releasing || g_requested;
+        // The host's way between its HUB and the options screen takes no buttons either: B there would leave to
+        // the main menu.
+        return g_open || g_releasing || g_requested || (g_hostAway && (g_node == NODE_HUB || g_node == NODE_OPTIONS)) ||
+            (g_hostGo.load() != GO_NONE && g_node == NODE_HUB);
     }
 
     bool TakesTouch()
@@ -1720,7 +1896,15 @@ namespace mp::menu
 
     uint16_t HiddenButtons()
     {
-        return (g_panelShown ? XINPUT_GAMEPAD_BACK : 0) | (g_pickerShown ? XINPUT_GAMEPAD_DPAD_UP | XINPUT_GAMEPAD_DPAD_DOWN : 0);
+        return g_pickerShown ? XINPUT_GAMEPAD_DPAD_UP | XINPUT_GAMEPAD_DPAD_DOWN : 0;
+    }
+
+    uint32_t Node() { return g_node; }
+
+    bool AtLevelEnd()
+    {
+        uint32_t node = g_node;
+        return node == NODE_EPISODE_COMPLETE || node == NODE_MOJO_ROOM_COMPLETE || node == NODE_LOADING_HUB || node == NODE_HUB;
     }
 
     bool PickerOpen() { return g_picker && g_node == NODE_SKINS; }
@@ -1731,6 +1915,23 @@ namespace mp::menu
     {
         uint32_t previous = g_node.exchange(node);
         lobby::State state = lobby::GetState();
+        if (node == NODE_GAME_RUNNING)
+            g_levelRunning = true;
+        else if (node == NODE_HUB || node == NODE_MAIN_MENU || node == NODE_NEW_GAME_FADE || node == NODE_LEAVING_LEVEL ||
+                 node == NODE_LEAVING_LEVEL_NO_SAVE || exit == EXIT_SAVE_AND_EXIT || exit == EXIT_EXIT_NO_SAVE ||
+                 exit == EXIT_HUB_WITHOUT_SAVING || exit == EXIT_CONTINUE_NO_SAVE || std::find(std::begin(SAVE_EXITS), std::end(SAVE_EXITS), exit) != std::end(SAVE_EXITS))
+            g_levelRunning = false;
+        // Always on, on changes only: the frontend's node and exit during a session (the playtest logs).
+        if (state == lobby::State::Hosting || state == lobby::State::Joined || net::GameRole() != net::Role::None)
+        {
+            static uint32_t loggedNode = UINT32_MAX;
+            static int32_t loggedExit = -2;
+            if (node != loggedNode || exit != loggedExit)
+            {
+                loggedNode = node, loggedExit = exit;
+                Log("[mp] menu: frontend node %u exit %d (level running %d)", node, exit, int(g_levelRunning));
+            }
+        }
         // Host: NEW / LOAD GAME leave the options screen through the main menu's own exits.
         if (node == NODE_OPTIONS && !g_open && g_forceExit >= 0)
         {
@@ -1762,10 +1963,15 @@ namespace mp::menu
         // Client in a level: START opens its own menu over the game instead of the game's pause.
         if (g_clientInLevel && state == lobby::State::Joined && node == NODE_GAME_RUNNING && exit == EXIT_PAUSE)
         {
+            const char* why = g_open ? "ignored: a menu is open" : g_releasing ? "ignored: a menu is closing"
+                              : g_leaving != Leaving::None ? "ignored: leaving the level" : "the client's menu over the game";
+            Log("[mp] menu: START in the level: %s", why);
             if (!g_open && !g_releasing && g_leaving == Leaving::None)
                 g_levelMenuRequested = true;
             return -1;
         }
+        if (node == NODE_GAME_RUNNING && exit == EXIT_PAUSE && (state == lobby::State::Hosting || state == lobby::State::Joined))
+            Log("[mp] menu: START in the game: the game's pause (exit %d)", exit);
         // The host back at the main menu after its HUB: the session closes (the clients go to theirs).
         if (state == lobby::State::Hosting)
         {
@@ -1838,6 +2044,48 @@ namespace mp::menu
                 }
             }
         }
+        // Client: a level's end screens are the host's to leave. Its own ways out (CONTINUE, the save screens')
+        // are held: alone at the HUB it could start a level or quit. Once the host is gone from the level, out by
+        // the HUB: a screen still shown when the next level loads would stay over it.
+        if (node == NODE_IN_GAME)
+            g_endFollow = -1;
+        if ((node == NODE_EPISODE_COMPLETE || node == NODE_MOJO_ROOM_COMPLETE) &&
+            (g_clientInLevel || net::GameRole() == net::Role::Client))
+        {
+            int32_t toHub = node == NODE_EPISODE_COMPLETE ? EXIT_HUB_WITHOUT_SAVING : EXIT_MOJO_ROOM_TO_HUB;
+            int level = net::HostOtherLevel();
+            if (g_leaving != Leaving::None || level >= 0)
+            {
+                if (!g_clientInLevel)
+                    g_endFollow = level;
+                Log("[mp] menu: client: off the end screen with the host (node %u exit %d)", node, toHub);
+                return toHub;
+            }
+            if (exit == toHub || exit == EXIT_HUB_WITHOUT_SAVING ||
+                std::find(std::begin(SAVE_EXITS), std::end(SAVE_EXITS), exit) != std::end(SAVE_EXITS))
+            {
+                static uint64_t logged = 0;
+                if (plat::TickCountMs() - logged > 2000)
+                {
+                    logged = plat::TickCountMs();
+                    Log("[mp] menu: client: the end screen waits for the host (exit %d held)", exit);
+                }
+                return -1;
+            }
+        }
+        if (node == NODE_HUB && g_endFollow >= 0)
+        {
+            if (exit >= 0)
+                return -1;
+            PPCContext call = ctx;
+            call.r3.u64 = tree;
+            call.r4.s64 = g_endFollow;
+            sub_820F5D58(call, base);
+            Log("[mp] menu: client: following the host into level %d from the HUB", g_endFollow);
+            g_endFollow = -1;
+            g_levelRunning = false;
+            return EXIT_SKIP_TO_LEVEL;
+        }
         // The lobby over the options screen, as from the MULTIPLAYER item (a level the host starts
         // meanwhile is followed from there).
         if (node == NODE_MAIN_MENU && g_resumeLobby.exchange(false) && lobby::GetState() == lobby::State::Joined)
@@ -1845,6 +2093,28 @@ namespace mp::menu
             g_resumeOpen = true;
             Log("[mp] menu: back in the lobby (exit %d)", EXIT_SETTINGS);
             return EXIT_SETTINGS;
+        }
+        // Host: its lobby is on the options screen (the game's animated cloth), not over the HUB. There and back
+        // by exits of other screens, as the skin screen's: nothing of the loaded game is touched.
+        if (node == NODE_HUB || node == NODE_MAIN_MENU)
+        {
+            bool starting = g_hostGo.load() != GO_NONE || plat::TickCountMs() - g_hostGoAt.load() < 3000;
+            g_hostAway = false;
+            if (node == NODE_HUB && exit < 0 && state == lobby::State::Hosting && !lobby::HostInGame() && !starting &&
+                !g_pickerRequest && !g_picker)
+            {
+                g_hostAway = true;
+                g_resumeOpen = true;  // the SETTINGS marker is ours, not the settings screen's
+                Log("[mp] menu: host: from the HUB to the options screen for its lobby (exit %d)", EXIT_SETTINGS);
+                return EXIT_SETTINGS;
+            }
+        }
+        if (g_hostAway && node == NODE_OPTIONS && !g_pickerRequest &&
+            (state != lobby::State::Hosting || g_hostGo.load() != GO_NONE))
+        {
+            g_resumeOpen = false;
+            Log("[mp] menu: host: back to the HUB (exit %d)", EXIT_TO_HUB);
+            return EXIT_TO_HUB;
         }
         // SKIN AND COLOR: the game's skin screen from the host's HUB or a client's wait, showing the skin worn.
         if (g_pickerRequest && (node == NODE_HUB || node == NODE_OPTIONS) && (state == lobby::State::Hosting || state == lobby::State::Joined))
@@ -1884,13 +2154,13 @@ namespace mp::menu
         // Host: the level start the clients follow, and the way back.
         if (state == lobby::State::Hosting)
         {
-            if (node == NODE_IN_GAME && previous != NODE_IN_GAME && !lobby::HostInGame())
+            if (node == NODE_IN_GAME && previous != NODE_IN_GAME)
                 lobby::HostLevelStarted(int32_t(LoadBE32(MANAGERS + LEVEL_INDEX)));
             else if (node == NODE_HUB && lobby::HostInGame())
                 lobby::HostBackInMenus();
             // The host's choice in its lobby: CONTINUE STORY (the HUB's own Y), or a level (StartLevel + SkipToLevel,
             // as a client follows the host).
-            if (node == NODE_HUB && exit < 0 && !g_open)
+            if (node == NODE_HUB && exit < 0 && !g_open && !ScreenChanging(ctx, base))
             {
                 int32_t go = g_hostGo.exchange(GO_NONE);
                 if (go == GO_STORY)
@@ -1900,6 +2170,7 @@ namespace mp::menu
                     PPCContext call = ctx;
                     call.r3.u64 = tree;
                     call.r4.s64 = go;
+                    g_levelRunning = false;  // a level starts: its load is waited for at node 630
                     sub_820F5D58(call, base);
                     return EXIT_SKIP_TO_LEVEL;
                 }
@@ -1915,7 +2186,11 @@ namespace mp::menu
             Log("[mp] menu: node %u exit %d", node, exit);
         if (state == lobby::State::Hosting || state == lobby::State::Joined)
         {
-            bool load = node == NODE_IN_GAME && exit >= 0;
+            // The level's start: InGame once a level is loaded, not InGame back from its pause (RESUME 1103).
+            bool resume = node == NODE_IN_GAME && exit >= 0 && g_levelRunning;
+            bool load = node == NODE_IN_GAME && exit >= 0 && !g_levelRunning;
+            if (resume)
+                Log("[mp] menu: back in the level from its menu (node %u exit %d): no level start to wait for", node, exit);
             bool cutscene = (node == NODE_GAME_RUNNING || node == NODE_CINEMATICS) && exit >= FIRST_CUTSCENE_EXIT &&
                             exit <= LAST_CUTSCENE_EXIT;
             if (load || cutscene)
@@ -1946,6 +2221,7 @@ namespace mp::menu
                 g_leaving = Leaving::None;
                 g_quitLevel = false;
                 lobby::TakeHostLeftLevel();  // an older one
+                g_levelRunning = false;      // a level starts: its load is waited for at node 630
                 Log("[mp] menu: following the host into level %d (StartLevel + SkipToLevel from node %u)", level, node);
                 return EXIT_SKIP_TO_LEVEL;
             }
@@ -1957,7 +2233,10 @@ namespace mp::menu
     {
         g_drawing = true;
         if (!Update() || !width || !height)
+        {
+            tether::DrawHud(width, height);  // the distance notice, over the game (mp_tether.h)
             return;
+        }
         Render(int(width), int(height));
         uint64_t now = plat::TickCountMs();
         float t = 1.0f;
@@ -1967,7 +2246,10 @@ namespace mp::menu
             t = (float(now - g_openedAt) - OPEN_DELAY_MS) / FADE_IN_MS;
         t = std::clamp(t, 0.0f, 1.0f);
         if (t <= 0.0f)
+        {
+            tether::DrawHud(width, height);
             return;
+        }
         float eased = 1.0f - (1.0f - t) * (1.0f - t);
         const uint32_t* pixels = g_pixels.data();
         uint64_t version = g_version;
@@ -1991,12 +2273,14 @@ PPC_FUNC(sub_820F8918)
 {
     mp::lobby::State state = mp::lobby::GetState();
     bool session = state == mp::lobby::State::Hosting || state == mp::lobby::State::Joined;
-    if (ctx.r4.u8 && session && mp::menu::g_node == mp::menu::NODE_GAME_RUNNING)
+    if (ctx.r4.u8 && session)
     {
-        static int logged;
-        if (logged++ < 3)
-            Log("[mp] menu: PauseGame(true) skipped: the session goes on");
-        return;
+        // Every pause request in a session (START's pause is one): skipped here, or let through to the game.
+        bool skipped = mp::menu::g_node == mp::menu::NODE_GAME_RUNNING;
+        Log("[mp] menu: PauseGame(true) at frontend node %u: %s", mp::menu::g_node.load(),
+            skipped ? "skipped: the session goes on" : "let through to the game");
+        if (skipped)
+            return;
     }
     __imp__sub_820F8918(ctx, base);
 }

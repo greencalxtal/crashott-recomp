@@ -111,6 +111,13 @@ struct ThreadObject : KernelObject
     bool IsSignaled(uint32_t) const override { return exited; }
 };
 
+// The threads that load things in the background: whether all of them are blocked with nothing left to do,
+// that is, every load asked for has arrived (online/mp_sim.h waits for it between steps).
+void NoteLoaderThread(uint32_t thread);
+uint32_t BusyLoaderThread();  // 0: all idle
+void HoldLoaders(uint32_t stepThread);  // 0: let them run
+void StepBlocked(uint32_t thread, const char* how);  // a wait outside WaitForObjects
+
 std::mutex& DispatcherMutex();
 
 // Wakes every waiter so it re-checks its objects; call after signaling, with or without the lock.

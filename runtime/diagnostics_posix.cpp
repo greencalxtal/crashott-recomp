@@ -8,6 +8,9 @@
 #include "platform/platform.h"
 
 #include <dlfcn.h>
+#if defined(__GLIBC__)
+#include <execinfo.h>
+#endif
 #include <sys/prctl.h>
 #include <unistd.h>
 
@@ -37,6 +40,7 @@ namespace
         else
             Log("[crash] %s of host address %p (outside guest memory)", op, host);
         diag::ReportGuestState("crash");
+        diag::LogHostBacktrace();
         fflush(stdout);
 #if defined(__ANDROID__)
         // Android's own report next (debuggerd: the host backtrace in logcat, tag DEBUG, and a
@@ -69,7 +73,22 @@ namespace diag
                  address - reinterpret_cast<uintptr_t>(known ? info.dli_fbase : nullptr));
     }
 
-    void LogHostBacktrace() {}
+    // The executable's own addresses (not PIE), for addr2line -Cfe <exe> (less 1: they are return addresses).
+    void LogHostBacktrace()
+    {
+#if defined(__GLIBC__)
+        Dl_info self{};
+        dladdr(reinterpret_cast<void*>(&DescribeHostAddress), &self);
+        void* frames[40];
+        int count = backtrace(frames, 40);
+        for (int i = 0; i < count; ++i)
+        {
+            Dl_info info{};
+            if (dladdr(frames[i], &info) && info.dli_fbase == self.dli_fbase)
+                Log("[crash] host frame %d %p", i, frames[i]);
+        }
+#endif
+    }
 
     void InstallHostCrashHandlers()
     {

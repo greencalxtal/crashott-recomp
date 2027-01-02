@@ -1,0 +1,20 @@
+# level: L1_E1
+# timeout: 220
+# client_delay: 8
+# description: both players hit the same enemies at the same time: same hitpoints, deaths, drops and mojo on both
+teleport host -57 -2 40
+wait client timeout 90
+together
+teleport all -58.5 -1 64
+lua all dev.objective("MpF", function(o) for i = 1, 5 do o:DO_SpawnEnemy("MpFGroup", "MpFEnemy" .. i, "Characters:Chiratta", "NIS_20", "", 20, false) end end)
+sleep 3
+lua host local s = objectManager:lookupObject(":Streamer") for i, v in ipairs({ {-60, -1, 72}, {-54, -1, 72}, {-57, -1, 70}, {-61, -1, 75}, {-54, -1, 69} }) do local n = "MpFEnemy" .. i local a = s:GetActorByName(n) or s:GetActorByName("ref_" .. n) if a then a.m_BehaviourController.m_PhysicsBehaviour:Teleport(tovector(v[1], v[2] + 0.5, v[3])) end end
+wait fodder >= 5 timeout 10
+checkpoint spawned
+both engage host 12 || engage client 12
+sleep 4
+checkpoint fought
+both engage host 12 || engage client 12
+sleep 5
+checkpoint end
+observe 6 rest

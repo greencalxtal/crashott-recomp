@@ -12,10 +12,12 @@
 #include "kernel.h"
 #include "threads.h"
 #include "memory.h"
+#include "../audio/audio_clock.h"
 #include "../audio/audio_output.h"
 #include "../audio/xma.h"
 
 #include <chrono>
+#include <condition_variable>
 #include <cstring>
 #include <mutex>
 
@@ -32,6 +34,11 @@ namespace
     };
 
     std::mutex g_mutex;
+    // The stepped clock (audio/audio_clock.h): frames allowed and delivered, under g_stepMutex.
+    std::mutex g_stepMutex;
+    std::condition_variable g_stepChanged;
+    bool g_stepped;
+    uint64_t g_allowed, g_delivered;
     Client g_clients[MAX_CLIENTS];
     bool g_threadStarted;
     void ClockThread(PPCContext& ctx)
@@ -40,7 +47,15 @@ namespace
         auto lastStats = std::chrono::steady_clock::now();
         while (true)
         {
-            audio::WaitForNextFrame();
+            bool stepped;
+            {
+                std::unique_lock lock(g_stepMutex);
+                stepped = g_stepped;
+                if (stepped)
+                    g_stepChanged.wait(lock, [] { return g_delivered < g_allowed; });
+            }
+            if (!stepped)
+                audio::WaitForNextFrame();
 
             Client clients[MAX_CLIENTS];
             {
@@ -54,6 +69,12 @@ namespace
                     CallGuestFunction(ctx, client.callback, client.argument, 0);
                     audio::CountCallback();
                 }
+            }
+
+            if (stepped)
+            {
+                std::lock_guard lock(g_stepMutex);
+                ++g_delivered;
             }
 
             if (auto now = std::chrono::steady_clock::now(); now - lastStats >= STATS_PERIOD)
@@ -166,4 +187,21 @@ PPC_FUNC(__imp__XMAReleaseContext)
     xma::ReleaseContext(ctx.r3.u32);
     KERNEL_LOG("[audio] XMAReleaseContext(0x%08X) lr=0x%08X", ctx.r3.u32, GuestLR(ctx));
     ctx.r3.u64 = 0;
+}
+
+namespace audio
+{
+    void StepClockTo(uint64_t frames)
+    {
+        std::lock_guard lock(g_stepMutex);
+        g_stepped = true;
+        g_allowed = frames;
+        g_stepChanged.notify_all();
+    }
+
+    bool StepClockCaughtUp()
+    {
+        std::lock_guard lock(g_stepMutex);
+        return g_delivered >= g_allowed;
+    }
 }

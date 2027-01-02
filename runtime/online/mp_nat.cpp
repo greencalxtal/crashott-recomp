@@ -376,11 +376,8 @@ namespace
         g_publicIp = ip;
         g_publicPort = publicPort;
         g_state = state;
-        std::string routers = g_routers[0].control.empty() ? "none" : Dotted(g_routers[0].ip);
-        if (above)
-            routers += " + " + Dotted(above) + (g_routers[1].control.empty() ? " (no UPnP)" : "") + " via " + Dotted(wan);
-        Log("[nat] UPnP %s (routers %s, external %s), STUN %s:%u: %s", mapped ? "mapped" : "no", routers.c_str(),
-            Dotted(external).c_str(), Dotted(seen).c_str(), unsigned(stun & 0xFFFF),
+        // No addresses in the log (routers, external, STUN): they identify the player's network.
+        Log("[nat] UPnP %s, STUN port %u: %s", mapped ? "mapped" : "no", unsigned(stun & 0xFFFF),
             state == State::Open ? "open to the internet" : state == State::Unknown ? "public address, port not confirmed" : "LAN only");
     }
 }
@@ -421,7 +418,7 @@ namespace mp::nat
                     continue;
                 std::string args = "<NewRemoteHost></NewRemoteHost><NewExternalPort>" + std::to_string(r.mapped) +
                                    "</NewExternalPort><NewProtocol>UDP</NewProtocol>", reply;
-                Log("[nat] port mapping on %s %s", Dotted(r.ip).c_str(),
+                Log("[nat] port mapping %s",
                     Soap(r, "DeletePortMapping", args, reply) == 200 ? "removed" : "not removed (it expires)");
                 r.mapped = 0;
             }

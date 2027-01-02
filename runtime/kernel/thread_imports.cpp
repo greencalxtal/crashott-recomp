@@ -6,6 +6,7 @@
 // as KeTlsGetValue. Slot indices are process-wide, from a 64-entry bitmap (GuestThreadContext's
 // 0x100-byte TLS array).
 
+#include "../online/mp_sim.h"
 #include "kernel.h"
 #include "memory.h"
 #include "objects.h"
@@ -147,6 +148,7 @@ PPC_FUNC(__imp__ExCreateThread)
     if (threadIdPtr)
         PPC_STORE_U32(threadIdPtr, thread->threadId);
 
+    mp::sim::NoteThread(thread->guest, start, startContext);
     Log("[kernel] ExCreateThread(stack=0x%X, startup=0x%08X, start=0x%08X, context=0x%08X, flags=0x%08X) lr=0x%08X -> handle 0x%08X, thread %u, kthread 0x%08X",
         stackSize, xapiStartup, start, startContext, flags, GuestLR(ctx), handle, thread->threadId, thread->guest);
 
@@ -274,9 +276,17 @@ PPC_FUNC(__imp__KeDelayExecutionThread)
     WaitDeadline deadline = DeadlineFromTimeout(intervalPtr);
 
     if (!deadline || *deadline <= std::chrono::steady_clock::now())
+    {
+        static thread_local uint32_t yields = 0;
+        if (++yields % 100 == 0)
+            StepBlocked(CurrentKThread(), "yield loop");
         plat::YieldThread();
+    }
     else
+    {
+        StepBlocked(CurrentKThread(), "sleep");
         std::this_thread::sleep_until(*deadline);
+    }
 
     KERNEL_LOG("[kernel] KeDelayExecutionThread(mode=%u, alertable=%u, interval=%lld) lr=0x%08X",
                ctx.r3.u32, ctx.r4.u32, (long long)interval, GuestLR(ctx));

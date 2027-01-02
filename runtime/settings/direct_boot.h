@@ -35,6 +35,8 @@ namespace boot
 
     // A milestone: logs "[test] event <name> (...)" and keeps its input clock time.
     void Event(const char* name, const char* detail = nullptr);
+    bool Gameplay();  // the level is running (the gameplay_ready stretch)
+    bool LevelStarted();  // --boot level: has asked the game for the level
 
     // A time relative to an event: "<event>[#n]+<offset>" (n-th occurrence, default 1), or a
     // plain number (relative to the input clock's zero).

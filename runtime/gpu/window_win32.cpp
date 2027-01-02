@@ -15,6 +15,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <condition_variable>
+#include <cstring>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -285,6 +286,34 @@ namespace gpu::window
         }
         CloseClipboard();
         return text;
+    }
+
+    bool SetClipboardText(const std::string& text)
+    {
+        std::wstring wide = plat::WidenUtf8(text);
+        size_t bytes = (wide.size() + 1) * sizeof(wchar_t);
+        HGLOBAL data = GlobalAlloc(GMEM_MOVEABLE, bytes);
+        if (!data)
+            return false;
+        void* out = GlobalLock(data);
+        if (!out)
+        {
+            GlobalFree(data);
+            return false;
+        }
+        memcpy(out, wide.c_str(), bytes);
+        GlobalUnlock(data);
+        if (!OpenClipboard(nullptr))
+        {
+            GlobalFree(data);
+            return false;
+        }
+        EmptyClipboard();
+        bool ok = SetClipboardData(CF_UNICODETEXT, data) != nullptr;
+        CloseClipboard();
+        if (!ok)
+            GlobalFree(data);  // the system owns the memory once it is set
+        return ok;
     }
 
     void FlushDeadKey()

@@ -36,12 +36,14 @@
 
 #include "mp.h"
 #include "mp_lobby.h"
+#include "mp_objectives.h"
 #include "../diagnostics.h"
 #include "../dev/dev_tools.h"
 #include "../kernel/input.h"
 #include "../kernel/kernel.h"
 #include "../kernel/memory.h"
 #include "../kernel/xinput_types.h"
+#include "../settings/skip_cinematics.h"
 
 #include <ppc_config.h>
 
@@ -115,9 +117,15 @@ namespace
         uint32_t crash = 0;
         uint32_t index = 0;
         uint64_t until = 0;
+        uint32_t id = 0;  // this machine's knock-out number (logged when it starts and when the player is back)
     };
     std::vector<Knockout> g_knockouts;
+    uint32_t g_knockoutId = 0;
     std::vector<uint32_t> g_departed;  // the Crashes of players who left the session (RemovePlayer)
+    // The Crashes of players not playing in this level yet (SetPlayerPresent): hidden like a departed player, but
+    // still in the session. Kept apart from g_departed: RestorePlayer (the roster check, every frame) must not undo them.
+    std::vector<uint32_t> g_absent;
+    bool Absent(uint32_t crash) { return std::find(g_absent.begin(), g_absent.end(), crash) != g_absent.end(); }
     uint64_t g_revivedAt[mp::MAX_PLAYERS] = {};
     uint64_t g_gatherAt = 0;  // CinematicDone: when the players go next to the host's (0 = not due)
 
@@ -126,18 +134,24 @@ namespace
     uint32_t g_p1 = 0;
     uint64_t g_p1Since = 0;
 
+    // Player 1's own Crash after a level change: g_ownSeen once its render shows (bit 0x40 of render +24);
+    // g_ownHiddenSince when it was first seen hidden in play with no cutscene (the fallback after 2 s).
+    bool g_ownSeen = false;
+    uint64_t g_ownHiddenSince = 0;
+
     void KnockOut(uint32_t index, const char* why)
     {
         uint32_t crash = index < mp::MAX_PLAYERS ? mp::PlayerCrash(index) : 0;
-        if (!crash || std::any_of(g_knockouts.begin(), g_knockouts.end(), [crash](const Knockout& k) { return k.crash == crash; }))
-            return;
+        if (!crash || Absent(crash) || std::any_of(g_knockouts.begin(), g_knockouts.end(), [crash](const Knockout& k) { return k.crash == crash; }))
+            return;  // a player not in play (absent, or left) is not knocked out (the reset action, the host's reset)
         float seconds = LoadF(KNOCKOUT_SECONDS);
         if (uint32_t chosen = mp::lobby::KnockOutSeconds())
             seconds = float(chosen);  // the session's option (mp_lobby.h)
         if (!(seconds >= 1.0f && seconds <= 10.0f))
             seconds = 3.0f;
-        g_knockouts.push_back({crash, index, mp::NowMs() + uint64_t(seconds * 1000)});
-        Log("[mp] player %u (Crash %08X) knocked out (%s, hitpoints %.1f), back in %.1f s", index + 1, crash, why,
+        uint32_t id = ++g_knockoutId;
+        g_knockouts.push_back({crash, index, mp::GameMs() + uint64_t(seconds * 1000), id});
+        Log("[mp] player %u (Crash %08X) knocked out #%u (%s, hitpoints %.1f), back in %.1f s", index + 1, crash, id, why,
             mp::PlayerHitpoints(index), seconds);
     }
 
@@ -410,7 +424,7 @@ PPC_FUNC(sub_82153860)
         uint32_t state = LoadBE32(bc + 300);
         StoreBE32(bc + 300, 0);
         Log("[mp] extra Crash %08X: co-op state read past the table %08X, now 0", bc, state);
-        g_extras.push_back({bc, index, mp::NowMs(), false});
+        g_extras.push_back({bc, index, mp::GameMs(), false});
         Log("[mp] extra Crash %08X got player index %u (game index %u; backpack pointer kept at %08X)", bc, index,
             GameIndex(index), backpack);
     }
@@ -419,7 +433,7 @@ PPC_FUNC(sub_82153860)
         Log("[mp] Crash %08X is player %u (table %08X), co-op state %u, flags %02X", bc, index + 1,
             LoadBE32(CRASH_TABLE + index * 4), LoadBE32(bc + 300), *g_memory.Translate(bc + 0x110));
         if (index == 1 && Managed())
-            g_extras.push_back({bc, index, mp::NowMs(), false});
+            g_extras.push_back({bc, index, mp::GameMs(), false});
     }
 }
 
@@ -451,6 +465,7 @@ PPC_FUNC(sub_82153B08)
     g_knockouts.erase(std::remove_if(g_knockouts.begin(), g_knockouts.end(), [crash](const Knockout& k) { return k.crash == crash; }),
                       g_knockouts.end());
     g_departed.erase(std::remove(g_departed.begin(), g_departed.end(), crash), g_departed.end());
+    g_absent.erase(std::remove(g_absent.begin(), g_absent.end(), crash), g_absent.end());
     // When both entries of the table are empty the destructor releases the players' shared object
     // (0x8249D78C: PrepareForDelete, vf1, then 0). A level's unload destroyed players 1 and 2 before the third
     // Crash, which then used it (a crash leaving any level with 3+ players): while another extra Crash is alive
@@ -487,6 +502,20 @@ PPC_FUNC(sub_82153B08)
         StoreBE32(CRASH_TABLE + entry * 4, 0);
 }
 
+namespace mp::objectives
+{
+    // A knock-out of this player (game index) is on. Exactly that index: players 3-8 share the game's 2 and 3, and
+    // matching by parity could drop another player's reset round, leaving an objective stuck (a repeated round
+    // recorded for them only repeats their knock-out).
+    bool ResetHeld(uint32_t index)
+    {
+        for (const Knockout& k : g_knockouts)
+            if (k.index == index)
+                return true;
+        return false;
+    }
+}
+
 PPC_FUNC(sub_8220D830)
 {
     if (!Managed())
@@ -495,6 +524,20 @@ PPC_FUNC(sub_8220D830)
         return;
     }
     uint32_t index = LoadBE32(ctx.r3.u32 + 4);
+    // A client running the host's step: its number is the host's (player 1 = slot 0), and this machine's
+    // player 1 is its own. Taken as it was, the host's death knocked out the client's player.
+    if (mp::objectives::Following())
+    {
+        for (uint32_t i = 0; i < mp::MAX_PLAYERS; ++i)
+            if (mp::PlayerCrash(i) && mp::PlayerSlot(i) == index)
+            {
+                if (!mp::HitpointsHeld(i))
+                    KnockOut(i, "the host's reset");
+                break;
+            }
+        ctx.r3.u64 = 1;
+        return;
+    }
     // Players 4-8 share the game's index 3 (and 3 / 5 / 7 its 2: GameIndex): the one of them out of hitpoints.
     if (index >= 2 && index < 4)
         for (uint32_t i = index; i < mp::MAX_PLAYERS; i += 2)
@@ -584,8 +627,8 @@ namespace
             return;
         }
         if (!p1Since)
-            p1Since = mp::NowMs();
-        if (mp::NowMs() - p1Since < 500)
+            p1Since = mp::GameMs();
+        if (mp::GameMs() - p1Since < 500)
             return;
         spawnedFor = p1;
         // Not resetable: the level's end resets the objectives, and this one (made outside the level's
@@ -609,12 +652,13 @@ namespace mp
     bool PlayerOnFoot(uint32_t index)
     {
         uint32_t crash = PlayerCrash(index);
-        if (!crash || LoadBE32(crash + 300) != 2 || std::find(g_departed.begin(), g_departed.end(), crash) != g_departed.end())
+        if (!crash || LoadBE32(crash + 300) != 2 || std::find(g_departed.begin(), g_departed.end(), crash) != g_departed.end() ||
+            Absent(crash))
             return false;
         for (const Extra& e : g_extras)
             if (e.crash == crash)
-                return e.onFoot && e.index < MAX_PLAYERS && NowMs() - e.shownAt >= 300;
-        return !Managed() || (crash == g_p1 && NowMs() - g_p1Since >= 500);
+                return e.onFoot && e.index < MAX_PLAYERS && GameMs() - e.shownAt >= 300;
+        return !Managed() || (crash == g_p1 && GameMs() - g_p1Since >= 500);
     }
 
     uint32_t PlayerCrash(uint32_t index)
@@ -648,7 +692,7 @@ namespace mp
         for (const Knockout& k : g_knockouts)
             if (k.index == index)
                 return true;
-        return index < MAX_PLAYERS && g_revivedAt[index] && NowMs() - g_revivedAt[index] < 1500;
+        return index < MAX_PLAYERS && g_revivedAt[index] && GameMs() - g_revivedAt[index] < 1500;
     }
 
     // A knocked-out player whose time is up: reset (the respawn's reset keeps two of the actor's values,
@@ -695,7 +739,7 @@ namespace mp
             StoreBE32(kept, values[0]);
             StoreBE32(kept2, values[1]);
         }
-        g_revivedAt[k.index] = NowMs();
+        g_revivedAt[k.index] = GameMs();
         static uint32_t reset = GuestAlloc(64);
         call = ctx;
         call.r3.u64 = reset;
@@ -705,8 +749,8 @@ namespace mp
         {
             float x = LoadF(reset + 48) + 1.2f * PlayerSlot(k.index), y = LoadF(reset + 52) + 0.5f, z = LoadF(reset + 56);
             bool moved = TeleportCrash(ctx, base, k.crash, x, y, z);
-            Log("[mp] player %u back at the reset position (%.1f, %.1f, %.1f)%s, hitpoints %.1f of %.1f", k.index + 1, x, y, z,
-                moved ? "" : ", not moved", PlayerHitpoints(k.index), PlayerMaxHitpoints(k.index));
+            Log("[mp] player %u back at the reset position (%.1f, %.1f, %.1f)%s, hitpoints %.1f of %.1f (knock-out #%u)",
+                k.index + 1, x, y, z, moved ? "" : ", not moved", PlayerHitpoints(k.index), PlayerMaxHitpoints(k.index), k.id);
             return;
         }
         if (!GuestPointer(xform))
@@ -716,19 +760,17 @@ namespace mp
         float x = LoadF(xform + 48) + (target ? 1.2f * (PlayerSlot(k.index) + 1) : 0.0f), y = LoadF(xform + 52) + 0.5f,
               z = LoadF(xform + 56) - (target ? 1.5f : 0.0f);
         bool moved = TeleportCrash(ctx, base, k.crash, x, y, z);
-        Log("[mp] player %u back at (%.1f, %.1f, %.1f)%s%s, hitpoints %.1f of %.1f", k.index + 1, x, y, z,
-            target ? "" : " (nobody on foot)", moved ? "" : ", not moved", PlayerHitpoints(k.index), PlayerMaxHitpoints(k.index));
+        Log("[mp] player %u back at (%.1f, %.1f, %.1f)%s%s, hitpoints %.1f of %.1f (knock-out #%u)", k.index + 1, x, y, z,
+            target ? "" : " (nobody on foot)", moved ? "" : ", not moved", PlayerHitpoints(k.index), PlayerMaxHitpoints(k.index),
+            k.id);
     }
 
     // A player who left the session goes out of the level, on every machine: what showing it turned on
     // (sub_82154A58: the Crash's behaviours, its physics' collision, the AI target) is turned off again, so
     // nobody sees, hits or chases it, and it is out of play (PlayerOnFoot: no knock-out, snap or colour).
-    void RemovePlayer(PPCContext& ctx, uint8_t* base, uint32_t index)
+    // The game side of hiding a player (RemovePlayer, SetPlayerPresent(false)): behaviours, collision, AI target off.
+    void HideCrash(PPCContext& ctx, uint8_t* base, uint32_t crash)
     {
-        uint32_t crash = PlayerCrash(index);
-        if (!crash || std::find(g_departed.begin(), g_departed.end(), crash) != g_departed.end())
-            return;
-        g_departed.push_back(crash);
         g_knockouts.erase(std::remove_if(g_knockouts.begin(), g_knockouts.end(), [crash](const Knockout& k) { return k.crash == crash; }),
                           g_knockouts.end());
         for (uint32_t offset : {224u, 180u, 220u, 208u, 216u, 212u, 244u, 240u, 228u, 236u})
@@ -760,7 +802,105 @@ namespace mp
             call.r4.u64 = actor;
             sub_82098E68(call, base);
         }
+    }
+
+    void RemovePlayer(PPCContext& ctx, uint8_t* base, uint32_t index)
+    {
+        uint32_t crash = PlayerCrash(index);
+        if (!crash || std::find(g_departed.begin(), g_departed.end(), crash) != g_departed.end())
+            return;
+        g_departed.push_back(crash);
+        g_absent.erase(std::remove(g_absent.begin(), g_absent.end(), crash), g_absent.end());
+        HideCrash(ctx, base, crash);
         Log("[mp] player %u (Crash %08X) left the session: out of the level", index + 1, crash);
+    }
+
+    // The seat of a player who left was taken again (it came back to the level): its Crash is shown as it was the first
+    // time, next to player 1; its own machine says where it is once it plays.
+    // The seat is taken again (rejoin, or the same slot in the next level): the player is back in the session but
+    // stays hidden (absent) until SetPlayerPresent(true) says it is playing. Its Crash was hidden by RemovePlayer
+    // and is not shown here. Idempotent: a player that is not departed is left alone.
+    void RestorePlayer(PPCContext& ctx, uint8_t* base, uint32_t index)
+    {
+        (void)ctx;
+        (void)base;
+        uint32_t crash = PlayerCrash(index);
+        auto gone = std::find(g_departed.begin(), g_departed.end(), crash);
+        if (!crash || gone == g_departed.end())
+            return;
+        g_departed.erase(gone);
+        if (!Absent(crash))
+            g_absent.push_back(crash);
+        Log("[mp] player %u (Crash %08X) is back: hidden until it plays", index + 1, crash);
+    }
+
+    // Shows a player that was shown before and hidden again (absent), beside player 1 (the body of the old
+    // RestorePlayer). False while player 1 is not on foot: the caller asks again next frame.
+    bool ShowCrash(PPCContext& ctx, uint8_t* base, uint32_t index, uint32_t crash)
+    {
+        uint32_t p1 = LoadBE32(CRASH_TABLE);
+        if (!GuestPointer(p1) || LoadBE32(p1 + 300) != 2)
+            return false;
+        uint32_t physics = LoadBE32(p1 + 0xDC);
+        uint32_t actor = GuestPointer(physics) ? LoadBE32(physics + 96) : 0;
+        uint32_t xform = GuestPointer(actor) ? LoadBE32(actor + 44) : 0;
+        if (!GuestPointer(xform))
+            return false;
+        uint32_t saved = LoadBE32(BACKPACK_CRASH);
+        StoreBE32(BACKPACK_CRASH, p1);
+        PPCContext call = ctx;
+        call.r3.u64 = crash;
+        sub_82154A58(call, base);
+        StoreBE32(BACKPACK_CRASH, saved);
+        StoreBE32(crash + 300, 2);
+        float x = LoadF(xform + 48) + 1.5f * index, y = LoadF(xform + 52) + 0.5f, z = LoadF(xform + 56);
+        bool moved = TeleportCrash(ctx, base, crash, x, y, z);
+        for (Extra& e : g_extras)
+            if (e.crash == crash)
+            {
+                e.onFoot = true;
+                e.shownAt = GameMs();
+            }
+        Log("[mp] player %u (Crash %08X) is in the level again at (%.1f, %.1f, %.1f)%s", index + 1, crash, x, y, z, moved ? "" : ", not moved");
+        return true;
+    }
+
+    // The host's view of a remote player who is not playing in this level yet: present = false hides it (no
+    // collision, no hits, no AI target, not knocked out, not on foot: as a player who left), present = true shows it
+    // beside player 1. Idempotent, safe every frame on the game thread. Player 1 is always present; a departed
+    // player is left to RemovePlayer / RestorePlayer; no Crash yet (the level's spawn) does nothing.
+    void SetPlayerPresent(PPCContext& ctx, uint8_t* base, uint32_t index, bool present)
+    {
+        if (index == 0 || index >= MAX_PLAYERS)
+            return;
+        uint32_t crash = PlayerCrash(index);
+        if (!crash || std::find(g_departed.begin(), g_departed.end(), crash) != g_departed.end())
+            return;
+        bool absent = Absent(crash);
+        if (!present)
+        {
+            if (absent)
+                return;
+            g_absent.push_back(crash);
+            HideCrash(ctx, base, crash);
+            Log("[mp] player %u (Crash %08X) is not playing yet: hidden", index + 1, crash);
+            return;
+        }
+        if (!absent)
+            return;
+        Extra* extra = nullptr;
+        for (Extra& e : g_extras)
+            if (e.crash == crash)
+                extra = &e;
+        // Never shown in this level: PlayersTick shows it as it shows every player (beside player 1).
+        if (extra && !extra->onFoot)
+        {
+            g_absent.erase(std::remove(g_absent.begin(), g_absent.end(), crash), g_absent.end());
+            return;
+        }
+        if (!ShowCrash(ctx, base, index, crash))
+            return;  // player 1 not on foot yet: still absent, asked again next frame
+        g_absent.erase(std::remove(g_absent.begin(), g_absent.end(), crash), g_absent.end());
     }
 
     // More than 4 players (experimental): the CAIManager holds 4 targets (36-byte slots from +4: +0 the
@@ -774,7 +914,7 @@ namespace mp
         static uint64_t next, lastTurn;
         static uint64_t since[MAX_PLAYERS];  // when the player became a target, or stopped being one
         static bool wasTarget[MAX_PLAYERS];
-        uint64_t now = NowMs();
+        uint64_t now = GameMs();
         if (Players() <= GAME_PLAYERS || now < next)
             return;
         next = now + 500;
@@ -848,10 +988,51 @@ namespace mp
         }
     }
 
+    // Player 1's Crash hidden after a level change (HideCrash's behaviours off, the render included) is shown again:
+    // the render's own behaviour (vf11 with 1) is switched on. Only +224 is touched; the others stay as they are.
+    void ShowOwnCrash(PPCContext& ctx, uint8_t* base, const char* why)
+    {
+        uint32_t crash = PlayerCrash(0);
+        if (!crash || LoadBE32(crash + 300) != 2 || g_ownSeen)
+            return;
+        uint32_t render = LoadBE32(crash + 224);
+        if (!GuestPointer(render))
+            return;
+        if (*g_memory.Translate(render + 24) & 0x40)
+        {
+            g_ownSeen = true;
+            return;
+        }
+        // The behaviour bits as they are before they are switched on (read first, logged with the switch).
+        std::string on;
+        for (uint32_t offset : {224u, 180u, 220u, 208u, 216u, 212u, 244u, 240u, 228u, 236u})
+        {
+            uint32_t behaviour = LoadBE32(crash + offset);
+            bool bit = GuestPointer(behaviour) && (*g_memory.Translate(behaviour + 24) & 0x40);
+            on += " " + std::to_string(offset) + (bit ? ":on" : ":off");
+        }
+        Log("[mp] own Crash %08X was hidden: shown (%s), behaviours on:%s", crash, why, on.c_str());
+        uint32_t vtable = LoadBE32(render);
+        uint32_t function = vtable >= 0x82000000 && vtable < 0x82600000 ? LoadBE32(vtable + 44) : 0;  // vf11
+        PPCFunc* setEnabled = function >= PPC_CODE_BASE && function < PPC_CODE_BASE + PPC_CODE_SIZE ? PPC_LOOKUP_FUNC(base, function) : nullptr;
+        if (!setEnabled)
+            return;
+        PPCContext call = ctx;
+        call.r3.u64 = render;
+        call.r4.u64 = 1;
+        setEnabled(call, base);
+    }
+
+    void OwnCrashNewLevel()
+    {
+        g_ownSeen = false;
+        g_ownHiddenSince = 0;
+    }
+
     void CinematicDone()
     {
         if (Managed())
-            g_gatherAt = NowMs() + 500;  // after the game's own placing of players 1 and 2
+            g_gatherAt = GameMs() + 500;  // after the game's own placing of players 1 and 2
     }
 
     // After a cutscene the game puts players 1 and 2 where the level goes on; players 3-8 stayed where
@@ -869,6 +1050,7 @@ namespace mp
         uint32_t xform = GuestPointer(actor) ? LoadBE32(actor + 44) : 0;
         if (!GuestPointer(xform) || !PlayerOnFoot(0))
             return;
+        ShowOwnCrash(ctx, base, "after the cutscene");
         float spot[3] = {LoadF(xform + 48), LoadF(xform + 52), LoadF(xform + 56)};
         for (uint32_t i = 0; i < MAX_PLAYERS; ++i)
         {
@@ -887,7 +1069,27 @@ namespace mp
         if (!Managed() || !InLevel())
             return;
         if (uint32_t p1 = PlayerCrash(0); p1 != g_p1)
-            g_p1 = p1, g_p1Since = NowMs();
+            g_p1 = p1, g_p1Since = GameMs();
+        // Player 1's Crash after a level change: seen once its render shows; in a level with no cutscene it is
+        // shown here after 2 s hidden in play (the fallback), and that retry is made every 2 s while it stays hidden.
+        uint32_t own = PlayerCrash(0);
+        uint32_t ownRender = own ? LoadBE32(own + 224) : 0;
+        if (!own)
+            g_ownHiddenSince = 0;
+        else if (GuestPointer(ownRender) && (*g_memory.Translate(ownRender + 24) & 0x40))
+            g_ownSeen = true;
+        else if (LoadBE32(own + 300) == 2 && !g_ownSeen && !cutscenes::CutscenePlaying())
+        {
+            if (!g_ownHiddenSince)
+                g_ownHiddenSince = GameMs();
+            if (GameMs() - g_ownHiddenSince >= 2000)
+            {
+                ShowOwnCrash(ctx, base, "fallback");
+                g_ownHiddenSince = GameMs();
+            }
+        }
+        else
+            g_ownHiddenSince = 0;
         SpawnPlayers(ctx, base);
         // Players 3-8 come with the template's maximum (90), players 1 and 2 with the game's (30 at the
         // start, more with the upgrades): they get player 1's.
@@ -902,7 +1104,7 @@ namespace mp
             if (PlayerOnFoot(i) && !HitpointsHeld(i) && PlayerHitpoints(i) > -0.5f && PlayerHitpoints(i) <= 0.0f)
                 KnockOut(i, "no hitpoints");
         for (size_t i = 0; i < g_knockouts.size();)
-            if (NowMs() >= g_knockouts[i].until)
+            if (GameMs() >= g_knockouts[i].until)
             {
                 Knockout k = g_knockouts[i];
                 g_knockouts.erase(g_knockouts.begin() + i);
@@ -910,7 +1112,7 @@ namespace mp
             }
             else
                 ++i;
-        if (g_gatherAt && NowMs() >= g_gatherAt)
+        if (g_gatherAt && GameMs() >= g_gatherAt)
             Gather(ctx, base);
         BalanceAiTargets(ctx, base);
         if (g_extras.empty())
@@ -923,8 +1125,8 @@ namespace mp
             return;
         for (Extra& e : g_extras)
         {
-            if (e.onFoot || NowMs() - e.since < 1500 || !GuestPointer(LoadBE32(e.crash + 0xDC)))
-                continue;
+            if (e.onFoot || Absent(e.crash) || GameMs() - e.since < 1500 || !GuestPointer(LoadBE32(e.crash + 0xDC)))
+                continue;  // not shown while absent: SetPlayerPresent shows it once it is playing
             if (e.index >= MAX_PLAYERS)
             {
                 e.onFoot = true;  // never shown
@@ -969,7 +1171,7 @@ namespace mp
             float x = LoadF(p1Xform + 48) + 1.5f * e.index, y = LoadF(p1Xform + 52) + 0.5f, z = LoadF(p1Xform + 56);
             bool moved = TeleportCrash(ctx, base, e.crash, x, y, z);
             e.onFoot = true;
-            e.shownAt = NowMs();
+            e.shownAt = GameMs();
             AddPlayer(LoadBE32(LoadBE32(e.crash + 0xDC) + 96));
             Log("[mp] player %u (Crash %08X) on foot at (%.1f, %.1f, %.1f)%s, controller %u%s", e.index + 1, e.crash, x, y,
                 z, moved ? "" : ", not moved", e.index, device ? "" : " (no such device)");

@@ -11,6 +11,7 @@
 // UnleashedRecomp, so title code that compares OwningThread to the current thread sees the same
 // value. Contended waits use std::atomic wait/notify on OwningThread instead of the header.
 
+#include "objects.h"
 #include "kernel.h"
 #include "memory.h"
 
@@ -87,7 +88,10 @@ PPC_FUNC(__imp__RtlEnterCriticalSection)
         if (owner.compare_exchange_weak(expected, threadBE))
             break;
         if (expected != 0)
+        {
+            StepBlocked(CurrentKThread(), "critical section");
             owner.wait(expected);
+        }
     }
 
     PPC_STORE_U32(cs + CS_RECURSION_COUNT, 1);

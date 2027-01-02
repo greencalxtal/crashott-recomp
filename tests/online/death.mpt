@@ -1,0 +1,30 @@
+# level: L1_E1
+# timeout: 260
+# client_delay: 8
+# invincible: no
+# description: players die: the second one as the host sees it, the second one on its own machine, the host, then both at once; after each, everybody is back in play, and a fight shows both still play
+teleport host -58.5 -1 64
+wait client timeout 90
+together
+sleep 4
+lua host dev.damage(1000, 1)
+sleep 20
+together
+lua client dev.damage(1000, 0)
+sleep 20
+together
+lua host dev.damage(1000, 0)
+sleep 20
+together
+lua host dev.damage(1000, 0) dev.damage(1000, 1)
+sleep 30
+wait client timeout 90
+together
+teleport all -58.5 -1 64
+lua all dev.objective("MpD", function(o) for i = 1, 2 do o:DO_SpawnEnemy("MpDGroup", "MpDEnemy" .. i, "Characters:Chiratta", "NIS_20", "", 20, false) end end)
+sleep 3
+lua host local s = objectManager:lookupObject(":Streamer") for i, v in ipairs({ {-57, -1, 70}, {-61, -1, 72} }) do local n = "MpDEnemy" .. i local a = s:GetActorByName(n) or s:GetActorByName("ref_" .. n) if a then a.m_BehaviourController.m_PhysicsBehaviour:Teleport(tovector(v[1], v[2] + 0.5, v[3])) end end
+wait fodder >= 2 timeout 10
+both engage host 12 || engage client 12
+sleep 4
+checkpoint end

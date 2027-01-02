@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import xiso  # noqa: E402
 
 WINDOWS = sys.platform == "win32"
-SOURCES = ("tests/unit/native_tests.cpp", "launcher/xiso.cpp", "launcher/diagnostics.cpp", "runtime/fs/save_backup.cpp")
+SOURCES = ("tests/unit/native_tests.cpp", "launcher/xiso.cpp", "launcher/diagnostics.cpp", "runtime/fs/save_backup.cpp", "runtime/online/mp_addresses.cpp", "runtime/online/mp_code.cpp")
 SECTOR = 2048
 
 

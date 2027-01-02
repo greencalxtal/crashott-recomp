@@ -25,7 +25,8 @@
 //             coop_mode = "leapfrog" | "piggyback", invert_axis = true|false, autosave = true|false
 //             (the game's own options, game_options.cpp), skip_cutscenes = true|false (hold to
 //             skip a cutscene, skip_cinematics.h), discord = true|false (Discord Rich Presence,
-//             discord/discord_presence.h)
+//             discord/discord_presence.h), friendly_fire = true|false (off: the players cannot
+//             damage each other; online the host's value counts)
 //   [controls] keyboard / mouse bindings and options (controls.h)
 //   [lighting] the lighting remaster (gpu/lighting.h), all off by default: ssao = "off" | "low" |
 //             "high", gi = true|false, gi_intensity = 0..200 (%), contact_shadows = true|false,
@@ -136,7 +137,7 @@ namespace settings
         AudioOutput audioOutput = AudioOutput::Stereo;
         WindowMode window = WindowMode::Borderless;
         bool vsync = false;  // off = as before (Present without waiting for the vblank)
-        int fpsLimit = 30;   // 30 (the original), 60, 120 or 0 = no limit (gpu::SetFrameLimit)
+        int fpsLimit = 60;   // 30 (the original), 60, 120 or 0 = no limit (gpu::SetFrameLimit)
 #if defined(__ANDROID__)
         int renderHeight = 540;  // a phone's GPU: 0.75x the game's lines (docs/internals/android_port.md)
 #else
@@ -181,6 +182,7 @@ namespace settings
         // discord: Discord Rich Presence (the game, the episode, the time played on the player's Discord
         // profile; discord/discord_presence.h), live. Not on Android.
         bool discord = true;
+        bool friendlyFire = true;  // friendly_fire: off = the players (and the titans they ride) cannot damage each other; online the host's value counts
         Controls controls;          // [controls]: keyboard and mouse bindings (controls.h, kernel/pc_input.cpp), live
         // [camera]: the free third-person camera (camera/free_camera.h), experimental, live
         bool freeCamera = false;      // free_camera: orbit camera around the player instead of the game's

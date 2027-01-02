@@ -1,0 +1,20 @@
+# level: L1_E1
+# timeout: 120
+# client_delay: 8
+# description: each player takes a golden mask (the timed power-up): the other machine shows it too (photos)
+teleport host -57 -2 40
+wait client timeout 90
+together
+teleport all -58.5 -1 64
+lua all local function L(n, x, y, z) local p, r = tovector(x, y, z), tovector(0, 0, 0) Managers.WorldManager:AddWorldLocator(n, p, r) p:release() r:release() end L("MpM1", -60, -0.7, 57) L("MpM2", -54, -0.7, 57)
+lua all dev.objective("MpM", function(o) for i = 1, 2 do o:DO_SpawnCollectable("MpMGroup", "MpMMask" .. i, "Collectables:c_freeJack", "MpM" .. i, 0) end end)
+sleep 2
+both teleport host -60 -0.7 57 || teleport client -58.5 -1 62
+sleep 2
+photo host_mask
+sleep 1
+both teleport host -58.5 -1 64 || teleport client -54 -0.7 57
+sleep 2
+photo client_mask
+sleep 3
+checkpoint after

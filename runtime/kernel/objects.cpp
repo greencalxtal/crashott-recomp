@@ -1,4 +1,7 @@
 #include "objects.h"
+#include <atomic>
+#include <map>
+#include <vector>
 #include "memory.h"
 #include "../diagnostics.h"
 
@@ -207,13 +210,98 @@ WaitDeadline DeadlineFromTimeout(uint32_t timeoutPtr)
     return now + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::nanoseconds(relative * 100));
 }
 
+namespace
+{
+    struct LoaderWait  // what a loader thread is blocked on; empty while it runs
+    {
+        std::vector<KernelObject*> objects;
+        bool all = false;
+    };
+    std::map<uint32_t, LoaderWait> g_loaders;  // by KTHREAD, under g_dispatcherMutex
+}
+
+namespace
+{
+    std::atomic<uint32_t> g_stepThread{0};  // the thread inside a step, while the loaders are held; set under g_dispatcherMutex
+    bool g_stepWaits = false;   // ... and it is blocked, maybe on a load
+    uint64_t g_steps = 0;
+}
+
+void HoldLoaders(uint32_t stepThread)
+{
+    std::lock_guard lock(g_dispatcherMutex);
+    g_stepThread = stepThread;
+    ++g_steps;
+    g_stepWaits = false;
+    g_dispatcherCondition.notify_all();
+}
+
+void StepBlocked(uint32_t thread, const char* how)
+{
+    if (!thread || thread != g_stepThread)  // every contended critical section and sleep comes here
+        return;
+    std::lock_guard lock(g_dispatcherMutex);
+    if (!thread || thread != g_stepThread || g_stepWaits)
+        return;
+    g_stepWaits = true;
+    g_dispatcherCondition.notify_all();
+    static int reports = 0;
+    if (reports++ < 20)
+        Log("[sim] loaders released inside a step: the step waits on a %s", how);
+}
+
+void NoteLoaderThread(uint32_t thread)
+{
+    std::lock_guard lock(g_dispatcherMutex);
+    g_loaders.try_emplace(thread);
+}
+
+uint32_t BusyLoaderThread()
+{
+    std::lock_guard lock(g_dispatcherMutex);
+    for (const auto& [thread, wait] : g_loaders)
+    {
+        if (wait.objects.empty())
+            return thread;
+        size_t ready = 0;
+        for (auto* object : wait.objects)
+            ready += object->IsSignaled(thread);
+        if (wait.all ? ready == wait.objects.size() : ready > 0)
+            return thread;  // woken, not yet running
+    }
+    return 0;
+}
+
 uint32_t WaitForObjects(std::span<KernelObject* const> objects, bool waitAll, const WaitDeadline& deadline, uint32_t thread)
 {
     std::unique_lock lock(g_dispatcherMutex);
+    auto loader = g_loaders.find(thread);
     bool timedOut = false;
 
     while (true)
     {
+        // A loader doesn't start on anything while a step runs: a load asked for in a step arrives before the
+        // next one, however fast the machine is. Unless the step itself blocks: it may be waiting for it.
+        if (loader != g_loaders.end() && g_stepThread && !g_stepWaits)
+        {
+            loader->second = {{objects.begin(), objects.end()}, waitAll};
+            uint64_t step = g_steps;
+            if (g_dispatcherCondition.wait_for(lock, std::chrono::seconds(2)) == std::cv_status::timeout && g_stepThread && g_steps == step)
+            {
+                g_stepWaits = true;
+                g_dispatcherCondition.notify_all();
+                uintptr_t obj0 = 0;
+                if (loader != g_loaders.end() && !loader->second.objects.empty() && loader->second.objects[0])
+                    obj0 = reinterpret_cast<uintptr_t>(loader->second.objects[0]);
+                Log("[sim] loaders released inside a step: it took over 2 s (kernel steps %llu, stepThread 0x%08X, loader 0x%08X, %zu objects, obj0 %p, waitAll %d)",
+                    static_cast<unsigned long long>(g_steps), uint32_t(g_stepThread.load()), thread,
+                    loader != g_loaders.end() ? loader->second.objects.size() : 0, reinterpret_cast<void*>(obj0),
+                    loader != g_loaders.end() ? int(loader->second.all) : -1);
+            }
+            loader->second.objects.clear();
+            continue;
+        }
+
         if (waitAll)
         {
             bool all = true;
@@ -243,10 +331,21 @@ uint32_t WaitForObjects(std::span<KernelObject* const> objects, bool waitAll, co
         if (timedOut)
             return X_STATUS_TIMEOUT;
 
+        if (loader != g_loaders.end())
+            loader->second = {{objects.begin(), objects.end()}, waitAll};
+        if (thread && thread == g_stepThread && !g_stepWaits)
+        {
+            g_stepWaits = true;
+            g_dispatcherCondition.notify_all();
+        }
         if (!deadline)
             g_dispatcherCondition.wait(lock);
         else
             timedOut = g_dispatcherCondition.wait_until(lock, *deadline) == std::cv_status::timeout;
+        if (thread && thread == g_stepThread)
+            g_stepWaits = false;
+        if (loader != g_loaders.end())
+            loader->second.objects.clear();
     }
 }
 

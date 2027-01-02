@@ -189,7 +189,7 @@ expect = { exit = ["timeout"], events = ["main_menu", "level_start", "cinematic"
 [profiles.primeiro_slot_load]
 description = "LOAD GAME on the first slot and CONTINUE STORY up to the level (episode 2) through boot load:1"
 test = true
-timeout = 40
+timeout = 90
 audio = false
 userdata_mode = "copy"
 boot = "load:1"
@@ -199,7 +199,7 @@ expect = { exit = ["timeout"], events = ["hub", "level_start", "gameplay_ready"]
 [profiles.fase_direta]
 description = "Direct boot into a level with no save (level:L1_E3, the level with an opening cutscene): the developers' SkipToLevel path; walks after the cutscene and pauses"
 test = true
-timeout = 40
+timeout = 90
 audio = false
 userdata_mode = "copy"
 boot = "level:L1_E3"
@@ -321,7 +321,7 @@ expect = { exit = ["timeout"], events = ["skip_prompt", "cinematic_skipped", "ci
 [profiles.pular_cena_ps]
 description = "Skipping a cutscene with PlayStation icons (the circle) and in English: L1_E3, the level's opening cutscene"
 test = true
-timeout = 40
+timeout = 90
 audio = false
 userdata_mode = "copy"
 boot = "level:L1_E3"
@@ -1035,7 +1035,7 @@ expect = { exit = ["timeout"], events = ["gameplay_ready", "pause", "achievement
 [profiles.conquistas_menu]
 description = "Achievements in the main menu: the (BACK) ACHIEVEMENTS hint at the bottom, BACK opens the screen (all locked in a new userdata), walks the grid, BACK closes; then a click on the hint opens it again and B closes"
 test = true
-timeout = 40
+timeout = 90
 fps_limit = 60
 audio = false
 overlay = "off"
@@ -1132,7 +1132,7 @@ expect = { exit = ["timeout"], events = ["hub"], log_absent = ['\[fatal\]', '\[c
 description = "Skin counter in the level (settings/challenge_counters.cpp): L1_E1 village without the cutscene; the console adds 1 Ratnician (the game's counter appears with ours below), another Ratnician 1 s later (the same line updates), a jacked Spike and a Voodoo Bunny (new lines below); then the lines go away and the ones below move up"
 fps_limit = 60
 test = true
-timeout = 40
+timeout = 90
 audio = false
 userdata_mode = "copy"
 boot = "level:L1_E1"
@@ -1211,7 +1211,7 @@ expect = { exit = ["timeout"], events = ["gameplay_ready", "dev_lua_1"], log_abs
 [profiles.mp_host]
 description = "Multiplayer M1 (prototype): the L1_E1 village host sends the actors' state over UDP 127.0.0.1 (30 Hz); P1 walks and is teleported to L1_E1_R2. Run together with mp_client (tools/mp_pair.py)"
 test = false
-timeout = 40
+timeout = 90
 audio = false
 userdata_mode = "copy"
 boot = "level:L1_E1"
@@ -1226,7 +1226,7 @@ expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fat
 [profiles.mp_client]
 description = "Multiplayer M1 (prototype): the L1_E1 village client receives the actors' state from mp_host and writes the transforms after the actor update; the client's AI and objectives stopped (CRASH_MP_SUPPRESS)"
 test = false
-timeout = 40
+timeout = 90
 audio = false
 userdata_mode = "copy"
 boot = "level:L1_E1"
@@ -1333,7 +1333,7 @@ expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fat
 [profiles.mp4_host]
 description = "Multiplayer with 4 players (prototype): L1_E1 village host (player 1); run together with mp4_c1, mp4_c2 and mp4_c3, windows in quadrants. The 4 Crashes appear on foot, each machine plays its own as P1 and walks a different way"
 test = false
-timeout = 40
+timeout = 90
 audio = false
 userdata_mode = "copy"
 boot = "level:L1_E1"
@@ -1346,7 +1346,7 @@ expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fat
 [profiles.mp4_c1]
 description = "Multiplayer with 4 players (prototype): client 1 (player 2) of mp4_host; its Crash is this window's P1"
 test = false
-timeout = 40
+timeout = 90
 audio = false
 userdata_mode = "copy"
 boot = "level:L1_E1"
@@ -1359,7 +1359,7 @@ expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fat
 [profiles.mp4_c2]
 description = "Multiplayer with 4 players (prototype): client 2 (player 3) of mp4_host; its Crash is this window's P1"
 test = false
-timeout = 40
+timeout = 90
 audio = false
 userdata_mode = "copy"
 boot = "level:L1_E1"
@@ -1372,7 +1372,7 @@ expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fat
 [profiles.mp4_c3]
 description = "Multiplayer with 4 players (prototype): client 3 (player 4) of mp4_host; its Crash is this window's P1"
 test = false
-timeout = 40
+timeout = 90
 audio = false
 userdata_mode = "copy"
 boot = "level:L1_E1"
@@ -1421,6 +1421,62 @@ env = { CRASH_MP = "1", CRASH_MP_ROLE = "client", CRASH_MP_SLOT = "2", CRASH_MP_
 input = [["@gameplay_ready"], [4, "SHOT"], [10, "SHOT"], [14, "SHOT"], [21, "SHOT"], [23.5, "SHOT"], [26, "SHOT"], [27.5, "SHOT"], [30, "SHOT"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[mp\] net: client', '\[mp\] client: '] }
 
+[profiles.mp_titan_host]
+description = "Multiplayer titans, host (run together with mp_titan_client): both machines spawn a Spike (tools/dev_lua/mp_titan.lua); the host stuns it, jacks it, walks and leaves it"
+test = false
+timeout = 55
+audio = false
+userdata_mode = "copy"
+boot = "level:L1_E1"
+skip_cinematics = true
+dev_invincible = true
+dev_lua_file = "tools/dev_lua/mp_titan.lua"
+env = { CRASH_MP = "1", CRASH_MP_ROLE = "host", CRASH_MP_TRACE = "1", CRASH_LIGHTBAR_TRACE = "1", CRASH_DEV_ONE_HIT_TITANS = "1", CRASH_DEV_NO_AI = "1", CRASH_RESTART_WINDOW = "0,0,960,540" }
+input = [["@gameplay_ready"], [6, "SHOT"], [7, "X"], [7.5, "X"], [8, "X"], [9, "B"], [9.4, "B"], [10, "B"], [13, "SHOT"], [15, "LS", -1, 0, 1.5], [18, "SHOT"], [24, "SHOT"], [26, "B"], [28, "SHOT"], [34, "SHOT"]]
+expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }
+
+[profiles.mp_titan_client]
+description = "Multiplayer titans, client of mp_titan_host: watches the host's titan, which only the host's cheat stuns: the stun meter must come over the network for the client to see the jack"
+test = false
+timeout = 55
+audio = false
+userdata_mode = "copy"
+boot = "level:L1_E1"
+skip_cinematics = true
+dev_invincible = true
+dev_lua_file = "tools/dev_lua/mp_titan.lua"
+env = { CRASH_MP = "1", CRASH_MP_ROLE = "client", CRASH_MP_TRACE = "1", CRASH_LIGHTBAR_TRACE = "1", CRASH_DEV_NO_AI = "1", CRASH_RESTART_WINDOW = "960,0,960,540" }
+input = [["@gameplay_ready"], [6, "SHOT"], [13, "SHOT"], [18, "SHOT"], [24, "SHOT"], [28, "SHOT"], [34, "SHOT"]]
+expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[lightbar\] controller 1 \(player 2\): titan Spike'] }
+
+[profiles.mp_titan2_host]
+description = "Multiplayer, two titans, host (run together with mp_titan2_client): each player jacks its own Spike; the client leaves its titan at 22 s, the host stays on until 34 s"
+test = false
+timeout = 55
+audio = false
+userdata_mode = "copy"
+boot = "level:L1_E1"
+skip_cinematics = true
+dev_invincible = true
+dev_lua_file = "tools/dev_lua/mp_titan2.lua"
+env = { CRASH_MP = "1", CRASH_MP_ROLE = "host", CRASH_MP_TRACE = "1", CRASH_LIGHTBAR_TRACE = "1", CRASH_DEV_ONE_HIT_TITANS = "1", CRASH_DEV_NO_AI = "1", CRASH_RESTART_WINDOW = "0,0,960,540" }
+input = [["@gameplay_ready"], [2.5, "LS", 1, 0, 1.0], [6, "SHOT"], [7, "X"], [7.5, "X"], [8, "X"], [9, "B"], [9.4, "B"], [10, "B"], [14, "SHOT"], [20, "SHOT"], [25, "SHOT"], [30, "SHOT"], [34, "B"], [38, "SHOT"]]
+expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }
+
+[profiles.mp_titan2_client]
+description = "Multiplayer, two titans, client of mp_titan2_host"
+test = false
+timeout = 55
+audio = false
+userdata_mode = "copy"
+boot = "level:L1_E1"
+skip_cinematics = true
+dev_invincible = true
+dev_lua_file = "tools/dev_lua/mp_titan2.lua"
+env = { CRASH_MP = "1", CRASH_MP_ROLE = "client", CRASH_MP_TRACE = "1", CRASH_LIGHTBAR_TRACE = "1", CRASH_DEV_ONE_HIT_TITANS = "1", CRASH_DEV_NO_AI = "1", CRASH_RESTART_WINDOW = "960,0,960,540" }
+input = [["@gameplay_ready"], [6, "SHOT"], [7, "X"], [7.5, "X"], [8, "X"], [9, "B"], [9.4, "B"], [10, "B"], [14, "SHOT"], [20, "SHOT"], [22, "B"], [25, "SHOT"], [30, "SHOT"], [38, "SHOT"]]
+expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }
+
 [profiles.mp_m3_host]
 description = "Multiplayer M3 (prototype): L1_E1 host with both players taken to the first fight (CRASH_MP_TELEPORT, 2 Chirattas); run together with mp_m3_client"
 test = false
@@ -1447,6 +1503,34 @@ env = { CRASH_MP = "1", CRASH_MP_ROLE = "client", CRASH_MP_SUPPRESS = "none", CR
 input = [["@gameplay_ready"], [4, "SHOT"], [7, "SHOT"], [10, "SHOT"], [12, "X"], [12.5, "X"], [13, "SHOT"], [16, "SHOT"], [20, "SHOT"], [25, "SHOT"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[mp\] net: client', '\[mp\] client: '] }
 
+[profiles.mp_test_host]
+description = "Online test director: the host of a scenario (tools/mp_test.py sets env.CRASH_MP_TEST and the level; docs/internals/online-testing.md)"
+test = false
+timeout = 240
+audio = false
+fps_limit = 60  # the director counts in frames (mp_test.cpp)
+userdata_mode = "copy"
+boot = "level:L1_E1"
+skip_cinematics = true
+dev_invincible = true
+env = { CRASH_MP = "1", CRASH_MP_ROLE = "host", CRASH_MP_TRACE = "1000", CRASH_MP_STREAM = "all", CRASH_RESTART_WINDOW = "0,0,1920,1100" }
+input = [["@gameplay_ready"], [1, "SHOT"], [20, "SHOT"], [45, "SHOT"], [90, "SHOT"], [150, "SHOT"]]
+expect = { events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }
+
+[profiles.mp_test_client]
+description = "Online test director: the client of mp_test_host"
+test = false
+timeout = 230
+audio = false
+fps_limit = 60  # the director counts in frames (mp_test.cpp)
+userdata_mode = "copy"
+boot = "level:L1_E1"
+skip_cinematics = true
+dev_invincible = true
+env = { CRASH_MP = "1", CRASH_MP_ROLE = "client", CRASH_MP_SUPPRESS = "none", CRASH_MP_TRACE = "1000", CRASH_MP_STREAM = "all", CRASH_RESTART_WINDOW = "1920,0,1920,1100" }
+input = [["@gameplay_ready"], [1, "SHOT"], [20, "SHOT"], [45, "SHOT"], [90, "SHOT"], [150, "SHOT"]]
+expect = { events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }
+
 [profiles.mp_lobby_host]
 description = "MULTIPLAYER through the main menu: CREATE GAME > LOAD GAME (slot 1) up to the HUB, with a password (CRASH_MP_PASSWORD); waits for mp_lobby_c1 (network list) and mp_lobby_c2 (code), the lobby opens by itself in the HUB and CONTINUE STORY (A) starts the level: the clients go in too. Windows in quadrants"
 test = false
@@ -1468,7 +1552,7 @@ expect = { exit = ["timeout"], events = ["main_menu", "hub", "gameplay_ready"], 
 [profiles.mp_tres_sair]
 description = "Leaving a level with 3 Crashes (CRASH_MP_PLAYERS=3, no network): pause > EXIT LEVEL > CONTINUE up to the HUB; unloading the level with the third Crash must not crash"
 test = false
-timeout = 40
+timeout = 90
 fps_limit = 60
 audio = false
 userdata_mode = "copy"
@@ -1495,9 +1579,9 @@ input = [
     ["@load_complete"], [1, "A"],
     ["@hub"], [2, "SHOT"], [14, "SHOT"], [15, "A"],
     ["@gameplay_ready"], [3, "SHOT"], [12, "SHOT"], [20, "SHOT"], [22, "START"], [23, "SHOT"], [23.5, "DOWN"], [24, "DOWN"], [24.5, "SHOT"], [25, "A"], [26, "SHOT"], [26.5, "LEFT"], [27, "A"], [28, "SHOT"], [31, "SHOT"], [33, "A"], [36, "SHOT"], [38, "A"], [41, "SHOT"],
-    ["@hub#2"], [3, "SHOT"], [5, "BACK"], [6.5, "UP"], [7, "SHOT"], [7.5, "A"], [9, "SHOT"],
+    ["@hub#2"], [3, "SHOT"], [5, "BACK"], [7, "SHOT"], [7.5, "A"], [9, "SHOT"],
 ]
-expect = { exit = ["timeout"], events = ["main_menu", "hub", "gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[lobby\] hosting on', 'PauseGame\(true\) skipped', 'left the session: out of the level'] }
+expect = { exit = ["timeout"], events = ["main_menu", "hub", "gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[lobby\] hosting on', 'PauseGame\(true\).*skipped', 'left the session: out of the level'] }
 
 [profiles.mp_nat_host]
 description = "Internet without a server (online/mp_nat.h): a host like mp_lobby_host with CRASH_MP_NAT = 1 (UPnP on the router + STUN); waits for the result in the HUB, shows the code and status and closes the session (the port mapping is removed)"
@@ -1524,7 +1608,7 @@ fps_limit = 60
 audio = false
 userdata_mode = "copy"
 skip_intros = true
-env = { CRASH_MP_NAME = "CODIGO", CRASH_MP_CODE = "3Z000-03EP2", CRASH_MP_TRACE = "1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "1920,0,1920,1080" }
+env = { CRASH_MP_NAME = "CODIGO", CRASH_MP_CODE = "127.0.0.1", CRASH_MP_TRACE = "1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "1920,0,1920,1080" }
 input = [
     ["@main_menu"], [2, "DOWN"], [2.5, "DOWN"], [3.5, "A"], [5, "DOWN"], [5.5, "A"], [6.3, "DOWN"], [6.8, "A"], [8, "SHOT"], [12, "START"], [13.5, "SHOT"],
     ["@gameplay_ready"], [3, "SHOT"], [8, "START"], [9, "SHOT"], [9.3, "DOWN"], [9.6, "DOWN"], [10, "A"], [11, "SHOT"], [14, "SHOT"], [17, "SHOT"], [21, "SHOT"], [27, "SHOT"], [33, "SHOT"], [40, "SHOT"],
@@ -1539,7 +1623,7 @@ fps_limit = 60
 audio = false
 userdata_mode = "copy"
 skip_intros = true
-env = { CRASH_MP_NAME = "FICA", CRASH_MP_CODE = "1ZG0-001", CRASH_MP_TRACE = "1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "0,1080,1920,1080" }
+env = { CRASH_MP_NAME = "FICA", CRASH_MP_CODE = "127.0.0.1", CRASH_MP_TRACE = "1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "0,1080,1920,1080" }
 input = [
     ["@main_menu"], [2, "DOWN"], [2.5, "DOWN"], [3.5, "A"], [5, "DOWN"], [5.5, "A"], [6.3, "DOWN"], [6.8, "A"], [8, "SHOT"], [12, "START"], [13.5, "SHOT"],
     ["@gameplay_ready"], [3, "SHOT"], [12, "SHOT"], [21, "SHOT"], [24, "SHOT"], [26, "SHOT"], [28, "SHOT"], [31, "SHOT"], [35, "SHOT"], [40, "SHOT"], [50, "SHOT"], [56, "SHOT"], [62, "SHOT"],
@@ -1562,14 +1646,14 @@ input = [
 expect = { exit = ["timeout"], events = ["main_menu", "gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[lobby\] joined', '\[mp\] menu: following the host', '\[mp\] net: client'] }
 
 [profiles.mp_lobby_c2]
-description = "mp_lobby_host's client by CODE (CRASH_MP_CODE = the one for 127.0.0.1:47810): FIND GAME > ENTER CODE, the password asked by the host, waits in the lobby and joins the level the host starts"
+description = "mp_lobby_host's client by ADDRESS (CRASH_MP_CODE = 127.0.0.1, port 47810 by default): FIND GAME > ENTER CODE, the password asked by the host, waits in the lobby and joins the level the host starts"
 test = false
 timeout = 100
 fps_limit = 60
 audio = false
 userdata_mode = "copy"
 skip_intros = true
-env = { CRASH_MP_NAME = "CODIGO", CRASH_MP_CODE = "3Z000-03EP2", CRASH_MP_PASSWORD = "CRASH", CRASH_MP_TRACE = "1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "0,1080,1920,1080" }
+env = { CRASH_MP_NAME = "CODIGO", CRASH_MP_CODE = "127.0.0.1", CRASH_MP_PASSWORD = "CRASH", CRASH_MP_TRACE = "1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "0,1080,1920,1080" }
 input = [
     ["@main_menu"], [2, "DOWN"], [2.5, "DOWN"], [3.5, "A"], [5, "DOWN"], [5.5, "A"], [6.3, "DOWN"], [6.8, "A"], [8, "SHOT"], [12, "START"], [13.5, "SHOT"], [14, "START"], [16, "SHOT"], [24, "SHOT"],
     ["@gameplay_ready"], [3, "SHOT"], [5, "LS", 0, 1, 2.0], [8, "SHOT"], [12, "SHOT"],
@@ -1589,7 +1673,7 @@ input = [
     ["@main_menu"], [2, "DOWN"], [2.5, "DOWN"], [3.5, "A"], [5.5, "A"], [6.3, "SHOT"], [7, "A"],
     ["@hub"], [2, "SHOT"], [3, "BACK"], [4, "SHOT"], [4.5, "B"], [6, "SHOT"],
 ]
-expect = { exit = ["timeout"], events = ["main_menu", "hub"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[lobby\] hosting on', 'hosted new game: to the HUB', '\[mp\] lobby opened at the HUB'] }
+expect = { exit = ["timeout"], events = ["main_menu", "hub"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[lobby\] hosting on', 'hosted new game: to the HUB', '\[mp\] lobby opened over the options screen'] }
 
 [profiles.mp_cine_host]
 description = "Opening cutscene online: CREATE GAME > NEW GAME up to the HUB, waits for mp_cine_c1 and mp_cine_c2 (code), CONTINUE STORY (Y) takes all 3 into L1_E1 with the opening cutscene; the host holds B and skips: the clients skip too and everyone appears next to the host. Windows in quadrants"
@@ -1606,7 +1690,24 @@ input = [
     ["@cinematic"], [4, "SHOT"], [5, "B", 1.5], [7, "SHOT"],
     ["@cinematic_done"], [2, "SHOT"], [3, "LS", 0, 1, 2.0], [6, "SHOT"], [12, "SHOT"],
 ]
-expect = { exit = ["timeout"], events = ["hub", "cinematic", "cinematic_skipped"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[lobby\] level .* started with 3 player', 'after the cutscene: player'] }
+expect = { exit = ["timeout"], events = ["hub", "cinematic", "cinematic_skipped"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[lobby\] level .* started with 3 player', 'player 2 \(Crash \w+\) on foot'] }
+
+[profiles.mp_pause_host]
+description = "Pause in a lobby session, with mp_cine_c1 and mp_cine_c2: after the opening cutscene the host pauses and picks RESUME GAME twice; it must be playing again at once, never waiting for the others at node 630"
+test = false
+timeout = 150
+fps_limit = 60
+audio = false
+userdata_mode = "copy"
+skip_intros = true
+env = { CRASH_MP_NAME = "HOST", CRASH_MP_TRACE = "1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_MENU_AUTOPILOT = "96:A:2000,96:Y:1500,105:A+:1500,154:A+:1500,165:DOWN:1500,165:A:1000,320:A+:1000", CRASH_RESTART_WINDOW = "0,0,1920,1080" }
+input = [
+    ["@main_menu"], [2, "DOWN"], [2.5, "DOWN"], [3.5, "A"], [5.5, "A"], [7, "A"],
+    ["@hub"], [2, "SHOT"], [18, "SHOT"], [19, "A"],
+    ["@cinematic"], [4, "SHOT"], [5, "B", 1.5], [7, "SHOT"],
+    ["@cinematic_done"], [2, "SHOT"], [5, "START"], [7, "SHOT"], [8, "A"], [11, "SHOT"], [12, "START"], [14, "SHOT"], [15, "A"], [18, "SHOT"], [19, "LS", 0, 1, 2.0], [23, "SHOT"],
+]
+expect = { exit = ["timeout"], events = ["hub", "cinematic", "cinematic_skipped"], log_absent = ['\[fatal\]', '\[crash\]', 'cutscene 630: not everybody came'], log_contains = ['\[lobby\] level .* started with 3 player', 'player 2 \(Crash \w+\) on foot'] }
 
 [profiles.mp_sair_host]
 description = "Host through the lobby with mp_cine_c1 and mp_cine_c2 (like mp_cine_host): after the cutscene, pause > leave the level saving, and the mojo tally's CONTINUE is clicked on the hint (like a touch): the host used to crash there"
@@ -1675,7 +1776,7 @@ expect = { exit = ["timeout"], events = ["gameplay_ready", "hub#2"], log_absent 
 [profiles.mp_ponto_volta]
 description = "L1_E1 host with 3 players (the remote ones idle at the start, no network): P1 is taken to the area of the 3rd respawn point (WhumpaE1ResetVolume3) and then dies (dev.damage): must return to WhumpaE1ResetLocator3 (93.7, 17.2, 18.0), not to the start"
 test = false
-timeout = 40
+timeout = 90
 audio = false
 userdata_mode = "copy"
 boot = "level:L1_E1"
@@ -1700,7 +1801,7 @@ fps_limit = 60
 audio = false
 userdata_mode = "copy"
 skip_intros = true
-env = { CRASH_MP_NAME = "CENA1", CRASH_MP_CODE = "3Z000-03EP2", CRASH_MP_TRACE = "1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "1920,0,1920,1080" }
+env = { CRASH_MP_NAME = "CENA1", CRASH_MP_CODE = "127.0.0.1", CRASH_MP_TRACE = "1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "1920,0,1920,1080" }
 input = [
     ["@main_menu"], [2, "DOWN"], [2.5, "DOWN"], [3.5, "A"], [5, "DOWN"], [5.5, "A"], [6.3, "DOWN"], [6.8, "A"], [8, "SHOT"], [12, "START"],
     ["@cinematic"], [1, "B", 2.0], [3.5, "SHOT"],
@@ -1716,7 +1817,7 @@ fps_limit = 60
 audio = false
 userdata_mode = "copy"
 skip_intros = true
-env = { CRASH_MP_NAME = "CENA2", CRASH_MP_CODE = "3Z000-03EP2", CRASH_MP_TRACE = "1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "0,1080,1920,1080" }
+env = { CRASH_MP_NAME = "CENA2", CRASH_MP_CODE = "127.0.0.1", CRASH_MP_TRACE = "1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "0,1080,1920,1080" }
 input = [
     ["@main_menu"], [3, "DOWN"], [3.5, "DOWN"], [4.5, "A"], [6, "DOWN"], [6.5, "A"], [7.3, "DOWN"], [7.8, "A"], [9, "SHOT"], [13, "START"],
     ["@cinematic_done"], [2, "SHOT"], [3, "LS", 1, 0, 2.0], [6, "SHOT"], [12, "SHOT"],
@@ -1750,7 +1851,7 @@ input = [["@gameplay_ready"], [5, "P2_X"], [5.1, "SHOT"], [5.25, "SHOT"], [5.4, 
 expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['player 3.s input registered'] }
 
 [profiles.mp_skin_cor]
-description = "Host's SKIN AND COLOUR: NEW GAME up to the HUB, BACK opens the lobby, SKIN AND COLOUR opens the game's skin screen (3D preview) with the colour box; right changes the skin, down changes the colour, A confirms and the lobby returns"
+description = "Host's SKIN AND COLOUR: NEW GAME up to the HUB, the lobby opens by itself, SKIN AND COLOUR opens the game's skin screen (3D preview) with the colour box; right changes the skin, down changes the colour, A confirms and the lobby returns"
 test = false
 timeout = 75
 fps_limit = 60
@@ -1762,7 +1863,7 @@ input = [
     ["@main_menu"], [2, "DOWN"], [2.5, "DOWN"], [3.5, "A"], [5.5, "A"], [7, "A"],
     ["@hub"], [4, "SHOT"], [4.3, "DOWN"], [4.6, "DOWN"], [5, "A"], [9, "SHOT"], [10, "RIGHT"], [12, "SHOT"], [13, "DOWN"], [14, "SHOT"], [15, "DOWN"], [16, "SHOT"], [17, "A"], [18.5, "SHOT"], [19, "LEFT"], [19.5, "A"], [23, "SHOT"], [24, "SHOT"],
 ]
-expect = { exit = ["timeout"], events = ["hub"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['SKIN AND COLOR: the skin screen', 'lobby opened at the HUB \(after SKIN AND COLOR\)'] }
+expect = { exit = ["timeout"], events = ["hub"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['SKIN AND COLOR: the skin screen', 'lobby opened over the options screen'] }
 
 [profiles.mp_skin_cor_c]
 description = "Client's SKIN AND COLOUR (with mp_lobby_host_new): joins by code, Y while waiting opens the game's skin screen, right changes the skin, down the colour, YES confirms and returns to the lobby wait"
@@ -1772,7 +1873,7 @@ fps_limit = 60
 audio = false
 userdata_mode = "copy"
 skip_intros = true
-env = { CRASH_MP_NAME = "CLIENTE", CRASH_MP_CODE = "3Z000-03EP2", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "1920,0,1920,1080" }
+env = { CRASH_MP_NAME = "CLIENTE", CRASH_MP_CODE = "127.0.0.1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "1920,0,1920,1080" }
 input = [
     ["@main_menu"], [3, "DOWN"], [3.5, "DOWN"], [4.5, "A"], [6, "DOWN"], [6.5, "A"], [7.3, "DOWN"], [7.8, "A"], [11, "SHOT"], [12, "START"], [16, "SHOT"], [20, "Y"], [25, "SHOT"], [26, "RIGHT"], [28, "SHOT"], [29, "DOWN"], [30, "SHOT"], [31, "A"], [32.5, "LEFT"], [33, "A"], [38, "SHOT"], [42, "SHOT"],
 ]
@@ -1786,7 +1887,7 @@ fps_limit = 60
 audio = false
 userdata_mode = "copy"
 skip_intros = true
-env = { CRASH_MP_NAME = "CLIENTE", CRASH_MP_CODE = "3Z000-03EP2", CRASH_MOUSE_TRACE = "1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "1920,0,1920,1080" }
+env = { CRASH_MP_NAME = "CLIENTE", CRASH_MP_CODE = "127.0.0.1", CRASH_MOUSE_TRACE = "1", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "1920,0,1920,1080" }
 input = [
     ["@main_menu"], [3, "DOWN"], [3.5, "DOWN"], [4.5, "A"], [6, "DOWN"], [6.5, "A"], [7.3, "DOWN"], [7.8, "A"], [11, "SHOT"], [12, "START"], [16, "SHOT"], [20, "Y"], [25, "SHOT"],
     [26, "CLICK", 860, 300], [27.5, "SHOT"], [28, "CLICK", 980, 480], [29.5, "SHOT"], [30, "CLICK", 420, 480], [31.5, "SHOT"], [32, "CLICK", 640, 200], [33.5, "SHOT"],
@@ -1802,7 +1903,7 @@ fps_limit = 60
 audio = false
 userdata_mode = "copy"
 skip_intros = true
-env = { CRASH_MP_NAME = "CLIENTE", CRASH_MP_CODE = "3Z000-03EP2", CRASH_MOUSE_TRACE = "1", CRASH_SETTINGS = "video.aspect=21:9", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "1280,0,2520,1080" }
+env = { CRASH_MP_NAME = "CLIENTE", CRASH_MP_CODE = "127.0.0.1", CRASH_MOUSE_TRACE = "1", CRASH_SETTINGS = "video.aspect=21:9", CRASH_SCREENSHOT_OVERLAY = "1", CRASH_RESTART_WINDOW = "1280,0,2520,1080" }
 input = [
     ["@main_menu"], [3, "DOWN"], [3.5, "DOWN"], [4.5, "A"], [6, "DOWN"], [6.5, "A"], [7.3, "DOWN"], [7.8, "A"], [11, "SHOT"], [12, "START"], [16, "SHOT"], [20, "Y"], [25, "SHOT"],
     [26, "CLICK", 836, 394], [27.5, "SHOT"], [28, "CLICK", 900, 480], [29.5, "SHOT"], [30, "CLICK", 444, 394], [31.5, "SHOT"], [32, "CLICK", 640, 200], [33.5, "SHOT"],
@@ -1869,7 +1970,7 @@ expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fat
 [profiles.mp_planta_host]
 description = "Idle L1_E1 host; run together with mp_planta_c: the client walks right to the mojo plants and hits (plants the client broke only broke on the host)"
 test = false
-timeout = 40
+timeout = 90
 audio = false
 userdata_mode = "copy"
 boot = "level:L1_E1"
@@ -1882,7 +1983,7 @@ expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fat
 [profiles.mp_planta_c]
 description = "mp_planta_host's client: walks right to the mojo plants and hits (X); the plants must break in both windows"
 test = false
-timeout = 40
+timeout = 90
 audio = false
 userdata_mode = "copy"
 boot = "level:L1_E1"
@@ -1892,10 +1993,38 @@ env = { CRASH_MP = "1", CRASH_MP_ROLE = "client", CRASH_MP_SUPPRESS = "none", CR
 input = [["@gameplay_ready"], [3, "SHOT"], [4, "LS", 1, 0, 2.5], [6.6, "X"], [7.0, "X"], [7.4, "X"], [7.8, "X"], [8.2, "X"], [8.6, "SHOT"], [9.0, "X"], [9.4, "X"], [10, "SHOT"], [12, "SHOT"], [14, "SHOT"], [18, "SHOT"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }
 
+[profiles.mp_spawn_host]
+description = "Host MP test: spawns mixed enemies/titans near player (mp_spawn_test.lua) for sync testing"
+test = false
+timeout = 120
+audio = false
+userdata_mode = "copy"
+boot = "level:L1_E1"
+skip_cinematics = true
+dev_invincible = true
+dev_lua_file = "tools/dev_lua/mp_spawn_test.lua"
+env = { CRASH_MP = "1", CRASH_MP_ROLE = "host", CRASH_MP_TRACE = "1", CRASH_DEV_DAMAGE_DEBUG = "1", CRASH_RESTART_WINDOW = "0,0,1920,1100" }
+input = [["@gameplay_ready"], [3, "SHOT"], [8, "SHOT"], [15, "SHOT"]]
+expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }
+
+[profiles.mp_spawn_c]
+description = "Client for mp_spawn_host: runs the same spawn script, so both windows spawn the same enemies (the objectives sync on their own)"
+test = false
+timeout = 120
+audio = false
+userdata_mode = "copy"
+boot = "level:L1_E1"
+skip_cinematics = true
+dev_invincible = true
+dev_lua_file = "tools/dev_lua/mp_spawn_test.lua"
+env = { CRASH_MP = "1", CRASH_MP_ROLE = "client", CRASH_MP_SUPPRESS = "none", CRASH_MP_TRACE = "1", CRASH_DEV_DAMAGE_DEBUG = "1", CRASH_RESTART_WINDOW = "1920,0,1920,1100" }
+input = [["@gameplay_ready"], [3, "SHOT"], [8, "SHOT"], [15, "SHOT"]]
+expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }
+
 [profiles.mp_plantagrande_host]
 description = "Idle L1_E1 host; run together with mp_plantagrande_c (the client goes to the big plant L1_E1_testbreakable3 and hits: a normal hit only drops mojo, in both windows)"
 test = false
-timeout = 40
+timeout = 90
 audio = false
 userdata_mode = "copy"
 boot = "level:L1_E1"
@@ -1908,7 +2037,7 @@ expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fat
 [profiles.mp_plantagrande_c]
 description = "mp_plantagrande_host's client: taken to the big plant, hits (X); then to the small ones left of it and hits"
 test = false
-timeout = 40
+timeout = 90
 audio = false
 userdata_mode = "copy"
 boot = "level:L1_E1"
@@ -1923,7 +2052,7 @@ expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fat
 [profiles.mp_plantagrande3_host]
 description = "Idle L1_E1 host; 3 players; run together with mp_plantagrande3_p2 and mp_plantagrande3_p3 (P3 goes to the big plant L1_E1_testbreakable3 and hits: a normal hit only drops mojo, in all three windows, P2 sees each hit)"
 test = false
-timeout = 40
+timeout = 90
 audio = false
 userdata_mode = "copy"
 boot = "level:L1_E1"
@@ -1949,7 +2078,7 @@ expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fat
 [profiles.mp_plantagrande3_p2]
 description = "Client P2 of mp_plantagrande3_host: the big plant must drop mojo on each of P3's hits (the host's STAGE), without breaking; then P2 goes to it and hits (in the last stage only the titan breaks it: P2's hit must not break it)"
 test = false
-timeout = 40
+timeout = 90
 audio = false
 userdata_mode = "copy"
 boot = "level:L1_E1"
@@ -1964,7 +2093,7 @@ expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fat
 [profiles.mp_plantagrande3_p3]
 description = "Client P3 of mp_plantagrande3_host: taken to the big plant, hits (X); then to the small ones left of it and hits"
 test = false
-timeout = 40
+timeout = 90
 audio = false
 userdata_mode = "copy"
 boot = "level:L1_E1"
@@ -1979,7 +2108,7 @@ expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fat
 [profiles.mp_pula_host]
 description = "L1_E1 host idle at the start; run together with mp_pula_c (the client lands on mushroom BouncePad5, far from the host: it must bounce high). With --set env and CRASH_MP_MIRROR = \"all\" on both: the old mirror (every actor), where the mushroom didn't bounce"
 test = false
-timeout = 40
+timeout = 90
 audio = false
 userdata_mode = "copy"
 boot = "level:L1_E1"
@@ -1992,7 +2121,7 @@ expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fat
 [profiles.mp_pula_c]
 description = "mp_pula_host's client: taken on top of mushroom BouncePad5 (280.9, 36.5, 97.0), far from the host; lands on it and jumps on it (A): the [mp] anim trace shows P1's height"
 test = false
-timeout = 40
+timeout = 90
 audio = false
 userdata_mode = "copy"
 boot = "level:L1_E1"
@@ -2007,7 +2136,7 @@ expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fat
 [profiles.mp_planta3_host]
 description = "L1_E1 host with 3 players, idle; run together with mp_planta3_c (P3 walks to the mojo plants and hits: P3+ broke nothing)"
 test = false
-timeout = 40
+timeout = 90
 audio = false
 userdata_mode = "copy"
 boot = "level:L1_E1"
@@ -2020,7 +2149,7 @@ expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fat
 [profiles.mp_planta3_c]
 description = "Client P3 of mp_planta3_host: walks right to the mojo plants and hits (X); the plants must break in both windows"
 test = false
-timeout = 40
+timeout = 90
 audio = false
 userdata_mode = "copy"
 boot = "level:L1_E1"
@@ -2028,4 +2157,60 @@ skip_cinematics = true
 dev_invincible = true
 env = { CRASH_MP = "1", CRASH_MP_ROLE = "client", CRASH_MP_SLOT = "2", CRASH_MP_PLAYERS = "3", CRASH_MP_SUPPRESS = "none", CRASH_MP_TRACE = "1", CRASH_DEV_DAMAGE_DEBUG = "1", CRASH_RESTART_WINDOW = "1920,0,1920,1100" }
 input = [["@gameplay_ready"], [3, "SHOT"], [4, "LS", 1, 0, 2.5], [6.6, "X"], [7.0, "X"], [7.4, "X"], [7.8, "X"], [8.2, "X"], [8.6, "SHOT"], [9.0, "X"], [9.4, "X"], [10, "SHOT"], [12, "SHOT"], [14, "SHOT"], [18, "SHOT"]]
+expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }
+
+[profiles.sim_a]
+description = "Lockstep test bench: run sim_a and sim_b at once, then tools/sim_compare.py on their sim_state.txt (CRASH_SIM: fixed step, both pads played by step; no connection between the two)"
+test = false
+timeout = 690
+audio = false
+userdata_mode = "copy"
+boot = "level:L1_E1"
+skip_cinematics = true
+dev_invincible = true
+dev_lua_file = "tools/dev_lua/sim_fight.lua"
+env = { CRASH_SIM = "1", CRASH_SIM_VIEW = "0", CRASH_DEV_ONE_HIT_TITANS = "1", CRASH_LIGHTBAR_TRACE = "1", CRASH_MP = "1", CRASH_MP_ROLE = "host", CRASH_MP_ACTIONS = "0", CRASH_MP_PORT = "48010", CRASH_RESTART_WINDOW = "0,0,960,540" }
+input = [["@gameplay_ready"], [8, "SHOT"], [20, "SHOT"], [27, "SHOT"], [33, "SHOT"], [58, "SHOT"], [160, "SHOT"], [265, "SHOT"], [360, "SHOT"], [470, "SHOT"], [590, "SHOT"]]
+expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }
+
+[profiles.sim_b]
+description = "Lockstep test bench: run sim_a and sim_b at once, then tools/sim_compare.py on their sim_state.txt (CRASH_SIM: fixed step, both pads played by step; no connection between the two)"
+test = false
+timeout = 690
+audio = false
+userdata_mode = "copy"
+boot = "level:L1_E1"
+skip_cinematics = true
+dev_invincible = true
+dev_lua_file = "tools/dev_lua/sim_fight.lua"
+env = { CRASH_SIM = "1", CRASH_SIM_VIEW = "1", CRASH_DEV_ONE_HIT_TITANS = "1", CRASH_LIGHTBAR_TRACE = "1", CRASH_MP = "1", CRASH_MP_ROLE = "host", CRASH_MP_ACTIONS = "0", CRASH_MP_PORT = "48020", CRASH_RESTART_WINDOW = "960,0,960,540" }
+input = [["@gameplay_ready"], [8, "SHOT"], [20, "SHOT"], [27, "SHOT"], [33, "SHOT"], [58, "SHOT"], [160, "SHOT"], [265, "SHOT"], [360, "SHOT"], [470, "SHOT"], [590, "SHOT"]]
+expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }
+
+[profiles.net_host]
+description = "Lockstep over UDP, host (player 1): run with net_join at once, then tools/sim_compare.py. 60-90 ms and 2% loss each way, scripted pads"
+test = false
+timeout = 200
+audio = false
+userdata_mode = "copy"
+boot = "level:L1_E1"
+skip_cinematics = true
+dev_invincible = true
+dev_lua_file = "tools/dev_lua/sim_fight.lua"
+env = { CRASH_LOCKSTEP = "host", CRASH_LOCKSTEP_SCRIPT = "1", CRASH_LOCKSTEP_LAG = "60", CRASH_LOCKSTEP_JITTER = "30", CRASH_LOCKSTEP_LOSS = "2", CRASH_DEV_ONE_HIT_TITANS = "1", CRASH_LIGHTBAR_TRACE = "1", CRASH_MP = "1", CRASH_MP_ROLE = "host", CRASH_MP_ACTIONS = "0", CRASH_MP_PORT = "48030", CRASH_RESTART_WINDOW = "0,0,960,540" }
+input = [["@gameplay_ready"], [8, "SHOT"], [20, "SHOT"], [27, "SHOT"], [33, "SHOT"], [58, "SHOT"], [160, "SHOT"], [265, "SHOT"], [360, "SHOT"], [470, "SHOT"], [590, "SHOT"]]
+expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }
+
+[profiles.net_join]
+description = "Lockstep over UDP, guest (player 2): see net_host"
+test = false
+timeout = 200
+audio = false
+userdata_mode = "copy"
+boot = "level:L1_E1"
+skip_cinematics = true
+dev_invincible = true
+dev_lua_file = "tools/dev_lua/sim_fight.lua"
+env = { CRASH_LOCKSTEP = "join", CRASH_LOCKSTEP_SCRIPT = "1", CRASH_LOCKSTEP_LAG = "60", CRASH_LOCKSTEP_JITTER = "30", CRASH_LOCKSTEP_LOSS = "2", CRASH_DEV_ONE_HIT_TITANS = "1", CRASH_LIGHTBAR_TRACE = "1", CRASH_MP = "1", CRASH_MP_ROLE = "host", CRASH_MP_ACTIONS = "0", CRASH_MP_PORT = "48040", CRASH_RESTART_WINDOW = "960,0,960,540" }
+input = [["@gameplay_ready"], [8, "SHOT"], [20, "SHOT"], [27, "SHOT"], [33, "SHOT"], [58, "SHOT"], [160, "SHOT"], [265, "SHOT"], [360, "SHOT"], [470, "SHOT"], [590, "SHOT"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }

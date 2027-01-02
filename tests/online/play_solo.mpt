@@ -1,0 +1,11 @@
+# level: L1_E1
+# timeout: 1150
+# client_delay: 8
+# env: CRASH_DEV_ONE_HIT_TITANS=1
+# solo: yes
+# description: play with the host alone, to tell an online fault from an autoplay one
+sleep 5
+autoplay 1060 8 20 0
+photo end
+sleep 3
+checkpoint final
