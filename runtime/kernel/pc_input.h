@@ -86,12 +86,12 @@ namespace input::pc
     std::u32string TakeTypedText();
 
     // ---- last device used, for the button icons ----
-    enum class Device : uint8_t { Xbox, PlayStation, Keyboard };
+    enum class Device : uint8_t { Xbox, PlayStation, Keyboard, Switch };
     // A pad of that kind moved (xam_input_imports.cpp: XInput pads; hid_pads.cpp: PlayStation).
     void NoteDevice(Device device);
     // The icons to show: controls.prompts, or with "auto" the device used last.
     Device PromptDevice();
-    const char* DeviceName(Device device);  // "xbox", "playstation", "keyboard"
+    const char* DeviceName(Device device);  // "xbox", "playstation", "switch", "keyboard"
     // Incremented whenever PromptDevice changes (texture swaps watch it).
     uint32_t PromptGeneration();
 

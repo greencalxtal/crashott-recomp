@@ -18,6 +18,7 @@ unofficial fan project.
 - 30, 60, 120 fps or unlimited, up to 4K, with 16:10, 21:9 and 32:9
 - DLSS (NVIDIA RTX) and FSR 3.1 (Windows), FXAA and SMAA
 - Keyboard and mouse, Xbox and PlayStation controllers, local co-op
+- Xbox, PlayStation, Nintendo Switch or keyboard button icons
 - A launcher and an in-game settings screen
 - Optional subtitles, HD AI Remaster textures and models, and lighting remaster
 - Skippable cutscenes, achievements, cheat menu and developer console
