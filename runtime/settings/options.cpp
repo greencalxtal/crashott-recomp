@@ -57,7 +57,7 @@ namespace settings::options
     const Tab* Tabs()
     {
         static Tab tabs[TAB_COUNT] = {
-            { "game", { "GAME", "JOGO" }, { Item::Language, Item::CoopMode, Item::InvertAxis, Item::Autosave, Item::SkipCutscenes, Item::Discord, Item::Storage } },
+            { "game", { "GAME", "JOGO" }, { Item::Language, Item::CoopMode, Item::FriendlyFire, Item::InvertAxis, Item::Autosave, Item::SkipCutscenes, Item::Discord, Item::Storage } },
             { "audio", { "AUDIO", "ÁUDIO" },
               { Item::Master, Item::Music, Item::Effects, Item::Voice, Item::AudioOutput, Item::AudioTest, Item::HeaderSubtitles, Item::Subtitles, Item::SubtitleSize,
                 Item::SubtitleBackground } },
@@ -131,6 +131,7 @@ namespace settings::options
         case Item::Language: return "game.language";
         case Item::MojoColors: return "game.mojo_colors";
         case Item::CoopMode: return "game.coop_mode";
+        case Item::FriendlyFire: return "game.friendly_fire";
         case Item::InvertAxis: return "game.invert_axis";
         case Item::Autosave: return "game.autosave";
         case Item::SkipCutscenes: return "game.skip_cutscenes";
@@ -197,6 +198,7 @@ namespace settings::options
         case Item::Language: return t({ "LANGUAGE", "IDIOMA" });
         case Item::MojoColors: return t({ "MOJO COLORS", "CORES DO MOJO" });
         case Item::CoopMode: return t({ "CO-OP", "COOPERATIVO" });
+        case Item::FriendlyFire: return t({ "FRIENDLY FIRE", "FOGO AMIGO" });
         case Item::InvertAxis: return t({ "INVERT AXIS", "INVERTER EIXO" });
         case Item::Autosave: return t({ "AUTOSAVE", "SALVAMENTO AUTOMÁTICO" });
         case Item::SkipCutscenes: return t({ "SKIP CUTSCENES", "PULAR CENAS" });
@@ -339,6 +341,7 @@ namespace settings::options
         case Item::Language: return LanguageById(values.language).name;
         case Item::MojoColors: return values.ps2MojoColors ? "PS2" : "XBOX 360";
         case Item::CoopMode: return values.coopLeapfrog ? t({ "LEAPFROG", "PULA-SELA" }) : t({ "PIGGYBACK", "CAVALINHO" });
+        case Item::FriendlyFire: return OnOff(pt, values.friendlyFire);
         case Item::InvertAxis: return OnOff(pt, values.invertAxis);
         case Item::Autosave: return OnOff(pt, values.autosave);
         case Item::SkipCutscenes: return OnOff(pt, values.skipCutscenes);
@@ -509,6 +512,9 @@ namespace settings::options
         case Item::CoopMode:
             return { t({ "LEAPFROG: take turns jumping through the challenges.", "PULA-SELA: vocês se revezam pulando pelos desafios." }),
                      t({ "PIGGYBACK: ride in your partner's backpack.", "CAVALINHO: fique na mochila do seu parceiro." }) };
+        case Item::FriendlyFire:
+            return { t({ "OFF: players cannot damage each other or each other's", "DESLIGADO: os jogadores não podem ferir um ao outro nem o" }),
+                     t({ "titan. Online, the host's setting counts.", "titã do outro. Online, vale a opção do anfitrião." }) };
         case Item::InvertAxis: return { t({ "Inverts the camera's axis (the game's own option).", "Inverte o eixo da câmera (a opção do próprio jogo)." }), live };
         case Item::Autosave:
             return { t({ "Saves the game in the slot chosen for it.", "Salva o jogo no slot escolhido para ele." }),
@@ -699,6 +705,7 @@ namespace settings::options
         }
         case Item::MojoColors: values.ps2MojoColors = !values.ps2MojoColors; break;
         case Item::CoopMode: values.coopLeapfrog = !values.coopLeapfrog; break;
+        case Item::FriendlyFire: values.friendlyFire = !values.friendlyFire; break;
         case Item::InvertAxis: values.invertAxis = !values.invertAxis; break;
         case Item::Autosave: values.autosave = !values.autosave; break;
         case Item::SkipCutscenes: values.skipCutscenes = !values.skipCutscenes; break;

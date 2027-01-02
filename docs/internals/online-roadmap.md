@@ -31,7 +31,7 @@ con zig), mando y ratón reales en los menús nuevos, invitación de Discord.
 
 ## Estado actual (2 de enero de 2027, los 20 niveles cargan en online)
 
-Todo en un solo PC, con 60 ms de ida, 0-20 ms de variación y 1 % de pérdidas. Protocolo 20: los dos ordenadores
+Todo en un solo PC, con 60 ms de ida, 0-20 ms de variación y 1 % de pérdidas. Protocolo 21: los dos ordenadores
 necesitan la misma versión. Proton no es Windows real.
 
 **Funciona** (prueba; Linux salvo que se diga):
@@ -40,6 +40,8 @@ necesitan la misma versión. Proton no es Windows real.
   cierres ni cuelgues. El informe sigue en FAIL por accesorios y posiciones (punto 2).
 - `play` de L1_E1 y L1_E2 (`--level`): las dos pantallas pasan al nivel siguiente. Con ayuda de pruebas: los titanes
   se aturden de un golpe.
+- Sin fuego amigo (`game.friendly_fire = false`, manda el anfitrión): `friendly_fire` falla sin la regla y pasa con
+  ella, a pie y titán contra titán. En local no se ha conseguido un golpe entre jugadores en una prueba.
 - `quick` (2 de enero), `full`, `level_end` y `level_end_lobby` pasan. Sala de mojo (1182): las dos salen solas.
 
 **Falla o sin confirmar, por prioridad:**

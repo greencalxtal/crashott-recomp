@@ -790,6 +790,20 @@ it off).
   every `CRASH_*` variable of the shell, so `CRASH_MP_LAG` / `JITTER` / `LOSS` only work from a profile's `env`.
 - Not done: two different PCs, more than two players.
 
+## Friendly fire (`dev/friendly_fire.cpp`)
+
+- With friendly fire off, a player's damage to another player, or to the titan another player rides, is 0. The hook
+  is the first line of `sub_82110448` (`dev_cheats.cpp`), before `mp::Hitpoints` can send the hit; damage only, healing
+  is not touched.
+- `mp::OwnerOf(actor)` gives the player index (0-7, this machine) an actor is or rides (`PlayerActor`, the guest words
+  at `CGameDatabase + 24 + 4*i` for the game's two riders, and `actions::TitanOf` online). It works with online off.
+- Hits that a client applies from the host's hitpoint records (`applyingHitpoints`, `mp::ApplyingHostState`) are never
+  filtered: their damager is the host's player.
+- The host's setting wins online: every second the host sends `EVENT_RULES` (36, one byte: 1 = on) to each client, from
+  `SendRules` (`mp_net.cpp`, not behind `ApplyMojo`'s returns). A client uses it through `mp::HostFriendlyFire()`
+  (-1 until it comes, reset with the session). Offline: `CRASH_FRIENDLY_FIRE` (not "0" = on), else `settings.friendlyFire`.
+- Lobby protocol 21 (`VERSION` in `mp_lobby.cpp`) added the rule.
+
 ## Lockstep (phase 1: is the game repeatable?)
 
 Test bench: `runtime/online/mp_sim.cpp` (`CRASH_SIM=1`). Profiles `sim_a` + `sim_b` at once, two copies with no
