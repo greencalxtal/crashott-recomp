@@ -107,6 +107,7 @@ mezcla, los dos ejecutables tienen que estar recompilados con esa cabecera.
 | `shared_fight` | sin medir | Los dos golpean los mismos enemigos a la vez: misma vida, muertes, objetos y mojo en los dos. |
 | `distance` | ~30 s de juego (calculado, sin medir) | Distancia máxima (`# env: CRASH_MP_MAX_DISTANCE=30`): una vuelta rápida cancela la cuenta atrás; una ausencia de 14 s devuelve al cliente junto al host. |
 | `powerup` | sin medir | Cada jugador coge una máscara dorada; las fotos `pair_*.png` enseñan si la otra pantalla muestra su poder (el detector no lo mira). |
+| `levels_chain` | ~6 min | El anfitrión carga los 20 niveles uno tras otro; en cada uno el cliente tiene que entrar y aparecer junto a él. No juega los niveles. |
 | `probe` | ~1 min | El banco está puesto: uno de cada cosa en las dos máquinas. |
 | `baseline` | ~1 min | El juego solo, sin online, en la misma pelea: de ahí salen los límites. |
 | `drops_shared` | sin medir | Objetos de nivel (mojo, máscara dorada) recogidos solo por el host y solo por el cliente; luego los objetos que sueltan los enemigos muertos, recogidos por los dos. Termina con punto de control. |
@@ -130,7 +131,7 @@ interacción va junto al objeto, pulsa B (`use`) y después A en los dos jugador
 de un objetivo sale tres veces sin avanzar, lo da por hecho y lo apunta en el registro
 (`[mp][test] forced objective=…`): un nivel con muchos forzados no demuestra que una persona pueda pasarlo. A los titanes no los golpea, solo los monta: a uno que se queda con 0 de vida por un golpe de prueba no se le puede montar
 ni cuenta como derrotado. Montado y con una espera a menos de 45 m, el jugador del anfitrión anda hasta allí atacando
-(`walk`); más lejos se teletransporta y pierde el titán. `autoplay` no pulsa botones de menú: termina al salir la pantalla
+(`walk`); más lejos pide un teletransporte que no lo mueve mientras siga montado. `autoplay` no pulsa botones de menú: termina al salir la pantalla
 de fin y `continue` la pasa. Tampoco envía ninguna orden para saltar cinemáticas. No llega siempre al final: hay combates que solo se ganan
 montado y el tiempo que tarda cambia mucho de una pasada a otra (L1_E1: de 11 a más de 18 minutos).
 

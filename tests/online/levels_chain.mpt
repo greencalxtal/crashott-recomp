@@ -1,0 +1,101 @@
+# level: L1_E1
+# timeout: 900
+# client_delay: 8
+# description: every story level in turn on both machines: each must load and the client must be playing before the host goes to the next
+wait client timeout 90
+sleep 3
+level host L1_E2
+wait client timeout 90
+sleep 3
+together
+checkpoint L1_E2
+level host L1_E3
+wait client timeout 90
+sleep 3
+together
+checkpoint L1_E3
+level host L1_E4
+wait client timeout 90
+sleep 3
+together
+checkpoint L1_E4
+level host L2_E1
+wait client timeout 90
+sleep 3
+together
+checkpoint L2_E1
+level host L2_E2
+wait client timeout 90
+sleep 3
+together
+checkpoint L2_E2
+level host L2_E4
+wait client timeout 90
+sleep 3
+together
+checkpoint L2_E4
+level host L3_E1
+wait client timeout 90
+sleep 3
+together
+checkpoint L3_E1
+level host L3_E1A
+wait client timeout 90
+sleep 3
+together
+checkpoint L3_E1A
+level host L3_E1B
+wait client timeout 90
+sleep 3
+together
+checkpoint L3_E1B
+level host L3_E2
+wait client timeout 90
+sleep 3
+together
+checkpoint L3_E2
+level host L3_E3
+wait client timeout 90
+sleep 3
+together
+checkpoint L3_E3
+level host L3_E4
+wait client timeout 90
+sleep 3
+together
+checkpoint L3_E4
+level host L4_E1
+wait client timeout 90
+sleep 3
+together
+checkpoint L4_E1
+level host L4_E2
+wait client timeout 90
+sleep 3
+together
+checkpoint L4_E2
+level host L4_E3
+wait client timeout 90
+sleep 3
+together
+checkpoint L4_E3
+level host L4_E4
+wait client timeout 90
+sleep 3
+together
+checkpoint L4_E4
+level host L5_E1
+wait client timeout 90
+sleep 3
+together
+checkpoint L5_E1
+level host L5_E2
+wait client timeout 90
+sleep 3
+together
+checkpoint L5_E2
+level host L5_E3
+wait client timeout 90
+sleep 3
+together
+checkpoint L5_E3

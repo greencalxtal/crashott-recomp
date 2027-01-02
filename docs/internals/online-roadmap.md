@@ -29,31 +29,40 @@ con zig), mando y ratón reales en los menús nuevos, invitación de Discord.
 
 **Siguiente paso:** unirse desde otro PC por Tailscale.
 
-## Estado actual (1 de enero de 2027, L1_E1 y L1_E2 se terminan en online)
+## Estado actual (2 de enero de 2027, los 20 niveles cargan en online)
 
 Todo en un solo PC, con 60 ms de ida, 0-20 ms de variación y 1 % de pérdidas. Protocolo 20: los dos ordenadores
 necesitan la misma versión. Proton no es Windows real.
 
 **Funciona** (prueba; Linux salvo que se diga):
 
-- `play` de L1_E1 y L1_E2 (`--level`): las dos pantallas pasan al nivel siguiente, sin cierres. Con ayuda de pruebas:
-  los titanes se aturden de un golpe. El informe de `play` sigue en FAIL por diferencias pequeñas.
-- `quick`, `full` y `level_end` pasan. Con lobby real, `level_end_lobby`. Sala de mojo (1182): las dos salen solas.
-- Arreglado: el anfitrión podía expulsar al cliente del lobby.
+- `levels_chain`: el anfitrión pasa por los 20 niveles; cargan en las dos máquinas y el cliente entra en todos, sin
+  cierres ni cuelgues. El informe sigue en FAIL por accesorios y posiciones (punto 2).
+- `play` de L1_E1 y L1_E2 (`--level`): las dos pantallas pasan al nivel siguiente. Con ayuda de pruebas: los titanes
+  se aturden de un golpe.
+- `quick` (2 de enero), `full`, `level_end` y `level_end_lobby` pasan. Sala de mojo (1182): las dos salen solas.
 
 **Falla o sin confirmar, por prioridad:**
 
-1. L1_E3: 25 min sin cierres, pero `autoplay` se queda sin tiempo antes del final.
-2. Diferencias breves en L1_E2/E3: gorros de enemigos a 0,5 m, cliente montado a 1,5 m del asiento (0,6 s, una vez).
-3. Plataformas de L1_E3: en fase con alguien cerca; lejos, cada máquina las congela en un punto distinto (1 m).
-4. Prop cíclico `EB26C1597BDC767F` (L1_E1): cada máquina lo arranca al cargar; el cliente va unos 8 s desfasado.
-5. Sin lobby (solo pruebas) el cliente se queda en la pantalla de fin si el anfitrión repite nivel o se va.
-6. `autoplay` no gana los combates que piden ir montado. `jack_lunge` a veces marca un vaivén de menos de 1 s.
-7. El progreso solo se guarda en el anfitrión.
-8. Sin probar: Windows real, dos PC, sala de mojo desde el HUB, desconexión en la pantalla de fin, piezas móviles
-   con un jugador encima (falta `board`), niveles desde L1_E4 y `entities_*`.
+1. L1_E3: dos `play` de 25 min sin cierres, ninguno llega al final. El forzado de esperas ya funciona. Límite de la
+   prueba: el anfitrión se queda montado en un titán y el teletransporte no lo mueve (pulsar Y no lo bajó). El cliente
+   sí llega a x,z de (-191, 24, 838), pero al suelo (y 9,4); no se sabe si ese volumen se puede cumplir así.
+2. Diferencias vistas en esos `play`: guiones de escenario hasta 11 m distintos 75 s, accesorios del cliente a 27 m
+   unos 40 s (solo 1.ª pasada), dos enemigos con vida 7 en el anfitrión y 0 en el cliente.
+3. `levels_chain`: enemigo con posición no numérica en el anfitrión (L4_E4); accesorios del cliente hasta 61 m fuera
+   al pasar a L5_E1 (10 s, quizá ids reutilizados entre niveles) y 0,5 m en L5_E3.
+4. Cinemáticas de mitad de nivel, de final y de jefe: nunca ejecutadas en sesión (las pruebas las saltan). Sin
+   bloqueo indefinido en el código. Riesgo: las secuencias repetidas de L5_E1 podrían retener 10 s cada vez.
+5. Plataformas de L1_E3: lejos, cada máquina las congela en un punto distinto (1 m). Piezas móviles con un jugador
+   encima, sin probar (falta `board`).
+6. El progreso solo se guarda en el anfitrión.
+7. Prop cíclico `EB26C1597BDC767F` (L1_E1): el cliente va unos 8 s desfasado.
+8. Diferencias breves en L1_E2/E3 (gorros a 0,5 m, cliente montado a 1,5 m del asiento). `autoplay` no gana los
+   combates que piden ir montado. Sin lobby el cliente se queda en la pantalla de fin.
+9. Sin probar: Windows real, dos PC, sala de mojo desde el HUB, desconexión en la pantalla de fin, `entities_*`.
 
-**Siguiente paso:** jugar dos personas L1_E1 y L1_E2 con lobby; seguir con `play` en L1_E3 y siguientes.
+**Siguiente paso:** encontrar cómo bajar del titán en `autoplay` (comprobarlo con un escenario corto) antes de otro
+`play --level L1_E3`; y jugar dos personas L1_E1 y L1_E2 con lobby.
 
 ## Fase 1: dos ordenadores reales
 

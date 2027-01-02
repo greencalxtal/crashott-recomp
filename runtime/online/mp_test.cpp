@@ -152,7 +152,9 @@ namespace
         std::unordered_set<uint64_t> autoSeen;  // enemies already watched before the fight
         float autoObserve = 0;                  // seconds each new group is watched (0 = none)
         int autoWindows = 0;
-        std::map<std::pair<uint64_t, uint32_t>, int> waitAttempts;  // Unblock: times each (objective, step) was asked
+        std::map<std::pair<uint64_t, uint32_t>, int> waitAttempts;  // Unblock: times each (objective family, step) was asked
+        float tpCentre[3]{};  // Unblock's last teleport to a volume: where the players should be once it has landed
+        bool tpPending = false;
         std::map<uint64_t, int> autoJacks;  // times autoplay has tried to take each titan
         // client
         std::deque<std::pair<uint32_t, std::string>> commands;
@@ -330,6 +332,28 @@ namespace
         Log("[mp][test] cp %s end actors=%zu", name.c_str(), count);
     }
 
+    // Diagnostic after a teleport to a volume: where each player landed, and the volume's centre.
+    void LogTeleport(PPCContext& ctx, uint8_t* base)
+    {
+        State& s = S();
+        s.tpPending = false;
+        std::vector<Actor> actors = mp::testapi::Actors(ctx, base);
+        for (uint32_t slot = 0; slot < 2; ++slot)
+        {
+            uint32_t actor = mp::testapi::PlayerActor(slot);
+            const Actor* found = nullptr;
+            for (const Actor& a : actors)
+                if (actor && a.actor == actor)
+                    found = &a;
+            if (found)
+                Log("[mp][test] landed slot=%u pos=%.2f %.2f %.2f centre=%.2f %.2f %.2f", slot, found->pos[0],
+                    found->pos[1], found->pos[2], s.tpCentre[0], s.tpCentre[1], s.tpCentre[2]);
+            else
+                Log("[mp][test] landed slot=%u no actor centre=%.2f %.2f %.2f", slot, s.tpCentre[0], s.tpCentre[1],
+                    s.tpCentre[2]);
+        }
+    }
+
     // An action of this machine's player. words: <verb> <who> <arguments...>
     Status Act(PPCContext& ctx, uint8_t* base, Run& run)
     {
@@ -391,6 +415,8 @@ namespace
                 if (IsKind(Word(c, 2).empty() ? "enemy" : Word(c, 2), a.kind) && (a.hitpoints > 0 || IsKind("titan", a.kind)))
                     hit += mp::testapi::Damage(ctx, base, a.actor, 0);
             run.detail = std::to_string(hit) + " hit";
+            if (hit == 0 && Word(c, 3) == "goto")  // autoplay's wait: nothing of that kind here, go to the enemies
+                S().injected.push_back("goto all enemy");
             return Status::Ok;
         }
         if (verb == "collect")
@@ -652,6 +678,8 @@ namespace
     void Unblock(PPCContext& ctx, uint8_t* base, const char* who)
     {
         State& s = S();
+        if (s.tpPending)  // where the last teleport to a volume left both players, now that both have applied it
+            LogTeleport(ctx, base);
         mp::objectives::StoryWait wait;
         float own[3];
         bool placed = OwnPosition(ctx, base, own);
@@ -664,13 +692,16 @@ namespace
             wait.check, wait.tries);
         // The director's own count: waits take turns and a looping objective resets wait.tries, so neither shows
         // that a step has not moved.
-        int attempt = ++s.waitAttempts[{ wait.objective, wait.step }];
+        // Keyed by the objective's family (its id without the last two bytes): the repeated volumes of one level
+        // differ only there, and each would otherwise count on its own and never reach 3.
+        std::pair<uint64_t, uint32_t> family{ wait.objective >> 16, wait.step };
+        int attempt = ++s.waitAttempts[family];
         if (attempt >= 3)
         {
             Log("[mp][test] forced objective=%016llX step=%u check=%08X after=%d", (unsigned long long)wait.objective,
                 wait.step, wait.check, attempt);
             mp::objectives::Force(wait.objective);
-            s.waitAttempts.erase({ wait.objective, wait.step });
+            s.waitAttempts.erase(family);
             return;
         }
         if (wait.check == 0x82217128 || wait.check == 0x82219908)
@@ -685,8 +716,8 @@ namespace
         else if (wait.tries == 0 && wait.hasPosition && mp::testapi::Riding(mp::testapi::Slot()) &&
                  OwnPosition(ctx, base, own) && Distance2(own, wait.pos) < 45.0f * 45.0f)
         {
-            // On a titan, near: walk there (a gate it breaks is on the way); further, teleport and lose the titan:
-            // walls stop a straight walk. The other player stays: put on the same spot it would stand inside the titan.
+            // On a titan, near: walk there (a gate it breaks is on the way). Further, the teleport below does not move a
+            // mounted player (the titan stays and holds it): walls stop a straight walk. The other player stays: put on the same spot it would stand inside the titan.
             char text[96];
             snprintf(text, sizeof(text), "walk host %.2f %.2f 10", wait.pos[0], wait.pos[2]);
             s.injected.push_back(text);
@@ -696,14 +727,18 @@ namespace
             char text[96];
             snprintf(text, sizeof(text), "teleport all %.2f %.2f %.2f", wait.pos[0], wait.pos[1] + 0.5f, wait.pos[2]);
             s.injected.push_back(text);
+            memcpy(s.tpCentre, wait.pos, sizeof(wait.pos));
+            s.tpPending = true;
         }
         else if (wait.tries == 0 && (wait.check == 0x82217480 || wait.check == 0x822175E0))  // jack, jacking
         {
             s.injected.push_back("stun host");
             s.injected.push_back(std::string("jack ") + who);
         }
-        else if (wait.tries == 0 && (wait.check == 0x82217BD8 || wait.check == 0x82217D00))  // group, enemies alive
-            s.injected.push_back("killall host fodder");
+        else if (wait.tries == 0 && (wait.check == 0x82217BD8 || wait.check == 0x82217D00 ||
+                                     wait.check == 0x82219E98 || wait.check == 0x8221A108))
+            // group, enemies alive; and / not: no volume under them (NextWait takes that one), so the enemies they watch
+            s.injected.push_back("killall host fodder goto");
         // else: nothing this time; the third attempt on the same wait forces it (above)
     }
 
