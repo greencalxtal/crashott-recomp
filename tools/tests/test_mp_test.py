@@ -92,6 +92,18 @@ class Analyse(unittest.TestCase):
         self.assertEqual(result["checkpoints"][0]["missing"], 1)
         self.assert_fail(self.pair({"actors": []}, {"actors": [actor(C)]}), "only on the client")
 
+    def test_hp_differing_at_one_checkpoint_only_warns(self):
+        """The dumps are not the same instant: a blow on its way differs at one and is gone at the next."""
+        def two(role, first, second):
+            done = "[mp][test] done steps=1 failed=0"
+            second_cp = [actor(A, hp=second, cp="c2"), "[mp][test] cp c2 stat mojo=50", "[mp][test] cp c2 end actors=1", done]
+            return log(role, actors=[actor(A, hp=first)], done=False) + "\n".join(second_cp) + "\n"
+
+        passing = self.run_logs(two("host", 7, 0), two("client", 0, 0))
+        self.assertTrue(passing["passed"], passing)
+        stuck = self.run_logs(two("host", 7, 7), two("client", 0, 0))
+        self.assertFalse(stuck["passed"], stuck)
+
     def test_drift_hp_titan(self):
         self.assert_fail(self.pair({"actors": [actor(A)]}, {"actors": [actor(A, pos=(4.1, 2.0, 3.0))]}), "drift 3.10")
         self.assert_fail(self.pair({"players": [player()]}, {"players": [player(pos=(2.1, 0, 0))]}), "drift 2.10")

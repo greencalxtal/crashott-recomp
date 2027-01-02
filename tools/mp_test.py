@@ -251,12 +251,14 @@ def fmt_pos(pos):
 
 
 def persistent_loose(checkpoints):
-    """An item taken on one machine takes a moment to go on the other: a failure only when the next checkpoint
-    still has it on one side only."""
+    """An item taken on one machine takes a moment to go on the other, and so does a blow's damage: a failure
+    only when the next checkpoint still has it (the item on one side only, the actor's hitpoints differing)."""
     previous = {}
-    for cp in checkpoints:
+    for n, cp in enumerate(checkpoints):
         for key, text in cp["loose"].items():
-            cp["offenders" if key in previous else "warns"].append(text)
+            # With no next checkpoint to tell them apart, differing hitpoints fail.
+            lasts = key in previous or (key[1] == "hp" and n == len(checkpoints) - 1)
+            cp["offenders" if lasts else "warns"].append(text)
         previous = cp.pop("loose")
 
 
@@ -290,9 +292,13 @@ def compare_checkpoint(name, host, client):
                 # Mojo orbs scatter and fly to a player on each machine's own: only where they are differs.
                 offend(checked and "collectable" not in kinds, f"{label}: drift {drift:.2f} (host {fmt_pos(a['pos'])}, client {fmt_pos(b['pos'])})")
             if hp_differs(a["hp"], b["hp"]):
+                text = f"{label}: hp host {a['hp']:g} client {b['hp']:g}"
                 if checked:
                     out["hp_diffs"] += 1
-                offend(checked, f"{label}: hp host {a['hp']:g} client {b['hp']:g}")
+                    # The two dumps are not the same instant: a blow still on its way differs at one of them.
+                    out["loose"][(actor_name, "hp")] = text
+                else:
+                    offend(False, text)
         for side, extra in (("host", h[len(c):]), ("client", c[len(h):])):
             for a in extra:
                 kind = class_name(a["class"])
