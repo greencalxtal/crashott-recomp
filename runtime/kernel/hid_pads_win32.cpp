@@ -622,12 +622,12 @@ namespace input::hid
             bool ok = parsed && out.wButtons == expected && out.sThumbLX == 32767 && out.sThumbLY == 32767 && out.sThumbRX < -32000 &&
                       std::abs(out.sThumbRY) < 300 && out.bLeftTrigger == 0x40 && out.bRightTrigger == 0xFF;
             failures += !ok;
-            printf("%-26s %s  buttons %04X (want %04X) LS %d,%d RS %d,%d LT %u RT %u\n", c.name, ok ? "ok    " : "FALHOU", out.wButtons, expected,
+            printf("%-26s %s  buttons %04X (want %04X) LS %d,%d RS %d,%d LT %u RT %u\n", c.name, ok ? "ok    " : "FAILED", out.wButtons, expected,
                    out.sThumbLX, out.sThumbLY, out.sThumbRX, out.sThumbRY, out.bLeftTrigger, out.bRightTrigger);
         }
         uint8_t header = 0xA2, data[] = { '1', '2', '3', '4', '5', '6', '7', '8', '9' };
         uint32_t crc = ~Crc32(data, sizeof(data));
-        printf("CRC-32 check value %08X (want CBF43926) %s; seeded with 0xA2: %08X\n", crc, crc == 0xCBF43926 ? "ok" : "FALHOU",
+        printf("CRC-32 check value %08X (want CBF43926) %s; seeded with 0xA2: %08X\n", crc, crc == 0xCBF43926 ? "ok" : "FAILED",
                ~Crc32(data, sizeof(data), Crc32(&header, 1)));
         return failures || crc != 0xCBF43926;
     }

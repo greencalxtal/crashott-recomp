@@ -15,6 +15,7 @@
 #include <cstring>
 #include <mutex>
 #include <random>
+#include <utility>
 
 #ifdef _WIN32
 #include <winsock2.h>
@@ -401,7 +402,7 @@ namespace mp::lobby
             s.reason = reason;
             colors::ClearSlotColours();
             mp::skins::ClearSlotSkins();
-            Log("[lobby] %s", ReasonText(reason, false));
+            Log("[lobby] %s", ReasonText(reason, settings::UiLanguage::English));
         }
 
         // ---- host --------------------------------------------------------------------------------
@@ -451,7 +452,7 @@ namespace mp::lobby
                                 : Reason::None;
                 if (refuse != Reason::None)
                 {
-                    Log("[lobby] %s refused: %s", name.c_str(), ReasonText(refuse, false));
+                    Log("[lobby] %s refused: %s", name.c_str(), ReasonText(refuse, settings::UiLanguage::English));
                     Deny(s, ip, port, token, refuse);
                     return;
                 }
@@ -971,18 +972,19 @@ namespace mp::lobby
         return g_s.reason;
     }
 
-    const char* ReasonText(Reason reason, bool pt)
+    const char* ReasonText(Reason reason, settings::UiLanguage language)
     {
+        using settings::Tr;
         switch (reason)
         {
-        case Reason::Full: return pt ? "A PARTIDA ESTA CHEIA" : "THE GAME IS FULL";
-        case Reason::Password: return pt ? "SENHA ERRADA" : "WRONG PASSWORD";
-        case Reason::Kicked: return pt ? "VOCE FOI EXPULSO" : "YOU WERE KICKED";
-        case Reason::Started: return pt ? "A PARTIDA JA COMECOU" : "THE GAME HAS STARTED";
-        case Reason::Version: return pt ? "VERSAO DIFERENTE" : "DIFFERENT VERSION";
-        case Reason::NoAnswer: return pt ? "SEM RESPOSTA DO HOST" : "NO ANSWER FROM THE HOST";
-        case Reason::HostLeft: return pt ? "O HOST SAIU" : "THE HOST LEFT";
-        case Reason::PortTaken: return pt ? "PORTA EM USO" : "PORT IN USE";
+        case Reason::Full: return Tr({ "THE GAME IS FULL", "A PARTIDA ESTA CHEIA", "LA PARTIE EST COMPLÈTE", "DAS SPIEL IST VOLL", "LA PARTIDA ESTÁ LLENA", "LA PARTITA È PIENA", "HET SPEL IS VOL" }, language);
+        case Reason::Password: return Tr({ "WRONG PASSWORD", "SENHA ERRADA", "MOT DE PASSE INCORRECT", "FALSCHES PASSWORT", "CLAVE INCORRECTA", "PASSWORD ERRATA", "FOUT WACHTWOORD" }, language);
+        case Reason::Kicked: return Tr({ "YOU WERE KICKED", "VOCE FOI EXPULSO", "VOUS AVEZ ÉTÉ EXPULSÉ", "DU WURDEST RAUSGEWORFEN", "TE HAN EXPULSADO", "SEI STATO ESPULSO", "JE BENT UITGESCHOPT" }, language);
+        case Reason::Started: return Tr({ "THE GAME HAS STARTED", "A PARTIDA JA COMECOU", "LA PARTIE A DÉJÀ COMMENCÉ", "DAS SPIEL HAT BEGONNEN", "LA PARTIDA YA HA EMPEZADO", "LA PARTITA È GIÀ INIZIATA", "HET SPEL IS AL BEGONNEN" }, language);
+        case Reason::Version: return Tr({ "DIFFERENT VERSION", "VERSAO DIFERENTE", "VERSION DIFFÉRENTE", "ANDERE VERSION", "VERSIÓN DISTINTA", "VERSIONE DIVERSA", "ANDERE VERSIE" }, language);
+        case Reason::NoAnswer: return Tr({ "NO ANSWER FROM THE HOST", "SEM RESPOSTA DO HOST", "PAS DE RÉPONSE DE L'HÔTE", "KEINE ANTWORT VOM HOST", "SIN RESPUESTA DEL HOST", "NESSUNA RISPOSTA DELL'HOST", "GEEN ANTWOORD VAN DE HOST" }, language);
+        case Reason::HostLeft: return Tr({ "THE HOST LEFT", "O HOST SAIU", "L'HÔTE A QUITTÉ", "DER HOST HAT VERLASSEN", "EL HOST SE FUE", "L'HOST SE N'È ANDATO", "DE HOST IS WEG" }, language);
+        case Reason::PortTaken: return Tr({ "PORT IN USE", "PORTA EM USO", "PORT DÉJÀ UTILISÉ", "PORT BELEGT", "PUERTO EN USO", "PORTA IN USO", "POORT IN GEBRUIK" }, language);
         default: return "";
         }
     }
@@ -1053,14 +1055,15 @@ namespace mp::lobby
         return {};
     }
 
-    const char* InternetText(bool pt)
+    const char* InternetText(settings::UiLanguage language)
     {
+        using settings::Tr;
         switch (nat::GetState())
         {
-        case nat::State::Working: return pt ? "Internet: verificando..." : "Internet: checking...";
-        case nat::State::Open: return pt ? "Internet: aberta" : "Internet: open";
-        case nat::State::Unknown: return pt ? "Internet: abra a porta UDP 47810 no roteador" : "Internet: forward UDP port 47810 on the router";
-        case nat::State::Closed: return pt ? "Internet: sua rede não permite (use uma VPN)" : "Internet: your network does not allow it (use a VPN)";
+        case nat::State::Working: return Tr({ "Internet: checking...", "Internet: verificando...", "Internet : vérification...", "Internet: wird geprüft...", "Internet: comprobando...", "Internet: verifica in corso...", "Internet: controleren..." }, language);
+        case nat::State::Open: return Tr({ "Internet: open", "Internet: aberta", "Internet : ouvert", "Internet: offen", "Internet: abierta", "Internet: aperta", "Internet: open" }, language);
+        case nat::State::Unknown: return Tr({ "Internet: forward UDP port 47810 on the router", "Internet: abra a porta UDP 47810 no roteador", "Internet : ouvrez le port UDP 47810 sur le routeur", "Internet: UDP-Port 47810 am Router freigeben", "Internet: abre el puerto UDP 47810 en el router", "Internet: apri la porta UDP 47810 sul router", "Internet: zet UDP-poort 47810 open op de router" }, language);
+        case nat::State::Closed: return Tr({ "Internet: your network does not allow it (use a VPN)", "Internet: sua rede não permite (use uma VPN)", "Internet : votre réseau ne le permet pas (utilisez un VPN)", "Internet: Ihr Netzwerk erlaubt es nicht (nutzen Sie ein VPN)", "Internet: tu red no lo permite (usa una VPN)", "Internet: la tua rete non lo consente (usa una VPN)", "Internet: je netwerk staat dit niet toe (gebruik een VPN)" }, language);
         default: return "";
         }
     }

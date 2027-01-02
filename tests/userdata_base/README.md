@@ -3,7 +3,7 @@
 The fixed userdata of the automated tests (`tools/run_game.py`, `[paths] test_userdata` in `config/run.toml`). A run
 with `userdata_mode = "copy"` (the default of every test) gets a **copy** of this folder in
 `build\runs\<date>_<profile>\userdata`, so tests can overwrite saves and options without touching this folder or the
-player's `dist\userdata` (used only by the `jogar` profile).
+player's `dist\userdata` (used only by the `play` profile).
 
 - `content\`: the 5 save slots the profiles expect (LOAD GAME on the first slot reaches the level with Crash in
   episode 2, with no cutscene).

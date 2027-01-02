@@ -22,6 +22,8 @@ You need your own legally obtained copy of Crash of the Titans for Xbox 360 (`de
    ```bat
    git config core.hooksPath .githooks
    ```
+   Write everything in English (code, comments, docs, commits, pull requests). Only game localization uses
+   other languages. The hook and CI run `tools/check_language.py`.
 4. Machine-specific settings (your game folder, or `[build] toolchain = "msvc"` to build with Visual Studio
    2022+ and LLVM `clang-cl` instead of `toolchain\`) go in `config/local.toml` (gitignored); see
    `tools/buildenv.py`. Changes must build with the bundled toolchain (llvm-mingw); keep MSVC-only
@@ -53,28 +55,51 @@ python -m unittest discover -s tests/unit   # what can be tested without the gam
 - Keep commits focused. Message: a short imperative summary line, a blank line, then what changed, why, and
   how it was verified (which test profiles). If an AI assistant co-wrote it, end with its
   `Co-Authored-By:` line.
+- One topic per pull request, and keep it small: if a change needs a second topic or grows past one review sitting,
+  split it into another pull request.
+- Every user-visible change gets a line under `Unreleased` in [CHANGELOG.md](CHANGELOG.md) (Added, Changed or Fixed).
 - Update the docs in the same change: the matching `docs/internals/` file for new addresses, hooks or traps.
 - Push your branch and open a pull request against `main`. The repo owner reviews and merges; releases and
   tags are made only by the owner.
 
 ## 3. Test before opening a PR
 
-Run the profiles that exercise your change, not the whole suite:
+Run the smallest test that covers your change. `python tools/test_plan.py` reads your changes (against `HEAD`,
+or `--base main` for the whole branch, plus untracked files) and prints the level and the commands. It only
+prints. The matrix, the highest matching row wins for a change set:
 
-```bat
-python tools\run_game.py --list                   :: pick the relevant profiles
-python tools\run_game.py fase_direta              :: e.g. anything in a level
-python tools\run_game.py menu                     :: menus / menu music
-python tools\run_game.py boot                     :: changes to the boot path, kernel, intro videos
+| Changed | Required |
+|---|---|
+| `*.md`, `docs/`, `.claude/`, `.github` templates, comment-only edits | none (comments in C++ still need a build) |
+| `tools/mp_*.py`, `tools/objective_compare.py`, `tools/tests/` | unit: `python -m unittest discover -s tools/tests -p "test_*.py"` and `python -m unittest discover -s tests/unit` |
+| `tests/online/X.mpt` | that scenario only: `python tools/mp_test.py X` |
+| `launcher/`, packaging tools | unit (above); CI builds the installer on every push |
+| `tools/run_game.py`, `config/run.toml` | `boot` + the touched profile |
+| `runtime/` outside online | `boot` + the profile for that area |
+| `runtime/gpu/window_sdl.cpp`, `runtime/gpu/rhi_vulkan.cpp` | `boot` offscreen and once with `--show` |
+| `runtime/online/`, timing code in `runtime/kernel` or `runtime/cpu` | `python tools/mp_test.py quick` |
+| `mp_proto`, `mp_net`, `mp_channel`, `mp_events` | quick while iterating; `python tools/mp_test.py full` once, when the round closes |
+| `mp_lobby`, `mp_nat` | quick + `level_end_lobby` + `python tests/online/security.py` |
+| release | `full` + `levels_chain` + `level_end` + `play` (`python tools/test_plan.py --release`) |
+
+```bash
+python tools/run_game.py --list                   # the profiles
+python tools/run_game.py boot                     # boot path, kernel, intro videos
+python tools/run_game.py menu                     # menus / menu music
+python tools/run_game.py direct_level              # anything in a level
 ```
 
-- Avoid `--all` (about 10 minutes; profiles overlap). Run it only before a release, when asked.
+- The game tests need your built game (`python tools/build.py game <game folder>`).
+- Tests run offscreen by default: no window, no audio, no real gamepad, so the PC stays usable. Add `--show` to
+  watch a run (`run_game.py` and `mp_test.py`).
+- Avoid `--all` on `run_game.py`: 54 profiles, about 49 minutes of timeouts at most (profiles overlap). Run it only
+  before a release, when asked.
 - Tests run on a copy of `tests\userdata_base`, never on your real saves.
 - Close other game instances first for anything timing-sensitive (benchmarks, input scripts); a running
-  `CrashOTTRecomp.exe` also blocks linking.
+  `CrashOTTRecomp.exe` also blocks linking. Run one online test at a time.
 - New tests: copy a profile in `config/run.toml`, use `boot = "..."` and event anchors
   (`["@gameplay_ready"]`) instead of wall-clock button times, and add `expect` checks.
-- List the profiles you ran and their result (`build\runs\...\result.json`) in the PR description.
+- List the tests you ran and their result (`build\runs\...\result.json`) in the PR description.
 
 ## 4. No game-derived files in commits
 

@@ -1,4 +1,4 @@
--- Profile mp_oito_crash (config/run.toml, docs/internals/multiplayer.md "8 players"): where the 8 players are
+-- Profile mp_eight_crash (config/run.toml, docs/internals/multiplayer.md "8 players"): where the 8 players are
 -- (CRASH_MP_PLAYERS=8 spawns players 3-8, mp_players.cpp; 5-8 on controllers 4-7 of ours).
 @gameplay_ready+5
 local streamer = objectManager:lookupObject(":Streamer")

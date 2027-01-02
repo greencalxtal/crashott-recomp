@@ -1,7 +1,7 @@
 # Free camera (experimental)
 
 Code: `runtime/camera/free_camera.{h,cpp}`; setting `[camera] free_camera` (off by default), CÂMERA tab.
-Profiles `camera_livre`, `camera_livre_abertura`.
+Profiles `free_camera`, `free_camera_intro`.
 
 - Managers table 0x824A7A24, manager i at +28 + 4i: 4 camera, 5 collision, 12 render, 18 cinematics.
 - `CRenderManager+356` = `pure3d::VectorCamera`: +216 position, +228 direction, +240 up, +208 matrices-valid.

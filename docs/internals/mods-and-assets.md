@@ -41,7 +41,7 @@ HD texture packs: [graphics.md](graphics.md).
 
 ## Blue Snipe shots (`settings/snipe_colors.cpp`)
 
-Profile `snipe_azul`.
+Profile `snipe_blue`.
 
 - A game bug, not a port bug: the Snipe (Parafox) picks a palette variant at random when its drawable is set
   up (`sub_8221F4A0`, called from `CCharacterRenderBehaviour::vf12` sub_82149FF8): pink (`Parafox_normal` /

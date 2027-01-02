@@ -58,7 +58,7 @@ converts old F5 recordings to the direct boot.
   the NIS node by itself. Videos are skipped with 4 reads of START (the game's own skip).
 - Player skip: hold B/START/A (Esc/Space/Enter, or the mouse on the prompt) 0.8 s; `[game] skip_cutscenes`.
   Test/automation skip: `--skip-cinematics` / `CRASH_SKIP_CINEMATICS=1` / `skip_cinematics = true`
-  (profile `vila_sem_cena`: L1_E1 village playable at ~14 s instead of ~115 s).
+  (profile `village_no_cutscene`: L1_E1 village playable at ~14 s instead of ~115 s).
 - The "hidden until released" check must use the **raw** buttons (before masking); the first version freed
   them at once and Esc (= START in node 638) opened the pause on release. `CRASH_SKIP_TRACE=1` logs every read.
 - Each video/cutscene needs its own prompt id. `subtitles::EndCutscenes()` clears cutscene tracks on skip.
@@ -75,7 +75,7 @@ converts old F5 recordings to the direct boot.
 - Deleting does NOT refresh the slot screen (it is read on entry via nodes 111 -> 148 -> 154). Forcing exit 314
   (LoadFailed's ExitToGameSlotScreen) from node 154 re-reads it.
 - `pc_input` text-entry mode (`SetTextEntry` / `TakeTypedText`): letters become text, not menu keys.
-- Profiles `nome_teclado_*`, `apagar_save*`.
+- Profiles `nome_teclado_*`, `delete_save*`.
 - Every overwrite or deletion of a save is preceded by a copy in `userdata\save_backups` (`runtime/fs/save_backup.*`,
   called from `XamContentCreateEx` / `XamContentDelete`, `DeleteSavedGame` and the write opens of `file_imports.cpp`).
 
@@ -91,8 +91,8 @@ converts old F5 recordings to the direct boot.
 
 ## Settings rows: one definition for the game and the launcher
 
-- `runtime/settings/options.{h,cpp}`: `options::Item`, `Tabs()` (6 tabs, row order the `configuracoes*` /
-  `controles_tela` / `iluminacao_tela` profiles count on), `Key`, `Label`, `Value`, `Help`, `Percent`,
+- `runtime/settings/options.{h,cpp}`: `options::Item`, `Tabs()` (6 tabs, row order the `settings*` /
+  `controls_screen` / `lighting_screen` profiles count on), `Key`, `Label`, `Value`, `Help`, `Percent`,
   `Change`, `RestartOnly`, and the launcher's `LightingPreset` (ORIGINAL / REMASTER / CUSTOM). Both
   `settings_menu.cpp` and `launcher/launcher.cpp` read them; add a new option there, not in either screen.
 - Screen-specific: `options::Context` (launcher wording, `canRestart`, DLSS/FSR availability, subtitles),
@@ -125,7 +125,7 @@ converts old F5 recordings to the direct boot.
   stale). `CStatsManager` = manager 16; int stat s of class c (1 = Global) at +((c * 93 + s + 114) * 4).
   EStatInt 30-44 `*Jacked`, 50-55 minion `*Deaths` (Chiratta = Ratnician, Koala = Koo-ala, Monkey, Rabbit,
   BratGirl). Gold idols `sub_82248228`, completion % `sub_822485E0`.
-- Profile `contador_desafios` (add `game.language=pt-br` via `CRASH_SETTINGS` for PT-BR). To reach the
+- Profile `challenge_counter` (add `game.language=pt-br` via `CRASH_SETTINGS` for PT-BR). To reach the
   other episodes' dolls: console `unlock levels` (`dev.unlock_levels()`, `DO_UnlockLevel` 0-19 only, skins
   stay locked), then LB / RB in the HUB.
 - In a level: `settings::challenges::Draw` (overlay channel `BITMAP_CHALLENGES`) polls the 17 enemy stats
@@ -134,5 +134,5 @@ converts old F5 recordings to the direct boot.
   `CFodderCounter` (right side, y 185-310 of 720; ours from y 326), one line per enemy (same enemy = same
   line), lines stacked and sliding up as they end. Each line slides in from beyond the right edge and back
   out the same way (0.7 s each, smoothstep). The texts are copied from the frontend bible the first
-  time the hook sees one of its languages (main menu). Profile `contador_fase` (console
+  time the hook sees one of its languages (main menu). Profile `level_counter` (console
   `Managers.StatsManager:IncrementValueInt(EStatInt_ChirattaDeaths, 1)`).

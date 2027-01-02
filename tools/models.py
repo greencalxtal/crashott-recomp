@@ -95,6 +95,10 @@ ROOT = assets.ROOT
 MODELS = assets.ASSETS / "models"
 LISTING = MODELS / "indice.csv"
 TABLE = MODELS / "models.json"
+# Old Portuguese listing headers (indice.csv written before the rename), mapped to the current names.
+_LISTING_OLD = {"arquivo": "file", "malha": "mesh", "tipo": "kind", "esqueleto": "skeleton", "grupos": "groups",
+                "triangulos": "triangles", "texturas": "textures", "animacoes": "animations", "usos": "uses",
+                "pacotes": "packages"}
 
 MESH, SKIN, PRIMGROUP = 0x10000, 0x10001, 0x10020
 POSITIONS, NORMALS, UVS, COLOURS, INDICES = 0x10005, 0x10006, 0x10007, 0x10008, 0x1000A
@@ -760,7 +764,7 @@ def cmd_export(_args):
         table["animations"][rel] = {"skeleton": sk_name, "model": f"{archive}/{model_entry}",
                                     "animations": sorted({key for key, _a in group})}
         rows_all.append({"file": rel, "mesh": sk_name, "kind": "anim", "skeleton": sk_name, "groups": 0,
-                         "vertices": 0, "triangles": 0, "textures": f"modelo de {assets.readable(archive, model_entry)}",
+                         "vertices": 0, "triangles": 0, "textures": f"model of {assets.readable(archive, model_entry)}",
                          "animations": len(group), "uses": len(group),
                          "packages": ";".join(sorted({assets.readable(*key.split("/", 1)) for key, _a in group}))})
         for key in {key for key, _a in group}:
@@ -769,9 +773,9 @@ def cmd_export(_args):
     with open(LISTING, "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, ["file", "mesh", "kind", "skeleton", "groups", "vertices", "triangles", "textures",
                                "animations", "uses", "packages"], extrasaction="ignore")
-        w.writerow({"file": "arquivo", "mesh": "malha", "kind": "tipo", "skeleton": "esqueleto", "groups": "grupos",
-                    "vertices": "vertices", "triangles": "triangulos", "textures": "texturas",
-                    "animations": "animacoes", "uses": "usos", "packages": "pacotes"})
+        w.writerow({"file": "file", "mesh": "mesh", "kind": "kind", "skeleton": "skeleton", "groups": "groups",
+                    "vertices": "vertices", "triangles": "triangles", "textures": "textures",
+                    "animations": "animations", "uses": "uses", "packages": "packages"})
         w.writerows(sorted(rows_all, key=lambda r: (r["file"].lower(), r["mesh"].lower())))
     assets.save_index(index)
     meshes = sum(1 for r in rows_all if r["kind"] != "anim")
@@ -791,10 +795,12 @@ def cmd_find(args):
     if LISTING.exists():
         with open(LISTING, newline="", encoding="utf-8") as f:
             for r in csv.DictReader(f):
-                if any(pattern in (r[k] or "").lower() for k in ("malha", "arquivo", "pacotes", "texturas")):
-                    extra = f"  {r['animacoes']} anim." if r.get("animacoes") else ""
-                    print(f"{r['tipo']:4} {r['malha']:40} {r['vertices']:>6} v {r['triangulos']:>6} t  "
-                          f"{r['usos']:>3} use(s)  models/{r['arquivo']}{extra}")
+                # Accepts the new English headers and the old Portuguese ones (CSVs already in private/).
+                r = {_LISTING_OLD.get(k, k): v for k, v in r.items()}
+                if any(pattern in (r[k] or "").lower() for k in ("mesh", "file", "packages", "textures")):
+                    extra = f"  {r['animations']} anim." if r.get("animations") else ""
+                    print(f"{r['kind']:4} {r['mesh']:40} {r['vertices']:>6} v {r['triangles']:>6} t  "
+                          f"{r['uses']:>3} use(s)  models/{r['file']}{extra}")
                     n += 1
     print(f"{n} mesh(es)")
     return 0
@@ -1256,10 +1262,10 @@ def replace_geometry(root, target, doc, buffers, gm, report):
     target.header = bytes(head)
     before = (len(mesh.groups), sum(len(g.positions) for g in mesh.groups), sum(len(g.indices) // 3 for g in mesh.groups))
     after = [PrimGroup(c) for c in children if c.id == PRIMGROUP]
-    report.append(f"{name}: geometria substituída: {before[0]} grupo(s), {before[1]} vértices, {before[2]} triângulos -> "
-                  f"{len(after)} grupo(s), {sum(len(g.positions) for g in after)} vértices, "
-                  f"{sum(len(g.indices) // 3 for g in after)} triângulos"
-                  + (f" ({', '.join(sorted(carried))} trazidos da malha original)" if carried else ""))
+    report.append(f"{name}: geometry replaced: {before[0]} group(s), {before[1]} vertices, {before[2]} triangles -> "
+                  f"{len(after)} group(s), {sum(len(g.positions) for g in after)} vertices, "
+                  f"{sum(len(g.indices) // 3 for g in after)} triangles"
+                  + (f" ({', '.join(sorted(carried))} carried over from the original mesh)" if carried else ""))
     return True
 
 
@@ -1351,7 +1357,7 @@ def apply_gltf(data, gltf_path, only=None):
                     set_array_chunk(c, st["uv"], skip=8)
             set_bounds(grp.chunk.children, st["pos"])
             missing = int((~st["seen"]).sum())
-            report.append(f"{target.name()} grupo {gi}: {len(st['pos'])} vértices, deslocamento máx. {moved:.4f}"
+            report.append(f"{target.name()} group {gi}: {len(st['pos'])} vertices, max displacement {moved:.4f}"
                           + (f", {missing} without a match (kept)" if missing else ""))
             changed_meshes.add(target.name().lower())
     for name in changed_meshes:
@@ -1516,7 +1522,7 @@ def cmd_preview(args):
             img[y0:y1 + 1, x0:x1 + 1][draw] = colour[draw] * shade[k]
     out = Path(args.out or Path(args.glb).with_suffix(".png"))
     Image.fromarray((img.clip(0, 1) * 255).astype(np.uint8)).save(out)
-    print(f"{out} ({sum(len(t) for t in tris)} triângulos)")
+    print(f"{out} ({sum(len(t) for t in tris)} triangles)")
     return 0
 
 

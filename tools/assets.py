@@ -72,7 +72,7 @@ def build_assettool(force=False):
                 break
     if result.returncode != 0:
         print(result.stdout[-4000:], result.stderr[-2000:])
-        raise SystemExit("falha ao compilar tools/assettool")
+        raise SystemExit("failed to build tools/assettool")
     return ASSETTOOL_EXE
 
 
@@ -251,11 +251,11 @@ def cmd_extract(args, extract=True):
             continue
         total, done, skipped = scan_archive(path, name, index, extract)
         if extract:
-            print(f"{name}: {total} entradas, {done} extraídas, {skipped} já existiam")
+            print(f"{name}: {total} entries, {done} extracted, {skipped} already existed")
         else:
-            print(f"{name}: {total} entradas indexadas")
+            print(f"{name}: {total} entries indexed")
     save_index(index)
-    print(f"índice: {INDEX_JSON.relative_to(ROOT)} ({len(index['entries'])} entradas)")
+    print(f"index: {INDEX_JSON.relative_to(ROOT)} ({len(index['entries'])} entries)")
     return 0
 
 
@@ -274,7 +274,7 @@ def cmd_verify(args):
             if not target.exists() or target.read_bytes() != arc.read(e):
                 bad += 1
                 print(f"DIFERENTE: {name}/{e.name}")
-    print(f"{checked} entradas conferidas, {bad} diferentes")
+    print(f"{checked} entries checked, {bad} different")
     return 1 if bad else 0
 
 
@@ -305,7 +305,7 @@ def cmd_all(args):
     for step in steps:
         print(f"== {Path(step[0]).name} {' '.join(step[1:])}", flush=True)
         if subprocess.run([sys.executable] + step).returncode:
-            print("falhou; parando")
+            print("failed; stopping")
             return 1
     return cmd_status(args)
 

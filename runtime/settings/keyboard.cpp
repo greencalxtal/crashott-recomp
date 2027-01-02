@@ -141,7 +141,7 @@ namespace settings::keyboard
         return best;
     }
 
-    void Draw(menu_art::Canvas& canvas, float scale, float ox, float oy, float top, int selected, bool portuguese,
+    void Draw(menu_art::Canvas& canvas, float scale, float ox, float oy, float top, int selected, UiLanguage language,
               const std::function<bool(char32_t)>& enabled, const std::function<void(int, float, float, float, float)>& zone,
               bool punctuation)
     {
@@ -163,7 +163,9 @@ namespace settings::keyboard
             if (key.c == ERASE || key.c == DONE)
             {
                 // The game's own words for X and Y on the name screen (ERASE / DONE).
-                label = key.c == ERASE ? (portuguese ? "APAGAR" : "ERASE") : (portuguese ? "PRONTO" : "DONE");
+                static const UiText ERASE_TEXT = { "ERASE", "APAGAR", "EFFACER", "LÖSCHEN", "BORRAR", "CANCELLA", "WISSEN" };
+                static const UiText DONE_TEXT = { "DONE", "PRONTO", "TERMINÉ", "FERTIG", "LISTO", "FATTO", "KLAAR" };
+                label = Tr(key.c == ERASE ? ERASE_TEXT : DONE_TEXT, language);
                 cell = on ? 34.0f : 30.0f;
             }
             else

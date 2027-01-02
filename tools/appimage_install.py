@@ -65,7 +65,7 @@ class Ui:
         elif self.kind == "kdialog":
             self._run(["kdialog", "--title", TITLE, "--error", text])
         else:
-            print("ERRO: " + text, file=sys.stderr)
+            print("ERROR: " + text, file=sys.stderr)
 
     def question(self, text):
         if self.kind == "zenity":

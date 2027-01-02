@@ -80,7 +80,7 @@ def main(argv):
         entries = archive.match(argv[2]) if len(argv) > 2 else archive.entries
         for e in entries:
             print(f"{e.offset:#012x} {e.size:>10}  {e.name}")
-        print(f"{len(entries)} de {len(archive.entries)} entradas")
+        print(f"{len(entries)} of {len(archive.entries)} entries")
         return 0
     if len(argv) < 4:
         print(__doc__)

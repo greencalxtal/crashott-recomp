@@ -2,7 +2,7 @@
 
 Code: `runtime/achievements/` (`achievements.cpp` data, store, input, sounds; `achievements_draw.cpp` hint, screen,
 popup, `--achievements-preview`).
-Profiles: `conquistas`, `conquistas_menu`, `conquistas_hub`.
+Profiles: `achievements`, `achievements_menu`, `achievements_hub`.
 
 ## Where the game awards them
 

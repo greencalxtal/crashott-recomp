@@ -1,6 +1,6 @@
-"""Graphs for build/desempenho: FPS per version (bars) and frame time over the walk (lines), as SVG.
+"""Graphs for build/performance: FPS per version (bars) and frame time over the walk (lines), as SVG.
 
-    python tools/perf/report.py <out.svg> --bars nome1=Rótulo1,nome2=Rótulo2,... [--lines nome1,nome2]
+    python tools/perf/report.py <out.svg> --bars nome1=Label1,nome2=Label2,... [--lines nome1,nome2]
 """
 import argparse
 import csv
@@ -10,7 +10,7 @@ from pathlib import Path
 from walk_window import walk
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT = ROOT / "build" / "desempenho"
+OUT = ROOT / "build" / "performance"
 COLORS = ["#8a8f98", "#2f6fdf", "#16a37f", "#e08a1e", "#b5487a", "#5b4fc4"]
 
 
@@ -44,7 +44,7 @@ def lines(names, labels, width=760, height=300):
     x0, y0, x1, y1 = 50, 30, width - 20, height - 35
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" font-family="Segoe UI, sans-serif" font-size="12">',
            '<rect width="100%" height="100%" fill="#ffffff"/>',
-           '<text x="12" y="20" font-size="15" font-weight="600" fill="#222">Frame time na caminhada (ms)</text>']
+           '<text x="12" y="20" font-size="15" font-weight="600" fill="#222">Frame time on the walk (ms)</text>']
     for ms in (0, 10, 16.7, 25, 33.3, 50):
         y = y1 - (y1 - y0) * ms / ymax
         out.append(f'<line x1="{x0}" y1="{y:.1f}" x2="{x1}" y2="{y:.1f}" stroke="#e3e5e8"/>')

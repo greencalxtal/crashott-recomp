@@ -1,30 +1,30 @@
-# Pruebas del online
+# Online tests
 
-Batería de pruebas dentro del juego: dos ventanas en el mismo PC (host y cliente), un director que ejecuta un
-guion en las dos, un registro fotograma a fotograma de lo que muestra cada una y un comparador que dice si se ve
-lo mismo. **Cualquier cambio en `runtime/online/` se pasa por aquí antes de darlo por bueno.**
+In-game test suite: two game instances on the same PC (host and client), a director that runs a script on both, a
+frame-by-frame log of what each one shows, and a comparator that says whether they look the same. **Any change to
+`runtime/online/` must pass here before it is accepted.**
 
-No recorre los niveles: nada más aparecer, el guion crea en L1_E1 lo que hay que comprobar (enemigos con
-accesorios, titanes, mojo, rompibles) y hace con los dos jugadores a la vez todo lo que tiene que verse igual.
+It does not walk through the levels: right after starting, the script creates in L1_E1 what must be checked (enemies
+with accessories, titans, mojo, breakables) and makes both players do everything that must look the same.
 
-## Piezas
+## Parts
 
-| Pieza | Qué hace |
+| Part | What it does |
 |---|---|
-| `runtime/online/mp_test.{h,cpp}` | Director dentro del juego. Solo actúa con `CRASH_MP_TEST=<escenario>`. El host lleva el guion y manda al cliente sus acciones. |
-| `runtime/online/mp_watch.{h,cpp}` | Escribe `state_host.tsv` y `state_client.tsv`: posición, cuerpo, giro, animación, vida, aturdimiento, visibilidad, objetivo y a qué está enganchado cada actor, más golpes, mojo y marcas del director. |
-| `tools/mp_state.py` | Compara los dos ficheros y decide qué se ha visto distinto (los detectores). |
-| `tools/mp_test.py` | Lanza host y cliente, recoge logs y estados, aplica `mp_state.py` y la comparación de puntos de control, y escribe el informe. |
-| `tests/online/*.mpt` | Escenarios. |
-| `tools/objective_compare.py` | Compara los pasos de objetivos de cada máquina. |
-| `tools/tests/test_mp_test.py`, `test_mp_state.py`, `mp_events_test.cpp` | Pruebas del comparador, de los detectores y del canal fiable (sin juego). |
+| `runtime/online/mp_test.{h,cpp}` | In-game director. Acts only with `CRASH_MP_TEST=<scenario>`. The host runs the script and sends its actions to the client. |
+| `runtime/online/mp_watch.{h,cpp}` | Writes `state_host.tsv` and `state_client.tsv`: position, body, turn, animation, life, stun, visibility, target and what each actor is attached to, plus hits, mojo and director marks. |
+| `tools/mp_state.py` | Compares the two files and decides what was seen differently (the detectors). |
+| `tools/mp_test.py` | Launches host and client, collects logs and states, applies `mp_state.py` and the checkpoint comparison, and writes the report. |
+| `tests/online/*.mpt` | Scenarios. |
+| `tools/objective_compare.py` | Compares the objective steps of each machine. |
+| `tools/tests/test_mp_test.py`, `test_mp_state.py`, `mp_events_test.cpp` | Tests of the comparator, the detectors and the reliable channel (no game needed). |
 
-## Cómo se ejecuta
+## How to run
 
-Hace falta `build/CrashRecomp` al día y la copia del juego del usuario.
+You need an up-to-date `build/CrashOTTRecomp` and the user's copy of the game.
 
 ```bash
-ninja -C build CrashRecomp -j4
+ninja -C build CrashOTTRecomp -j4
 python3 tools/tests/test_mp_state.py
 python3 tools/tests/test_mp_test.py
 python3 tools/mp_test.py quick
@@ -36,229 +36,265 @@ python3 tools/mp_test.py quick --env-client CRASH_DEV_ONE_HIT_TITANS=1
 python3 tools/mp_test.py play --all-levels
 ```
 
-Red por defecto: cada pasada corre con `--lag 60 --jitter 20 --loss 1`. Es una estimación para jugar por Tailscale o
-VPN, no una medida: unos 50 ms de ida y vuelta en el mismo continente, unos 15 ms de Wi-Fi y, si Tailscale va por un
-relé DERP (más lento que la conexión directa), unos 50 ms más; eso da ~115 ms, o sea ~60 ms de ida. Jitter 0-20 ms y
-1 % de pérdidas. Caso peor para probar a mano: `--lag 150 --jitter 40 --loss 2` (relé lejano, otro continente).
-Fuentes: https://tailscale.com/docs/reference/connection-types; las cifras de ping y Wi-Fi son de guías, no medidas.
+**Display.** On Linux, runs are offscreen by default (`display = "offscreen"`, the default for `run_game.py` profiles; `mp_test.py`
+does the same): no window, no audio and no real gamepads, so the PC stays usable during a test. Add
+`--show` to open the windows as a player sees them. With `mp_test.py --show` the two windows are stacked on a portrait
+monitor when one is configured (host on top, client below). On Windows, and with `--exe tools/proton_game.py`, windows
+always open. Profiles with `display = "window"` (`play`, `record`, `coop_manual`, `performance*`) also open a window
+without `--show`.
 
-Capturas en `build/runs`: si el escenario pasa, se borran sus `screenshot_*.png` (las del informe ya están copiadas en la
-carpeta de salida); si no pasa, se conservan las de los 10 fallos más recientes. Los logs y el resto no se borran. Las
-pasadas interrumpidas o lanzadas con `run_game.py` a mano no se tocan.
+Default network: each run uses `--lag 60 --jitter 20 --loss 1`. This is an estimate for playing over Tailscale or a
+VPN, not a measurement: about 50 ms round trip on the same continent, about 15 ms over Wi-Fi and, if Tailscale goes
+through a DERP relay (slower than a direct connection), about 50 ms more; that gives ~115 ms, or ~60 ms one way.
+Jitter 0-20 ms and 1 % loss. Worst case to test by hand: `--lag 150 --jitter 40 --loss 2` (distant relay, another
+continent). Sources: https://tailscale.com/docs/reference/connection-types; the ping and Wi-Fi figures come from
+guides, not measurements.
 
-Opciones del lanzador (`tools/mp_test.py`):
+Screenshots in `build/runs`: if the scenario passes, its `screenshot_*.png` files are deleted (the ones in the report
+are already copied to the output folder); if it does not pass, the 10 most recent failures are kept. Logs and the rest
+are not deleted. Runs that were interrupted or launched by hand with `run_game.py` are not touched.
 
-| Opción | Efecto |
+Removing old data is manual (`tools/mp_test.py --prune`); a test run never removes older reports by itself. `--prune`
+keeps:
+
+- `build/runs`: screenshots of the 5 newest passed runs and of the 10 newest failures (one per scenario). A run with no
+  `result.json` (still running, or interrupted before it ended) is never touched.
+- `build/mp_tests`: the 10 newest report folders; older ones are removed whole (logs, state and pictures). The 3 newest
+  keep their pictures, and so do the newest 10 failed reports. Named reports (`base_L4`...) count like the others: copy
+  what you want first.
+- Nothing else is removed. Git worktrees under `build/` (`build/worktree-*`) and any folder with a `.git` are skipped.
+- `python3 tools/mp_test.py --prune --dry-run` prints what pruning would free, without removing anything;
+  `--prune` does it, under the runner's lock.
+
+Launcher options (`tools/mp_test.py`):
+
+| Option | Effect |
 |---|---|
-| `--lag MS` / `--jitter MS` / `--loss PCT` | Red de cada juego (por defecto 60, 20 y 1). Cada una sustituye solo su valor; `--lag 0 --jitter 0 --loss 0` la quita. La `# env:` del escenario o `--env` que fije `CRASH_MP_LAG/JITTER/LOSS` gana a estas opciones. El informe dice con qué valores corrió cada juego. |
-| `--all-levels` | Corre el escenario una vez por cada nivel de la historia (carpetas `L<n>_E<n>` de los archivos del juego), cada una en `<fecha>/<nivel>/`. El informe añade la tabla «Levels»: terminado (los dos pasaron al siguiente nivel), atascado (se quedó en un objetivo) o cerrado (un fallo fatal o falta un log). No se combina con `--level` ni `--compare`. Tarda el escenario por nivel: con `play`, hasta unos 9 min cada uno. |
-| `--fps-host N` / `--fps-client N` | Límite de imágenes por segundo de la ventana del host o del cliente (`fps_limit` de `run_game.py`). Sin ella, el que fija su perfil en `config/run.toml` (`mp_test_host` y `mp_test_client`, 60). El informe dice a cuántos fps corrió cada lado, en la columna «fps limit». |
-| `--env CLAVE=VALOR` | Variable para los dos juegos (repetible). |
-| `--env-host CLAVE=VALOR` / `--env-client CLAVE=VALOR` | Variable solo para el juego del host o solo para el del cliente (repetible). |
-| `--level NAME` | Nivel para los dos juegos en lugar de la cabecera `# level:` de cada escenario (p. ej. `L1_E2`). El informe lo marca con «(--level)» en la sección Playthrough. |
+| `--lag MS` / `--jitter MS` / `--loss PCT` | Network of each game (defaults 60, 20 and 1). Each one replaces only its own value; `--lag 0 --jitter 0 --loss 0` removes it. The scenario's `# env:` or a `--env` that sets `CRASH_MP_LAG/JITTER/LOSS` overrides these options. The report says which values each game ran with. |
+| `--all-levels` | Runs the scenario once per story level (`L<n>_E<n>` folders of the game files), each in `<date>/<level>/`. The report adds the "Levels" table: finished (both reached the next level), stuck (stopped at an objective) or closed (a fatal failure or a missing log). Cannot be combined with `--level` or `--compare`. It takes the scenario's time per level: with `play`, up to about 9 min each. |
+| `--fps-host N` / `--fps-client N` | Frame rate limit of the host or client game (`fps_limit` of `run_game.py`). Without it, the value in the profile in `config/run.toml` (`mp_test_host` and `mp_test_client`, 60). The report says the fps each side ran at, in the "fps limit" column. |
+| `--env KEY=VALUE` | Variable for both games (repeatable). |
+| `--env-host KEY=VALUE` / `--env-client KEY=VALUE` | Variable only for the host game or only for the client game (repeatable). |
+| `--level NAME` | Level for both games instead of each scenario's `# level:` header (e.g. `L1_E2`). The report marks it "(--level)" in the Playthrough section. |
+| `--show` | Opens both games' windows (see Display above). |
 
-Un valor sin `=` o un fps que no sea un entero positivo se rechaza antes de lanzar nada. La cabecera `# env:` del
-escenario pone variables en los dos juegos, igual que `--env`.
+A value without `=`, or an fps that is not a positive integer, is rejected before anything launches. The scenario's
+`# env:` header sets variables in both games, the same as `--env`.
 
-Cada pasada deja `build/mp_tests/<fecha>/` (o `--out DIR`): `report.md`, `report.json` y, por escenario, `host.log`,
-`client.log`, `state_*.tsv.gz` y capturas lado a lado. Para volver a analizar sin lanzar el juego:
+Each run leaves `build/mp_tests/<date>/` (or `--out DIR`): `report.md`, `report.json` and, per scenario, `host.log`,
+`client.log`, `state_*.tsv.gz` and side-by-side screenshots. To analyse again without launching the game:
 
 ```bash
 python3 tools/mp_test.py --compare DIR/host.log DIR/client.log --state DIR/state_host.tsv.gz DIR/state_client.tsv.gz
 ```
 
-Reglas:
+Known failures: a scenario that fails for a reason already in `ROADMAP.md` can say so in its header:
 
-- **Una pareja de juegos a la vez** (el lanzador tiene un candado). Antes, `pgrep -x CrashRecomp`: si hay un juego
-  abierto que no es de la prueba, esperar. No cerrar el de otra persona.
-- **PC sin otras cargas pesadas.** Con el equipo ahogado el resultado sale `UNRELIABLE` y no vale.
-- Con un monitor vertical, el lanzador apila las ventanas en él: host arriba, cliente abajo.
-- Las pruebas llevan al jugador invencible. Las `CRASH_*` del shell **no** llegan al juego: usar `--env CLAVE=VALOR`,
-  `--env-host` / `--env-client`, o la cabecera `# env:` del escenario.
-- Un PC distinto del de desarrollo va a otro ritmo: si el cliente de prueba va más lento, fijar los dos lados con
-  `--fps-host` y `--fps-client` (p. ej. 60 y 60) antes de comparar pausas o movimientos, y anotar el dato en el
-  informe.
-- Para recompilar mientras corre una batería, copiar antes el ejecutable y pasar `--exe build/<copia>`.
-
-### Windows desde Linux (Proton, solo para pruebas)
-
-Hace falta llvm-mingw (la versión de `tools/toolchain.py`) y compilar en `build/win` con CMake
-(`CMAKE_SYSTEM_NAME=Windows`), con `dxcompiler.dll` y las DLL de FFmpeg de `tools/setup.py` junto al exe. El código
-incluye cabeceras con mayúsculas (`Windows.h`): en Linux se resuelven con cabeceras puente en `build/win/shim`.
-
-```bash
-python3 tools/mp_test.py quick --exe tools/proton_game.py          # Windows contra Windows
-python3 tools/mp_test.py full --exe-host tools/proton_game.py      # anfitrión Windows, cliente Linux
+```text
+# known_fail: roadmap item 2 (2 January 2027): an accessory (glasses) 0.5 m off its owner on the client
+# known_fail_on: accessory: accessory F2E8E509F1FB44EA: on the client up to N off its place on its owner 6F9FC74986764ED6 for N s
 ```
 
-El reloj monotónico de Wine no coincide con el de Linux. Por eso cada `state_*.tsv` anota en su cabecera el reloj
-del proceso (`clock=`) y la hora del sistema (`unix=`), y `tools/mp_state.py` compara por la hora del sistema. En una
-mezcla, los dos ejecutables tienen que estar recompilados con esa cabecera.
+One `# known_fail_on:` per failure line it gives, written as the report prints it, with counts (`x3`) and numbers
+replaced by `N` (`tools/mp_test.py` `signature`; object ids are kept). The result is `KNOWN FAIL` only when every
+failure line of the run is a declared one and each declared one shows. Any other failure stays `FAIL`, and so does a
+declared failure that no longer shows (the header must then be updated). Unreliable or not exercised runs are not
+turned into known failures. Exit code 0 when every scenario passed or is a known failure.
 
-## Escenarios
+Rules:
 
-| Escenario | Dura | Cubre |
+- **One pair of games at a time** (the launcher has a lock). Before, run `pgrep -x CrashOTTRecomp`: if a game is open
+  that is not from the test, wait. Do not close someone else's.
+- **PC without other heavy loads.** If the machine is overloaded the result is `UNRELIABLE` and is not valid.
+- With `--show` on a portrait monitor, the launcher stacks the windows on it: host on top, client below.
+- The tests make the player invincible. The `CRASH_*` variables in the shell do **not** reach the game: use
+  `--env KEY=VALUE`, `--env-host` / `--env-client`, or the scenario's `# env:` header.
+- A PC different from the development one runs at a different pace: if the test client is slower, fix both sides with
+  `--fps-host` and `--fps-client` (e.g. 60 and 60) before comparing pauses or movement, and note it in the report.
+- To rebuild while a batch is running, copy the executable first and pass `--exe build/<copy>`.
+
+### Windows from Linux (Proton, tests only)
+
+You need llvm-mingw (the version in `tools/toolchain.py`) and a CMake build in `build/win`
+(`CMAKE_SYSTEM_NAME=Windows`), with `dxcompiler.dll` and the FFmpeg DLLs from `tools/setup.py` next to the exe. The
+code includes headers with capitals (`Windows.h`): on Linux they are resolved with shim headers in `build/win/shim`.
+
+```bash
+python3 tools/mp_test.py quick --exe tools/proton_game.py          # Windows against Windows
+python3 tools/mp_test.py full --exe-host tools/proton_game.py      # Windows host, Linux client
+```
+
+Wine's monotonic clock does not match Linux's. So each `state_*.tsv` records in its header the process clock
+(`clock=`) and the system time (`unix=`), and `tools/mp_state.py` compares by system time. In a mix, both executables
+must be rebuilt with that header.
+
+## Scenarios
+
+| Scenario | Duration | Covers |
 |---|---|---|
-| `quick` | ~2 min 15 s | Aparecer junto al host; moverse y usar los botones a la vez; enemigos con accesorios; separarse y volver; pelea; mojo; rompibles y recogida; puerta; dos titanes, uno por jugador: montar, andar, atacar y bajarse; cambio de nivel. Con `CRASH_DEV_ONE_HIT_TITANS=1`. |
-| `full` | ~4 min | Lo que `quick` no: el cliente entra con la pelea empezada, se va lejos, un titán con el otro a pie, titán muerto con el jugador encima, dos cambios de nivel (uno solo pedido al cliente). |
-| `controls` | ~2 min | Prueba de los detectores: el cliente enseña a propósito cada fallo (congelar, elevar, temblar, girar, accesorios sueltos, retrasar, mal asiento, mala animación, hacer desaparecer, aparecer lejos) y todos tienen que saltar. |
-| `fall` | sin medir | Un jugador del host muere una vez: exactamente un KO en cada lado y todos vuelven a jugar. Sin invencibilidad (`# invincible: no`). |
-| `fall_twice` | sin medir | Como `fall`, con dos muertes seguidas: las rondas repetidas de KO del anfitrión no cuentan como objetivos distintos. |
-| `shared_fight` | sin medir | Los dos golpean los mismos enemigos a la vez: misma vida, muertes, objetos y mojo en los dos. |
-| `distance` | ~30 s de juego (calculado, sin medir) | Distancia máxima (`# env: CRASH_MP_MAX_DISTANCE=30`): una vuelta rápida cancela la cuenta atrás; una ausencia de 14 s devuelve al cliente junto al host. |
-| `powerup` | sin medir | Cada jugador coge una máscara dorada; las fotos `pair_*.png` enseñan si la otra pantalla muestra su poder (el detector no lo mira). |
-| `levels_chain` | ~6 min | El anfitrión carga los 20 niveles uno tras otro; en cada uno el cliente tiene que entrar y aparecer junto a él. No juega los niveles. |
-| `friendly_fire` | sin medir | Con `CRASH_FRIENDLY_FIRE=0` (fuego amigo desactivado): los dos se golpean a pie y montados (`duel`). `hpmark all` antes de cada grupo y `unhurt all` después: falla si la vida del propio jugador o de su titán baja. |
-| `probe` | ~1 min | El banco está puesto: uno de cada cosa en las dos máquinas. |
-| `baseline` | ~1 min | El juego solo, sin online, en la misma pelea: de ahí salen los límites. |
-| `drops_shared` | sin medir | Objetos de nivel (mojo, máscara dorada) recogidos solo por el host y solo por el cliente; luego los objetos que sueltan los enemigos muertos, recogidos por los dos. Termina con punto de control. |
-| `mojo_room` | sin medir | Objetos de la sala de mojo (puntuación, estadística 24) recogidos solo por el host y solo por el cliente. El total de los dos debe coincidir. Termina con punto de control. |
-| `drops_race` | sin medir | Los dos teletransportados sobre el mismo objeto a la vez (`both`), tres objetos uno tras otro. Solo uno lo recibe. Luego tres enemigos sueltan objetos y los dos van a por cada uno a la vez (`both collect`). |
-| `drops_restart` | sin medir | Los enemigos sueltan objetos que se quedan en el suelo; el host vuelve a cargar L1_E1 (`level host`). Lo del cliente tras la recarga debe coincidir. |
-| `drops_rest` | sin medir | Los objetos se quedan en el suelo sin que nadie los recoja hasta desaparecer. Sitio, parpadeo y borrado deben coincidir (`drop_path`). |
-| `drops_ko` | sin medir | Como `drops_rest`, pero el jugador del cliente está KO mientras los objetos parpadean. Su máquina sigue en el nivel y debe recibir el parpadeo (`drop_path`). |
-| `spike_volume` | sin medir | L1_E1 con el nivel entero cargado: andar hasta `PlaySpike` lanza la escena del Spike y el Spike que crea se monta (`wait objective`). Falla si el registro de volúmenes sigue teniendo 75 entradas. |
-| `jack_lunge` | sin medir | L1_E1: el jugador del cliente embiste a un titán para montarlo. Lo que decide es que no se cierre; a veces marca además `twitch` por un vaivén de menos de 1 s del jugador del cliente en el anfitrión durante la embestida. |
-| `drops_return` | sin medir | Los enemigos sueltan objetos; el cliente va a L2_E1 y vuelve a L1_E1 (`level client`). Debe ver lo mismo que el host. Requiere `levels=2`. |
-| `level_end` | ~2 min | L1_E1: salta al último activador y pasa las pantallas de fin. El cliente pulsa A, Y y B antes que el anfitrión y no debe moverse de la suya; después el anfitrión las pasa (`continue`) y las dos acaban en el juego del nivel siguiente (`screen ... 638`). Espera antes a que el cliente haya entrado. Las pantallas de fin y el cambio de nivel no se comparan: cada máquina carga a su ritmo. |
-| `level_end_lobby` | ~3 min | Como `level_end`, entrando por el menú principal y el lobby (`# lobby: yes`): el anfitrión pasa las pantallas y elige CONTINUE STORY en su lobby. |
-| `play` | ~25 min | Un nivel de principio a fin con `autoplay 1400 8 20 0` en los dos juegos (sin observar, punto de control cada 20 s, y uno final); `autoplay` termina al salir la pantalla de fin y `continue` la pasa. Compara los puntos de control como cualquier escenario; además la sección Playthrough dice los niveles que cargó cada lado, los fallos fatales y la espera donde se quedó el objetivo. Los titanes se aturden con un golpe (`CRASH_DEV_ONE_HIT_TITANS`). Con `--all-levels` lo corre en todos los niveles y da la tabla «Levels». Un PASS solo dice que no hubo diferencias: mira en Playthrough si se llegó al nivel siguiente. |
-| `play_solo` | ~20 min | `play` con el host solo. Sirve para saber si un atasco es del online o del autoplay. |
+| `quick` | ~2 min 15 s | Appearing next to the host; moving and using the buttons at once; enemies with accessories; separating and coming back; fight; mojo; breakables and pickup; door; two titans, one per player: mount, walk, attack and dismount; level change. With `CRASH_DEV_ONE_HIT_TITANS=1`. |
+| `full` | ~4 min | What `quick` does not: the client joins with the fight already started, goes far away, a titan with the other on foot, a dead titan with the player on top, two level changes (one requested only to the client). |
+| `controls` | ~2 min | Detector test: the client deliberately shows each fault (freeze, lift, shake, turn, loose accessories, delay, bad seat, bad animation, make disappear, appear far away) and all must trigger. |
+| `fall` | not measured | One host player dies once: exactly one KO on each side and everyone plays again. No invincibility (`# invincible: no`). |
+| `fall_twice` | not measured | Like `fall`, with two deaths in a row: the host's repeated KO rounds do not count as different objectives. |
+| `shared_fight` | not measured | Both hit the same enemies at once: same life, deaths, items and mojo on both. |
+| `distance` | ~30 s of play (calculated, not measured) | Maximum distance (`# env: CRASH_MP_MAX_DISTANCE=30`): a quick return cancels the countdown; a 14 s absence brings the client back next to the host. |
+| `powerup` | not measured | Each player takes a golden mask; the `pair_*.png` photos show whether the other screen shows its power (the detector does not check it). |
+| `levels_chain` | ~6 min | The host loads the 20 levels one after another; on each one the client has to join and appear next to it. It does not play the levels. |
+| `friendly_fire` | not measured | With `CRASH_FRIENDLY_FIRE=0` (friendly fire off): both hit each other on foot and mounted (`duel`). `hpmark all` before each group and `unhurt all` after: fails if the player's own life or its titan's life drops. |
+| `probe` | ~1 min | The test bench is set: one of each thing on both machines. |
+| `baseline` | ~1 min | The game alone, without online, in the same fight: the limits come from here. |
+| `drops_shared` | not measured | Level items (mojo, golden mask) picked up only by the host and only by the client; then the items dropped by killed enemies, picked up by both. Ends with a checkpoint. |
+| `mojo_room` | not measured | Items from the mojo room (score, stat 24) picked up only by the host and only by the client. The total of both must match. Ends with a checkpoint. |
+| `drops_race` | not measured | Both teleported onto the same item at once (`both`), three items one after another. Only one receives it. Then three enemies drop items and both go for each one at once (`both collect`). |
+| `drops_restart` | not measured | Enemies drop items that stay on the ground; the host reloads L1_E1 (`level host`). The client's view after the reload must match. |
+| `drops_rest` | not measured | Items stay on the ground with nobody picking them up until they disappear. Place, blinking and removal must match (`drop_path`). |
+| `drops_ko` | not measured | Like `drops_rest`, but the client's player is KO while the items blink. Its machine stays in the level and must receive the blinking (`drop_path`). |
+| `spike_volume` | not measured | L1_E1 with the whole level loaded: walking to `PlaySpike` starts the Spike scene and the Spike it creates mounts (`wait objective`). Fails if the volume registry still has 75 entries. |
+| `jack_lunge` | not measured | L1_E1: the client's player charges a titan to mount it. What decides is that it does not close; sometimes it also marks `twitch` for a sway of under 1 s of the client's player on the host during the charge. |
+| `drops_return` | not measured | Enemies drop items; the client goes to L2_E1 and back to L1_E1 (`level client`). It must see the same as the host. Requires `levels=2`. |
+| `level_end` | ~2 min | L1_E1: jumps to the last trigger and goes through the end screens. The client presses A, Y and B before the host and must not move on its own; then the host goes through them (`continue`) and both end up in the next level's game (`screen ... 638`). Waits first for the client to have joined. The end screens and the level change are not compared: each machine loads at its own pace. |
+| `level_end_lobby` | ~3 min | Like `level_end`, entering through the main menu and the lobby (`# lobby: yes`): the host goes through the screens and picks CONTINUE STORY in its lobby. |
+| `play` | ~25 min | One level from start to finish with `autoplay 1400 8 20 0` on both games (not observing, a checkpoint every 20 s, and a final one); `autoplay` ends when the end screen appears and `continue` passes it. It compares the checkpoints like any scenario; the Playthrough section also shows the levels each side loaded, fatal failures and where an objective got stuck. Titans are stunned with one hit (`CRASH_DEV_ONE_HIT_TITANS`). With `--all-levels` it runs on every level and gives the "Levels" table. A PASS only means there were no differences: check Playthrough to see whether the next level was reached. |
+| `play_solo` | ~20 min | `play` with the host alone. Useful to know whether a stall is from online or from autoplay. |
 
-Para jugar otro nivel sin editar el escenario: `python3 tools/mp_test.py play --level L1_E2`. Cada nivel es una pasada.
+To play another level without editing the scenario: `python3 tools/mp_test.py play --level L1_E2`. Each level is one run.
 
-`autoplay` solo pelea, recoge, espera a los pasos de objetivo (`Unblock`) y pone puntos de control. Ante una espera de
-interacción va junto al objeto, pulsa B (`use`) y después A en los dos jugadores, que cierra el cuadro de tutorial. Si el mismo paso
-de un objetivo sale tres veces sin avanzar, lo da por hecho y lo apunta en el registro
-(`[mp][test] forced objective=…`): un nivel con muchos forzados no demuestra que una persona pueda pasarlo. A los titanes no los golpea, solo los monta: a uno que se queda con 0 de vida por un golpe de prueba no se le puede montar
-ni cuenta como derrotado. Montado y con una espera a menos de 45 m, el jugador del anfitrión anda hasta allí atacando
-(`walk`); más lejos pide un teletransporte que no lo mueve mientras siga montado. `autoplay` no pulsa botones de menú: termina al salir la pantalla
-de fin y `continue` la pasa. Tampoco envía ninguna orden para saltar cinemáticas. No llega siempre al final: hay combates que solo se ganan
-montado y el tiempo que tarda cambia mucho de una pasada a otra (L1_E1: de 11 a más de 18 minutos).
+`autoplay` only fights, picks up, waits for the objective steps (`Unblock`) and sets checkpoints. At an interaction wait it
+goes next to the object, presses B (`use`) and then A on both players, which closes the tutorial box. If the same
+objective step comes up three times without progress, it assumes it is done and notes it in the log
+(`[mp][test] forced objective=…`): a level with many forced steps does not prove a person could pass it. It does not
+hit titans, only mounts them: one left at 0 life from a test hit cannot be mounted nor counts as defeated. Mounted,
+with a wait less than 45 m away, the host's player walks there attacking (`walk`); farther away it asks for a
+teleport, which does not move it while it stays mounted. `autoplay` does not press menu buttons: it ends when the end
+screen appears and `continue` passes it. It sends no order to skip cutscenes either. It does not always reach the end:
+some fights can only be won mounted, and the time it takes varies a lot from run to run (L1_E1: from 11 to more than 18
+minutes).
 
-Los escenarios de objetos (`drops_*`) usan `Collectables:c_mojoL` y `Collectables:c_freeJack` (máscara dorada). No hay
-plantilla confirmada de vida extra en el repositorio: no se prueba.
+Object scenarios (`drops_*`) use `Collectables:c_mojoL` and `Collectables:c_freeJack` (golden mask). There is no
+confirmed extra-life template in the repository: it is not tested.
 
-Los `.mpt` se generan con un script (`build/test_plan/gen.py`, fuera del repositorio); se pueden editar a mano.
+The `.mpt` files are generated by a script (`build/test_plan/gen.py`, outside the repository); they can be edited by hand.
 
-## Todas las entidades
+## All entities
 
 ```bash
 python3 tools/mp_test.py tests/online/entities_*.mpt
 ```
 
-Ocho partidas cortas, una por nivel, que entre todas generan los 23 tipos de enemigo, titán y jefe junto a los dos
-jugadores. Van en niveles distintos porque un personaje solo tiene sus animaciones en un nivel que lo use (generarlo en
-otro cierra el juego), y en partidas separadas porque generar después de `level all` también lo cierra (cambiar de
-nivel sin generar funciona). No cubre objetos, plataformas ni montar los titanes.
+Eight short games, one per level, which together spawn the 23 types of enemy, titan and boss next to both players. They
+are on different levels because a character only has its animations on a level that uses it (spawning it on another
+one closes the game), and in separate games because spawning after `level all` also closes it (changing level without
+spawning works). It does not cover objects, platforms or mounting titans.
 
-Un titán llega a 0 de vida con un golpe fuerte y sigue vivo: solo en los enemigos pequeños (`Fodder`) 0 es muerte.
-El juego (`DiesAtZero`) y el analizador (`alive`) lo tienen en cuenta.
+A titan reaches 0 life with a strong hit and stays alive: only for small enemies (`Fodder`) is 0 death. The game
+(`DiesAtZero`) and the analyser (`alive`) take this into account.
 
-## Cuándo pasar qué
+## When to run what
 
-| Cambio | Mínimo |
+| Change | Minimum |
 |---|---|
-| Cualquiera del online | las dos pruebas de Python y `quick` |
-| Actores, golpes, muertes, titanes, niveles | + `full` |
-| Enemigos o titanes (seguimiento, vida, animaciones) | + `tests/online/entities_*.mpt` |
-| Red (paquetes, canal, interpolación) | + `quick --lag 80 --jitter 30 --loss 5` |
-| `mp_state.py` o `mp_watch.cpp` | + `controls` |
+| Anything online | the two Python tests and `quick` |
+| Actors, hits, deaths, titans, levels | + `full` |
+| Enemies or titans (tracking, life, animations) | + `tests/online/entities_*.mpt` |
+| Network (packets, channel, interpolation) | + `quick --lag 80 --jitter 30 --loss 5` |
+| `mp_state.py` or `mp_watch.cpp` | + `controls` |
 
-## Qué suspende
+## What fails a test
 
-Cada fallo sale en `report.md` con el detector, el instante y el actor. Los límites están en el diccionario `L` de
-`tools/mp_state.py`; la referencia es el host para todo menos para un jugador y lo que monta, que manda su máquina.
+Each failure appears in `report.md` with the detector, the moment and the actor. The limits are in the `L` dictionary of
+`tools/mp_state.py`; the reference is the host for everything except a player and what it mounts, which is decided by
+its own machine.
 
-| Detector | Salta cuando |
+| Detector | Triggers when |
 |---|---|
-| `zone` | Los jugadores no están juntos al entrar el cliente. |
-| `apart`, `height`, `yaw` | Algo está en otro sitio, a otra altura o mirando a otro lado durante más de 1 s. Se muestrea por tiempo: lo que está parado escribe pocas líneas y cuenta igual. |
-| `jump` | Se mueve a saltos bastante más que en su propia máquina. |
-| `twitch` | Vibra adelante y atrás (microcorrecciones). |
-| `stuck`, `frozen`, `treadmill` | Allí anda y aquí no; se queda clavado; anda sin avanzar. |
-| `body` | El cuerpo físico y el dibujo tiran en direcciones distintas. |
-| `accessory` | Gafas o casco fuera de su sitio en quien los lleva (vale cualquier sitio que tengan en el host en ±1,5 s: la cabeza se mueve con la animación). En una oleada cada máquina reparte las gafas a su manera: si en el cliente las lleva otro enemigo de la misma clase, se juzgan sobre ese y solo avisa. |
-| `ride`, `seat` | Montado en una máquina y no en la otra, o mal sentado (vale cualquier postura que tenga en su máquina en ±1,5 s: la animación va a otro compás). Con el mundo parado en las dos (la animación de ese Crash no avanza: tutorial, fin de nivel) ni `seat` ni `height` juzgan a ese jugador. |
-| `anim` | Hace movimientos que su máquina no está haciendo. |
-| `missing`, `late` | Está en un lado y no en el otro; muere a destiempo. Un objeto recogible (orbe, pickup) que solo está en un lado más de 1 s también salta: en vuelo llega en menos de 1 s y no cuenta. |
-| `hp`, `stun`, `visible`, `state`, `prop` | Vida, aturdimiento, visibilidad, estado u objetos del escenario distintos. |
-| `mojo` | El mojo total no coincide entre las dos máquinas durante más de 3 s. |
-| doble premio | En todo escenario con los dos registros: un objeto soltado que el host dice que ganó otro jugador (`[mp][drop] NOMBRE won by player n`, n ≠ 2) y que el cliente registró como recogido (`[mp][pickup] took NOMBRE`). Falla con `double reward: item NOMBRE won by player n and also taken by the client`. Los objetos de nivel no cuentan: no tienen línea `won by`. Un `took` repetido cuenta una vez. |
+| `zone` | The players are not together when the client joins. |
+| `apart`, `height`, `yaw` | Something is in another place, at another height or facing another way for more than 1 s. It is sampled by time: what stands still writes few lines and still counts. |
+| `jump` | It moves in jumps well beyond what its own machine does. |
+| `twitch` | It vibrates back and forth (micro-corrections). |
+| `stuck`, `frozen`, `treadmill` | It walks there and not here; it stays stuck; it walks without advancing. |
+| `body` | The physical body and the drawing pull in different directions. |
+| `accessory` | Glasses or helmet out of place on whoever wears them (any place they have on the host within ±1.5 s counts: the head moves with the animation). In a wave each machine hands out the glasses its own way: if on the client another enemy of the same class wears them, they are judged on that one and it only warns. |
+| `ride`, `seat` | Mounted on one machine and not the other, or badly seated (any posture it has on its machine within ±1.5 s counts: the animation runs to another beat). With the world stopped on both (the Crash's animation does not advance: tutorial, level end) neither `seat` nor `height` judges that player. |
+| `anim` | Makes movements its machine is not making. |
+| `missing`, `late` | It is on one side and not the other; it dies at the wrong time. A collectable (orb, pickup) that is on one side only for more than 1 s also triggers: in flight it arrives in under 1 s and does not count. |
+| `hp`, `stun`, `visible`, `state`, `prop` | Different life, stun, visibility, state or scenery objects. |
+| `mojo` | The total mojo does not match between the two machines for more than 3 s. |
+| double reward | In any scenario with both logs: a dropped item that the host says another player won (`[mp][drop] NAME won by player n`, n ≠ 2) and that the client logged as picked up (`[mp][pickup] took NAME`). Fails with `double reward: item NAME won by player n and also taken by the client`. Level items do not count: they have no `won by` line. A repeated `took` counts once. |
 
-Además: puntos de control (`checkpoint`), pasos de objetivos, un paso del guion fallido, `[crash]`, y los
-requisitos `# require:` (suspende si no llegó a pasar lo que la prueba dice probar, p. ej. segundos montado o
-enemigos en movimiento).
+Also: checkpoints (`checkpoint`), objective steps, a failed script step, `[crash]`, and the `# require:` conditions
+(fails if it did not reach what the test says it tests, e.g. seconds mounted or enemies moving).
 
-En los puntos de control (`cp NOMBRE ...` del registro del director): el mojo total (`stat mojo=`, y el 21 de la
-línea `stats`) distinto en las dos máquinas falla; un objeto en una sola máquina falla si sigue ahí en dos puntos
-de control seguidos (un punto suelto puede ser un objeto en vuelo y solo avisa); los demás contadores solo avisan. La vida de un enemigo distinta en un solo punto suelto también avisa (uno puede
-morir justo entre las dos fotos); falla si dura dos seguidos o está en el último.
+At checkpoints (`cp NAME ...` in the director's log): a total mojo (`stat mojo=`, and the 21 in the `stats` line)
+that differs between the two machines fails; an object on only one machine fails if it is still there at two
+consecutive checkpoints (a single checkpoint may be an object in flight and only warns); the other counters only warn.
+An enemy's life differing at a single isolated checkpoint also warns (one may die just between the two snapshots);
+it fails if it lasts two in a row or is at the last one.
 
-Lo que no cuenta, a propósito: las piezas del escenario (`prop`) mientras algún jugador está a más de 60 unidades
-(el juego no las mueve y cada máquina las deja donde pararon), los 3 primeros segundos del cliente (el juego lo
-lleva junto al host), lo que está a más de 60 unidades de los jugadores (la reserva de enemigos y objetos fuera del
-mapa) y, en los escenarios que recargan el nivel solo en el cliente, los pasos de objetivos que repite.
+Deliberately not counted: scenery pieces (`prop`) while any player is more than 60 units away (the game does not move
+them and each machine leaves them where they stopped), the first 3 seconds of the client (the game keeps it next to the
+host), what is more than 60 units from the players (the reserve of enemies and objects outside the map) and, in
+scenarios that reload the level only on the client, the objective steps it repeats.
 
-## Escribir un escenario
+## Writing a scenario
 
-Fichero de texto en `tests/online/`. Cabecera: `# level:`, `# timeout:` (segundos del host), `# client_delay:`,
-`# description:`, y opcionales `# require:`, `# env: CLAVE=VALOR ...` (en los dos juegos), `# solo: yes`,
-`# controls: yes`, `# invincible: no` (los jugadores pueden morir; por defecto son invencibles). Después, un comando por
-línea. `<quién>` es `host`, `client` o `all`; `<tipo>` es `enemy`, `titan`, `ridden`, `fodder`, `boss`, `pickup`,
-`breakable` o `interactable`.
-`# lobby: yes` arranca por los perfiles `mp_lobby_host` y `mp_lobby_c1` (menú principal, sala y huecos de guardado) en
-vez de cargar el nivel directamente. Las pulsaciones del escenario llegan también a los menús propios (lobby), y
-mientras uno está abierto el juego no las recibe.
+A text file in `tests/online/`. Header: `# level:`, `# timeout:` (seconds of the host), `# client_delay:`,
+`# description:`, and optional `# require:`, `# env: KEY=VALUE ...` (in both games), `# solo: yes`,
+`# controls: yes`, `# invincible: no` (players can die; by default they are invincible). Then one command per line.
+`<who>` is `host`, `client` or `all`; `<type>` is `enemy`, `titan`, `ridden`, `fodder`, `boss`, `pickup`,
+`breakable` or `interactable`.
+`# lobby: yes` starts from the `mp_lobby_host` and `mp_lobby_c1` profiles (main menu, room and save slots) instead of
+loading the level directly. The scenario's button presses also reach the game's own menus (lobby), and while one is open
+the game does not receive them.
 
-| Comando | Efecto |
+| Command | Effect |
 |---|---|
-| `wait client timeout S` | Hasta que el cliente está jugando. Primera línea siempre. |
-| `wait <tipo> <op> N [timeout S]` | Condición (`>=`, `<=`, `==`). |
-| `wait objective <hash> <op> N [timeout S]` | Pasos que lleva ejecutados ese objetivo del anfitrión (el `id` de los puntos de control). |
-| `sleep S` / `observe S etiqueta` | Espera; `observe` deja además una marca en los registros. |
-| `both A \|\| B` | A en el host y B en el cliente a la vez. |
-| `together` | En este instante los jugadores tienen que estar juntos. |
-| `checkpoint NOMBRE` | Las dos máquinas vuelcan actores, jugadores, estadísticas y objetivos. |
-| `teleport <quién> x y z` | Mueve a ese jugador. |
-| `goto` / `hit <quién> <tipo> [daño]` / `killall` | Ir junto a uno, golpearlo, golpear a todos. |
-| `approach` / `engage <quién> S` | Acercarse a los enemigos; además pegarles durante S segundos. |
-| `stun <quién>` / `jack <quién>` | Aturde el titán libre más cercano / lo aturde y lo monta. |
-| `collect <quién>` | Recoge el objeto más cercano. |
-| `press <quién> BOTÓN [S]` / `stick <quién> x y [S]` | Mando. |
-| `continue [S]` | Pasar las pantallas de fin de nivel en el anfitrión: A en la cuenta y en las de guardado, Y en el HUB (A si hay lobby), hasta volver al juego. |
-| `screen <quién> <nodo> [S]` | Esperar a que el menú de ese juego esté en el nodo (638: jugando; 1175: fin de nivel). |
-| `duel <quién> S [botón]` | Andar hasta el otro jugador (o el titán que monta) y golpearlo durante S segundos (fuego amigo). |
-| `hpmark <quién>` | Anota la vida de su propio jugador y la del titán que monta (si monta). Sin vida conocida falla con `hp unknown`. |
-| `unhurt <quién>` | Falla si esa vida ha bajado (tolerancia 0,01) o el titán anotado ya no existe o nadie lo monta. Detalle: `player 30 -> 21, titan 30 -> 14`. |
-| `walk <quién> x z [S]` | Andar con la palanca hasta el punto, pulsando Y y X por turnos (`S` segundos como mucho). Sirve montado: así se rompe la puerta del Spike. |
-| `use <quién> x y z` | Ir junto a algo que se usa (un portal, una piedra) y pulsar círculo/B cada 0,5 s, 6 s como mucho. El autoplay lo hace en el primer intento de una espera de interacción. |
-| `photo etiqueta` / `shot <quién> [N] [FOTOGRAMAS]` | Capturas de las dos a la vez / de una. |
-| `lua <quién> <código>` | Lua del juego (ver `dev-tools.md`). Para crear cosas, mismo nombre en las dos. |
-| `level <quién> <nivel>` | Carga otro nivel. Después: `sleep`, `wait client`. |
-| `fault client <fallo>` | Solo en `controls`: el cliente enseña mal algo a propósito (`off` lo quita). |
-| `stall <host\|client> S` | Congela el hilo de juego de ese lado S segundos (máx. 25; el host espera 30 s la respuesta del cliente). El otro lado sigue. Solo uno de los dos, nunca `all`. |
+| `wait client timeout S` | Until the client is playing. Always the first line. |
+| `wait <type> <op> N [timeout S]` | Condition (`>=`, `<=`, `==`). |
+| `wait objective <hash> <op> N [timeout S]` | Steps that objective has executed on the host (the `id` in the checkpoints). |
+| `sleep S` / `observe S label` | Wait; `observe` also leaves a mark in the logs. |
+| `both A \|\| B` | A on the host and B on the client at the same time. |
+| `together` | At this instant the players must be together. |
+| `checkpoint NAME` | Both machines dump actors, players, stats and objectives. |
+| `teleport <who> x y z` | Moves that player. |
+| `goto` / `hit <who> <type> [damage]` / `killall` | Go next to one, hit it, hit everyone. |
+| `approach` / `engage <who> S` | Approach the enemies; also hit them for S seconds. |
+| `stun <who>` / `jack <who>` | Stuns the nearest free titan / stuns it and mounts it. |
+| `collect <who>` | Picks up the nearest item. |
+| `press <who> BUTTON [S]` / `stick <who> x y [S]` | Gamepad. |
+| `continue [S]` | Goes through the end-of-level screens on the host: A on the count and on the save screens, Y on the HUB (A if there is a lobby), until back in the game. |
+| `screen <who> <node> [S]` | Waits until that game's menu is on the node (638: playing; 1175: level end). |
+| `duel <who> S [button]` | Walks to the other player (or the titan being mounted) and hits it for S seconds (friendly fire). |
+| `hpmark <who>` | Records the life of its own player and of the titan it mounts (if mounted). Without known life it fails with `hp unknown`. |
+| `unhurt <who>` | Fails if that life dropped (tolerance 0.01) or the recorded titan no longer exists or nobody mounts it. Detail: `player 30 -> 21, titan 30 -> 14`. |
+| `walk <who> x z [S]` | Walks with the stick to the point, pressing Y and X in turns (at most `S` seconds). Works while mounted: this is how the Spike's door is broken. |
+| `use <who> x y z` | Goes next to something to use (a portal, a stone) and presses circle/B every 0.5 s, 6 s at most. Autoplay does this on the first try of an interaction wait. |
+| `photo label` / `shot <who> [N] [FRAMES]` | Screenshots of both at once / of one. |
+| `lua <who> <code>` | The game's Lua (see `dev-tools.md`). To create things, same name on both. |
+| `level <who> <level>` | Loads another level. Then: `sleep`, `wait client`. |
+| `fault client <fault>` | Only in `controls`: the client deliberately shows something wrong (`off` removes it). |
+| `stall <host\|client> S` | Freezes that side's game thread for S seconds (max 25; the host waits 30 s for the client's reply). The other side keeps going. Only one of the two, never `all`. |
 
-Solo se pueden crear enemigos cuyas plantillas estén cargadas en el nivel (en L1_E1: Chiratta y Spike); si no, el
-juego se cae. Lo creado con `lua` antes de que entre el cliente no se le replica.
+Only enemies whose templates are loaded in the level can be created (in L1_E1: Chiratta and Spike); otherwise the game
+crashes. Anything created with `lua` before the client joins is not replicated to it.
 
-## Delegar la ejecución en subagentes
+## Delegating the run to subagents
 
-Los juegos no pueden ir en paralelo, así que los subagentes (Haiku basta) se lanzan **uno detrás de otro**. A cada
-uno: leer este documento; un escenario por comando (`timeout` de la herramienta: 600000 ms); no editar ni hacer
-commit; informar resultado y líneas `FAIL` del `report.md`, y decir `UNRELIABLE` como tal. Quien coordina separa
-fallos del guion de fallos del juego y repite lo dudoso.
+Games cannot run in parallel, so subagents (Haiku is enough) are launched **one after another**. To each: read this
+document; one scenario per command (tool `timeout`: 600000 ms); do not edit or commit; report the result and the `FAIL`
+lines of `report.md`, and state `UNRELIABLE` as such. The coordinator separates script failures from game failures and
+repeats doubtful ones.
 
-## Límites conocidos (2026-12-30)
+## Known limits (2026-12-30)
 
-No cubre: las peleas de jefe (los jefes solo se generan sueltos), cinemáticas (los perfiles de prueba las saltan), muerte y reaparición
-de un jugador, mandos reales, dos PC por red real, Windows, guardado entre sesiones ni salir y volver a entrar.
+Not covered: boss fights (bosses are only spawned alone), cutscenes (the test profiles skip them), a player's death and
+respawn, real gamepads, two PCs over a real network, Windows, saving between sessions, nor quitting and rejoining.
 
-Fallos que se han visto y siguen abiertos:
+Failures seen so far that are still open:
 
-- Si el cliente entra con el host ya muy avanzado en el nivel, una máscara puede quedar en un enemigo del grupo
-  distinto del que la lleva en el host, y un enemigo que ya había muerto tarda unos segundos en desaparecer.
-- Con 80 ms de latencia, 30 de variación y 5 % de pérdidas, el titán que monta el otro jugador avanza a veces con
-  pequeños tirones al embestir.
-- Lo que suelta un jugador al quedar KO puede no verse en la otra máquina (observado una vez).
-- Un jugador solo y muy lejos del otro puede resbalar fuera de una plataforma; el juego lo da por caído.
+- If the client joins when the host is already far into the level, a mask can sit on an enemy of the group different
+  from the one carrying it on the host, and an enemy that had already died takes a few seconds to disappear.
+- With 80 ms latency, 30 ms jitter and 5 % loss, the titan mounted by the other player sometimes advances with small
+  jerks when charging.
+- What a player drops on going KO may not show on the other machine (seen once).
+- A player alone and very far from the other can slide off a platform; the game treats it as fallen.

@@ -385,7 +385,7 @@ fs::path UnpackIso(HWND owner, const fs::path& iso, bool ask)
     {
         if (why.empty())
             Log("[setup] extraction cancelled");
-        return why.empty() ? fs::path() : fail(why, "A extração falhou: o disco está cheio, ou o .iso não pôde ser lido.");
+        return why.empty() ? fs::path() : fail(why, "Extraction failed: the disk is full, or the .iso could not be read.");
     }
     return folder;  // CheckDump says what is wrong with an unsupported one
 }

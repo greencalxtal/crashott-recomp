@@ -3,6 +3,7 @@ a pad sent for a player from another port is dropped, and no player is told anot
 
     python tests/online/security.py            # builds nothing: build/CrashOTTRecomp as it is
     python tests/online/security.py --exe X    # another executable
+    python tests/online/security.py --show     # with the host's window
 
 One online test at a time: it uses the game's port 47810.
 """
@@ -23,7 +24,7 @@ LOBBY_MAGIC, HYBRID_MAGIC = 0x434D4C31, 0x31484D50
 HELLO, WELCOME, DENY, ROSTER, PING, LEAVE = 3, 4, 5, 6, 7, 9
 HOST = ("127.0.0.1", 47810)
 sys.path.insert(0, str(ROOT / "tools"))
-import mp_test  # noqa: E402  (where the test windows go, and the game's environment)
+import mp_test  # noqa: E402  (where the test windows go)
 PASSWORD = "CRASH"  # profile mp_lobby_host
 
 
@@ -106,16 +107,18 @@ class Pad:
 
 
 class Host:
-    def __init__(self, exe):
+    def __init__(self, exe, show):
         runs = ROOT / "build/runs"
         before = set(runs.glob("*")) if runs.exists() else set()
         command = [sys.executable, str(ROOT / "tools/run_game.py"), "mp_lobby_host", "--no-build", "--set", "timeout=240"]
         if exe:
             command += ["--exe", exe]
-        placement = mp_test.stacked_windows().get("host")
-        if placement:
-            command += ["--set", f"env.CRASH_RESTART_WINDOW={placement}", "--set", "env.SDL_VIDEO_DRIVER=x11"]
-        self.process = subprocess.Popen(command, cwd=ROOT, env=mp_test.game_environment(), stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT,
+        if show:
+            command.append("--show")
+            placement = mp_test.stacked_windows().get("host")
+            if placement:
+                command += ["--set", f"env.CRASH_RESTART_WINDOW={placement}", "--set", "env.SDL_VIDEO_DRIVER=x11"]
+        self.process = subprocess.Popen(command, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT,
                                         start_new_session=True)
         deadline = time.monotonic() + 30
         self.log = None
@@ -167,10 +170,11 @@ def attack(host, sock, seconds, **pad):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--exe")
+    parser.add_argument("--show", action="store_true", help="open the host's window (default: offscreen, Linux)")
     args = parser.parse_args()
 
     failed = []
-    host = Host(args.exe)
+    host = Host(args.exe, args.show)
     players = []
     try:
         host.wait(r"\[lobby\] hosting on", 90)

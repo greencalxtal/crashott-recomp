@@ -28,6 +28,8 @@
 //   CRASH_MP_PASSWORD=<text>  tests: the host's password, and what a client's password field starts with
 //   CRASH_MP_CODE=<code>      tests: what ENTER CODE starts with (mp_menu.cpp)
 
+#include "../settings/ui_text.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -77,10 +79,10 @@ namespace mp::lobby
     void Leave();   // closes the session (and the socket)
     State GetState();
     Reason LastReason();
-    const char* ReasonText(Reason reason, bool portuguese);
+    const char* ReasonText(Reason reason, settings::UiLanguage language);  // English for the log (UiLanguage::English)
     std::vector<Player> Players();
     std::string InviteCode();  // the host's (or the joined host's) code; the host's is built again every 2 s at most
-    const char* InternetText(bool portuguese);  // host: whether the internet can reach it (mp_nat.h)
+    const char* InternetText(settings::UiLanguage language);  // host: whether the internet can reach it (mp_nat.h)
     std::string LocalName();  // SetLocalName's, else CRASH_MP_NAME, else the OS user's / device's model
     void SetLocalName(const std::string& name);  // the MULTIPLAYER screens (the saved name); empty = the default
     void Kick(uint32_t slot);

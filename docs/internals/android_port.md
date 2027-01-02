@@ -138,7 +138,7 @@ SM-G781B, Snapdragon 865 (SM8250), Adreno 650, Android 13 (API 33), 4 KB pages, 
     in the shader cache"); the screen keeps the probe's last orange frame. **Next:** a SPIR-V cache
     made by a PC run (same HLSL, same keys) pushed to the phone, or DXC built for Android.
   - **The SPIR-V cache from the PC (same day):** three PC test runs on copies of
-    `tests\userdata_base` (`primeira_fase`, `vila_sem_cena`, `fase_direta`, main's exe: same
+    `tests\userdata_base` (`first_level`, `village_no_cutscene`, `direct_level`, main's exe: same
     translator) recorded the game's shader microcode (`shadercache\ucode`); `CrashOTTRecomp.exe
     --precompile-shaders --userdata <folder>` turned it into 97 `.spv` (39 shaders x 2 variants +
     the built-ins), 2 MB, pushed with `adb push` to `files/userdata/shadercache`. The HLSL has no

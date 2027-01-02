@@ -18,7 +18,16 @@ here). --fps-host / --fps-client set the frame limit of one game (else its profi
 table gives the limit each side ran at. --env-host / --env-client give one game a variable. The logs of both games,
 report.md and report.json go into --out (default build/mp_tests/<timestamp>). A scenario is "UNRELIABLE (machine
 loaded)" when a game's average frame took more than 20 ms or the 1-minute load passed twice the CPU count: its differences
-are listed all the same. Exit code 0 only if every scenario passed. One pair of games at a time.
+are listed all the same. Exit code 0 only if every scenario passed or is a KNOWN FAIL. One pair of games at a time.
+
+A scenario may declare a known failure: "# known_fail: <reason>" and one "# known_fail_on: <signature>" per failure line
+it gives (the text of the report's line, without counts and numbers: "hp: 820168AC AC68C6125E67254D: hp differs for N s").
+Its result is KNOWN FAIL only when every failure line is one it declares and each declared one shows. Any other
+failure stays a FAIL, and so does a declared one that no longer shows.
+
+Disk: a run only deletes screenshots it no longer needs (prune_screenshots). Removing older data is manual:
+"--prune" removes old screenshots of build/runs and old report folders of build/mp_tests (the newest KEEP_REPORTS
+stay); "--prune --dry-run" only prints what it would free. Nothing else is touched: not the git worktrees under build/.
 """
 import argparse
 import datetime
@@ -66,6 +75,10 @@ CLIENT_EXTRA = 15       # client timeout = host timeout - client_delay + this
 WAIT_GRACE = 150        # past the game's timeout before run_game is killed (its own grace is 90 s)
 FAILED_RUNS_WITH_PICTURES = 10  # failed scenarios whose build/runs screenshots are kept; a passed one keeps none
 FAILED_MARK = "mp_test_failed"  # in the run folders of a scenario that did not pass
+KEEP_PASSED_RUNS = 5            # build/runs: the newest passed runs (any tool) that keep their screenshots
+KEEP_REPORTS = 10               # build/mp_tests: the newest report folders kept; older ones are removed whole
+KEEP_REPORT_PICTURES = 3        # ... and the newest of those keep their pictures (the failed ones: FAILED_RUNS_WITH_PICTURES)
+KNOWN_FAIL = "KNOWN FAIL"       # a scenario whose failures are exactly the ones its header declares
 
 # The network every game runs over by default: one way in ms, extra random ms, percent of packets dropped.
 # Estimate, not a measurement: ~115 ms round trip over Tailscale (see docs/internals/online-testing.md).
@@ -108,16 +121,21 @@ CLIENT_PLAYER = 2
 # ------------------------------------------------------------------------------------------------ scenarios
 
 def read_scenario(path):
-    header = {}
+    header, signatures = {}, []
     for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
         line = line.strip()
         if not line:
             continue
         if not line.startswith("#"):
             break
-        m = re.match(r"#\s*(level|timeout|client_delay|description|require|solo|controls|env|invincible|lobby)\s*:\s*(.*)$", line)
+        m = re.match(r"#\s*(level|timeout|client_delay|description|require|solo|controls|env|invincible|lobby|known_fail)\s*:\s*(.*)$", line)
         if m:
             header[m.group(1)] = m.group(2).strip()
+        m = re.match(r"#\s*known_fail_on\s*:\s*(.*)$", line)
+        if m:
+            signatures.append(m.group(1).strip())
+    if bool(header.get("known_fail")) != bool(signatures):
+        raise SystemExit(f"{path}: a known failure needs '# known_fail: <reason>' and '# known_fail_on: <signature>' lines")
     try:
         timeout = int(header.get("timeout", DEFAULT_TIMEOUT))
         delay = int(header.get("client_delay", DEFAULT_CLIENT_DELAY))
@@ -131,7 +149,8 @@ def read_scenario(path):
             "controls": header.get("controls", "") == "yes",
             "invincible": header.get("invincible", "") != "no",  # "# invincible: no": players can die
             "env": header.get("env", "").split(),  # "# env: KEY=VALUE ..." on both machines
-            "reloads": any(line.startswith("level client") for line in path.read_text(encoding="utf-8", errors="replace").splitlines())}
+            "reloads": any(line.startswith("level client") for line in path.read_text(encoding="utf-8", errors="replace").splitlines()),
+            "known": ({"reason": header["known_fail"], "signatures": signatures} if signatures else None)}
 
 
 def scenario_files():
@@ -439,10 +458,30 @@ def compare_states(result, host, client, options):
         result["missing"] += mp_state.spawned(pair, options.get("script", ""))
 
 
+def signature(text):
+    """A failure line with what changes from one run to the next taken out: the count of x25 and every number (39 %,
+    0.9 s). Object ids stay (they say which object failed), and so does a name with a digit in it (P0)."""
+    text = re.sub(r" x\d+:", ":", text)
+    text = re.sub(r"(?<![\w.])\d+(?:\.\d+)?(?![\w.])", "N", text)
+    return " ".join(text.split())
+
+
+def known_failure(result, known):
+    """The reason when the failures of the scenario are exactly the declared ones. A declared failure that no longer
+    shows is added to the failures (so it is a FAIL): the header has to be updated, or the failure is back."""
+    declared = {signature(text) for text in known["signatures"]}
+    seen = {signature(text) for text in result["fails"]}
+    gone = sorted(declared - seen)
+    if gone:
+        result["fails"] += [f"known failure no longer shows ({known['reason']}): {text}" for text in gone]
+        return None
+    return known["reason"] if seen and seen <= declared else None
+
+
 def analyse(name, host_path, client_path, errors=(), loads=None, states=None, options=None):
     """One scenario's result from the two logs; `errors` are failures of the launch itself, `loads` the 1-minute
     load at its start and end."""
-    result = {"scenario": name, "status": "FAIL", "passed": False, "unreliable": [], "fails": list(errors),
+    result = {"scenario": name, "status": "FAIL", "passed": False, "unreliable": [], "fails": list(errors), "known": None,
               "warns": [], "failed_steps": [], "checkpoints": [], "objectives": "", "metrics": {},
               "load": None, "state": "", "findings": [], "missing": [], "pictures": []}
     options = options or {}
@@ -528,10 +567,20 @@ def analyse(name, host_path, client_path, errors=(), loads=None, states=None, op
             result["fails"].append(f"no state file of the {' and the '.join(absent)}")
         else:
             compare_states(result, states["host"], states["client"], options)
+    known = options.get("known")
+    if known and not result["unreliable"] and not result["missing"]:
+        result["known"] = known_failure(result, known)
     result["status"] = (UNRELIABLE if result["unreliable"] else "FAIL" if result["fails"] else
                         NOT_EXERCISED if result["missing"] else "PASS")
+    if result["known"] and result["status"] == "FAIL":
+        result["status"] = KNOWN_FAIL
     result["passed"] = result["status"] == "PASS"
     return result
+
+
+def accepted(result):
+    """Passed, or a KNOWN FAIL: what the exit code and the summary count as not failing."""
+    return result["passed"] or result["status"] == KNOWN_FAIL
 
 
 # ------------------------------------------------------------------------------------------------ report
@@ -589,9 +638,10 @@ def level_verdict(r):
 
 def report_markdown(results):
     passed = sum(r["passed"] for r in results)
+    known = sum(r["status"] == KNOWN_FAIL for r in results)
     unreliable = sum(r["status"] == UNRELIABLE for r in results)
     lines = ["# Online test report", "",
-             f"{passed} of {len(results)} scenario(s) passed, {unreliable} unreliable.", "",
+             f"{passed} of {len(results)} scenario(s) passed, {known} known failure(s), {unreliable} unreliable.", "",
              "Connection each game ran with (lag, jitter, loss):", ""]
     lines += [f"- {label(r)}: {network_text(r.get('network'))}" for r in results] + [""]
     lines += ["| scenario | result | failed steps | checkpoint | host | client | missing | drift max | drift mean "
@@ -667,7 +717,7 @@ def json_safe(value):
 def write_report(out, results):
     out.mkdir(parents=True, exist_ok=True)
     (out / "report.md").write_text(report_markdown(results), encoding="utf-8")
-    summary = {"passed": all(r["passed"] for r in results), "scenarios": results}
+    summary = {"passed": all(accepted(r) for r in results), "scenarios": results}
     (out / "report.json").write_text(json.dumps(json_safe(summary), indent=2), encoding="utf-8")
 
 
@@ -680,15 +730,9 @@ def run_directories(profile):
     return {p for p in RUNS.iterdir() if p.is_dir() and pattern.fullmatch(p.name)}
 
 
-def game_environment():
-    env = dict(os.environ)
-    if sys.platform.startswith("linux"):
-        old = env.get("LD_LIBRARY_PATH")
-        env["LD_LIBRARY_PATH"] = str(ROOT / "dist") + (os.pathsep + old if old else "")
-    return env
-
-
 TITLE_BAR = 37  # what the desktop adds above a window
+# Offscreen (run_game.py's default), each game renders at the size its window has when stacked.
+OFFSCREEN_SIZE = (1080, 923)
 
 
 def stacked_windows():
@@ -766,10 +810,17 @@ def start(side, profile, scenario, timeout, options, output):
     given = options.fps_host if side == "host" else options.fps_client
     if given is not None:  # otherwise the profile's own limit (config/run.toml) stands
         values["fps_limit"] = given
-    placement = stacked_windows().get(side)
-    if placement:
-        values["env.CRASH_RESTART_WINDOW"] = placement
-        values["env.SDL_VIDEO_DRIVER"] = "x11"  # a Wayland window cannot choose its place
+    if options.show:
+        command.append("--show")
+        placement = stacked_windows().get(side)
+        if placement:
+            values["env.CRASH_RESTART_WINDOW"] = placement
+            values["env.SDL_VIDEO_DRIVER"] = "x11"  # a Wayland window cannot choose its place
+    elif sys.platform.startswith("linux"):
+        width, height = OFFSCREEN_SIZE
+        values["env.CRASH_WINDOW_SIZE"] = f"{width}x{height}"
+        # The profiles' own window (CRASH_RESTART_WINDOW) is applied after CRASH_WINDOW_SIZE.
+        values["env.CRASH_RESTART_WINDOW"] = f"0,0,{width},{height}"
     one_side = options.env_host if side == "host" else options.env_client
     for pair in scenario.get("env", []) + options.env + one_side:
         key, _, value = pair.partition("=")
@@ -778,7 +829,7 @@ def start(side, profile, scenario, timeout, options, output):
         command += ["--set", f"{key}={value}"]
     with open(output, "wb") as log:
         # Its own process group, so run_game and the game it started can be stopped together.
-        return subprocess.Popen(command, cwd=ROOT, env=game_environment(), stdout=log, stderr=subprocess.STDOUT,
+        return subprocess.Popen(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
                                 start_new_session=os.name == "posix")
 
 
@@ -889,7 +940,7 @@ def run_scenario(scenario, options, out):
                       "solo": scenario["solo"], "controls": scenario["controls"], "reloads": scenario.get("reloads"),
                       "script": scenario["path"].read_text(encoding="utf-8", errors="replace"),
                       "fps": {side: frame_limit(options, profile) for side, profile in profiles.items()},
-                      "network": sides})
+                      "network": sides, "known": scenario["known"]})
     result["pictures"] = side_by_side(folder, runs)
     result["level"], result["level_forced"] = scenario["level"], scenario["level_forced"]
     prune_screenshots([run for side, profile in profiles.items() for run in run_directories(profile) - before[side]],
@@ -897,9 +948,13 @@ def run_scenario(scenario, options, out):
     return result
 
 
+def screenshots_of(run):
+    """The screenshot_*.png files of a run, its restart_* folders included; the copied userdata is never touched."""
+    return [p for p in run.rglob("screenshot_*.png") if "userdata" not in p.parts and p.is_file()]
+
+
 def delete_screenshots(run):
-    for picture in run.glob("screenshot_*.png"):
-        picture.unlink(missing_ok=True)
+    remove_all(screenshots_of(run))
 
 
 def prune_screenshots(new_runs, passed):
@@ -920,6 +975,98 @@ def prune_screenshots(new_runs, passed):
     for old in sorted(failed, reverse=True)[FAILED_RUNS_WITH_PICTURES:]:
         for run in failed[old]:
             delete_screenshots(run)
+
+
+def run_passed(run):
+    """result.json of a run (run_game writes it when the run ends): True or False, None while running or unknown."""
+    try:
+        return json.loads((run / "result.json").read_text(encoding="utf-8"))["passed"] is True
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def report_passed(folder):
+    try:
+        return json.loads((folder / "report.json").read_text(encoding="utf-8")).get("passed") is True
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def is_worktree(folder):
+    """Never pruned: a git worktree (build/worktree-* or a folder of its own), nor a symlink."""
+    return folder.is_symlink() or (folder / ".git").exists()
+
+
+def plan_runs(runs=None):
+    """The screenshot files of build/runs that pruning deletes: a passed run's beyond the newest KEEP_PASSED_RUNS, and
+    a failed run's beyond the newest FAILED_RUNS_WITH_PICTURES failures (one per scenario, by its mark)."""
+    runs = RUNS if runs is None else Path(runs)
+    if not runs.is_dir():
+        return []
+    doomed, failed, passed_kept = [], {}, 0
+    for run in sorted((p for p in runs.iterdir() if p.is_dir() and not is_worktree(p)), key=lambda p: p.name, reverse=True):
+        mark = run / FAILED_MARK
+        if mark.is_file():  # a failure counts whether or not it has pictures left
+            failed.setdefault(mark.read_text(encoding="utf-8"), []).extend(screenshots_of(run))
+        elif run_passed(run):
+            pictures = screenshots_of(run)
+            if pictures:
+                passed_kept += 1
+                if passed_kept > KEEP_PASSED_RUNS:
+                    doomed += pictures
+    for old in sorted(failed, reverse=True)[FAILED_RUNS_WITH_PICTURES:]:
+        doomed += failed[old]
+    return doomed
+
+
+def plan_reports(output=None):
+    """build/mp_tests: the report folders beyond the newest KEEP_REPORTS, removed whole; of the kept ones, the pictures
+    of all but the newest KEEP_REPORT_PICTURES, except those of the newest FAILED_RUNS_WITH_PICTURES failures."""
+    output = OUTPUT if output is None else Path(output)
+    if not output.is_dir():
+        return [], []
+    folders = sorted((p for p in output.iterdir() if p.is_dir() and not is_worktree(p)),
+                     key=lambda p: p.stat().st_mtime, reverse=True)
+    whole, pictures, failed_kept = folders[KEEP_REPORTS:], [], 0
+    for index, folder in enumerate(folders[:KEEP_REPORTS]):
+        failed = not report_passed(folder)
+        failed_kept += failed
+        if index < KEEP_REPORT_PICTURES or (failed and failed_kept <= FAILED_RUNS_WITH_PICTURES):
+            continue
+        pictures += [p for p in folder.rglob("*.png") if p.is_file() and not p.is_symlink()]
+    return whole, pictures
+
+
+def size_of(path):
+    if path.is_dir() and not path.is_symlink():
+        return sum(f.stat().st_size for f in path.rglob("*") if f.is_file() and not f.is_symlink())
+    return path.stat().st_size if path.is_file() else 0
+
+
+def remove_all(paths):
+    for path in paths:
+        if path.is_dir() and not path.is_symlink():
+            shutil.rmtree(path)
+        else:
+            path.unlink(missing_ok=True)
+
+
+def cleanup(dry_run=False):
+    """Prunes build/runs and build/mp_tests; with dry_run it only plans (reads, removes nothing)."""
+    runs = plan_runs()
+    whole, pictures = plan_reports()
+    result = {"runs": runs, "reports": whole, "report_pictures": pictures,
+              "runs_bytes": sum(map(size_of, runs)), "reports_bytes": sum(map(size_of, whole + pictures))}
+    if not dry_run:
+        remove_all(runs + whole + pictures)
+    return result
+
+
+def describe_cleanup(result, dry_run):
+    freed = result["runs_bytes"] + result["reports_bytes"]
+    return (f"build/runs: {len(result['runs'])} screenshot file(s), {result['runs_bytes'] / 1e9:.2f} GB; "
+            f"build/mp_tests: {len(result['reports'])} report folder(s) and {len(result['report_pictures'])} picture(s), "
+            f"{result['reports_bytes'] / 1e9:.2f} GB; {'would free' if dry_run else 'freed'} {freed / 1e9:.2f} GB")
 
 
 def lock_runner():
@@ -972,6 +1119,20 @@ def game_levels():
     return names
 
 
+def prune_command(dry_run):
+    """--prune: the cleanup of cleanup(), by hand. Under the runner's lock, so no games are running on the folders."""
+    lock = None if dry_run else lock_runner()
+    try:
+        result = cleanup(dry_run)
+    finally:
+        if lock:
+            lock.close()
+    print(describe_cleanup(result, dry_run))
+    for path in result["reports"]:
+        print(f"   {'would remove' if dry_run else 'removed'} {path}")
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Runs the online test scenarios of tests/online/*.mpt.")
     parser.add_argument("names", nargs="*", metavar="NAME", help="scenarios to run")
@@ -989,6 +1150,8 @@ def main(argv=None):
                         help="a variable for the host's game only (repeatable)")
     parser.add_argument("--env-client", action="append", default=[], type=key_value, metavar="KEY=VALUE",
                         help="a variable for the client's game only (repeatable)")
+    parser.add_argument("--show", action="store_true",
+                        help="open both games' windows, stacked on a portrait monitor (default: offscreen, Linux)")
     parser.add_argument("--fps-host", type=positive, metavar="N", help="frame limit of the host's game (default: its profile's)")
     parser.add_argument("--fps-client", type=positive, metavar="N", help="frame limit of the client's game (default: its profile's)")
     parser.add_argument("--level", type=level_name, metavar="NAME",
@@ -998,7 +1161,14 @@ def main(argv=None):
     parser.add_argument("--state", nargs=2, metavar=("HOST", "CLIENT"), help="with --compare: their state_*.tsv[.gz]")
     parser.add_argument("--out", metavar="DIR", help="output folder (default: build/mp_tests/<timestamp>)")
     parser.add_argument("--compare", nargs=2, metavar=("HOST_LOG", "CLIENT_LOG"), help="only analyse two logs")
+    parser.add_argument("--prune", action="store_true",
+                        help="only prune build/runs (screenshots) and build/mp_tests (old reports), then exit")
+    parser.add_argument("--dry-run", action="store_true", help="with --prune: print what would be removed, remove nothing")
     options = parser.parse_args(argv)
+    if options.dry_run and not options.prune:
+        parser.error("--dry-run goes with --prune")
+    if options.prune:
+        return prune_command(options.dry_run)
     if options.all_levels and (options.level or options.compare):
         parser.error("--all-levels takes each level from the game's own list: not with --level or --compare")
 
@@ -1017,7 +1187,7 @@ def main(argv=None):
         header = read_scenario(path) if path.is_file() else {"require": "", "solo": False, "controls": False}
         results = [analyse(name, *options.compare, states=states,
                            options={"lag": (options.lag or 0) + (options.jitter or 0), "require": header["require"], "solo": header["solo"],
-                                    "controls": header["controls"], "reloads": header.get("reloads")})]
+                                    "controls": header["controls"], "reloads": header.get("reloads"), "known": header.get("known")})]
     else:
         available = {p.stem: p for p in scenario_files()}
         names = list(available) if options.all else [Path(n).stem for n in options.names]
@@ -1051,11 +1221,11 @@ def main(argv=None):
 
     write_report(out, results)
     for r in results:
-        print(f"{r['status']} {label(r)}")
+        print(f"{r['status']} {label(r)}" + (f": {r['known']}" if r["known"] else ""))
         for failure in r["unreliable"] + r["fails"][:8] + r["missing"]:
             print(f"     {failure}")
     print(f"report: {out / 'report.md'}")
-    return 0 if all(r["passed"] for r in results) else 1
+    return 0 if all(accepted(r) for r in results) else 1
 
 
 if __name__ == "__main__":

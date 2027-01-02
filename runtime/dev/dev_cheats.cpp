@@ -227,7 +227,7 @@ namespace dev
 
     namespace
     {
-        // CRASH_DEV_ONE_HIT_TITANS=1 / CRASH_DEV_NO_AI=1: on from the start (tests: barra_de_luz).
+        // CRASH_DEV_ONE_HIT_TITANS=1 / CRASH_DEV_NO_AI=1: on from the start (tests: light_bar).
         std::atomic<bool> g_oneHitTitans{ Enabled("CRASH_DEV_ONE_HIT_TITANS") }, g_aiDisabled{ Enabled("CRASH_DEV_NO_AI") };
     }
 

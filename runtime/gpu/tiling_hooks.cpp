@@ -18,7 +18,7 @@
 // and the other two are dropped. xnContext+1220 stays set: the xn code's non-tiled branches read
 // texture slots that are never created (and mix up indices), they are dead code on this title.
 // Our render targets are host images, so the EDRAM size that made tiling necessary on the console
-// doesn't apply. Measured in the village (desempenho_vila_direto): 171 -> 421 fps, command
+// doesn't apply. Measured in the village (performance_village_direct): 171 -> 421 fps, command
 // processor 3.5 -> 1.45 ms per frame, 1,585 -> 574 draws per frame.
 //
 // D3D signatures (Xbox 360 SDK; a float argument also takes a GPR slot; arguments 9+ are in the

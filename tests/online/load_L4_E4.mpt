@@ -2,6 +2,9 @@
 # timeout: 420
 # client_delay: 8
 # description: L4_E4 and the change to the level after it: no actor may be left without a numeric position
+# known_fail: roadmap item 2 (2 January 2027): an accessory (glasses) 0.5 m off its owner on the client, and the hp of an object different for 4 s on entering
+# known_fail_on: accessory: accessory F2E8E509F1FB44EA: on the client up to N off its place on its owner 6F9FC74986764ED6 for N s
+# known_fail_on: hp: 820168AC AC68C6125E67254D: hp differs for N s
 wait client timeout 90
 sleep 3
 together

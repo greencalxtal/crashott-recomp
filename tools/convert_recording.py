@@ -2,8 +2,8 @@
 the game (runtime/settings/direct_boot.h) instead of replaying the way through the intros and menus.
 The recording itself is left as it is: the new profile goes to config/recorded/<name>_boot.toml.
 
-    python tools/convert_recording.py gravado_20261020_221744 --boot load:1
-    python tools/convert_recording.py gravado_20261020_221744 --boot load:1 --no-calibrate
+    python tools/convert_recording.py recorded_20261020_221744 --boot load:1
+    python tools/convert_recording.py recorded_20261020_221744 --boot load:1 --no-calibrate
 
 The recorded replay starts at the game's first controller read and walks the menus (START on the
 logos, DOWN, A on LOAD GAME...). The converted one boots with `boot` and starts with

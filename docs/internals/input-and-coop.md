@@ -1,7 +1,7 @@
 # Input, button icons and local co-op
 
-Profiles: `teclado`, `icones`, `mouse_menus`, `controles_tela`, `coop_p2`;
-`coop_jogadores` and `coop_manual` need two real pads (`test = false`).
+Profiles: `keyboard`, `icons`, `mouse_menus`, `controls_screen`, `coop_p2`;
+`coop_players` and `coop_manual` need two real pads (`test = false`).
 
 ## Modules
 
@@ -81,16 +81,16 @@ Profiles: `teclado`, `icones`, `mouse_menus`, `controles_tela`, `coop_p2`;
   cached under the gameplay style (the B over the stone stayed Triangle in the level). The skip prompt
   (`skip_cinematics.cpp`) shows START instead of B with PS2, the logo videos included; the buttons don't
   swap there (nodes < 59 and the cutscenes), so B still skips too.
-- The new row moved the key bindings down one: `controles_tela` now presses DOWN x14 to reach JUMP.
+- The new row moved the key bindings down one: `controls_screen` now presses DOWN x14 to reach JUMP.
 - 2026-10-31: WALK SPEED and MOUSE IN MENUS left the tab (always 40% / always on; old `walk_speed` /
   `mouse_menus` keys are ignored silently) and VIBRATION came in after CONTROLLER MAPPING: JUMP is DOWN x13.
   `[controls] vibration = false` zeroes the motors in `input::slots::SetVibration`, the one path from
   `XamInputSetState` to every pad backend (XInput, HID DualSense/DS4, SDL).
-- Profile `mapeamento_controle` (only checks the row and the log; the PS2 buttons were tested by hand).
+- Profile `controller_mapping` (only checks the row and the log; the PS2 buttons were tested by hand).
 
 ## Light bar (`kernel/pad_lights.*`, `[controls] lightbar`)
 
-- LIGHT BAR row after VIBRATION in the CONTROLS tab: `controles_tela` presses DOWN x14 to reach JUMP.
+- LIGHT BAR row after VIBRATION in the CONTROLS tab: `controls_screen` presses DOWN x14 to reach JUMP.
 - `input::lights::Tick` (game thread, from the `XamInputGetState` poll of player 1, every 30 ms) -> `input::slots::SetLight(user, rgb, player)` -> `hid::SetPadLight` (only a PlayStation pad on its own: a Mirror pad is DSX/DS4Windows'). Win32: one output report carries motors + light (`SendOutput`); DualSense gets a LIGHTBAR_SETUP light-out report first. Offsets (Linux hid-playstation): DualSense common part at byte 1 (USB 0x02) / 3 (BT 0x31, seq, tag 0x10): flags +0/+1 (0x04 lightbar, 0x10 player LEDs), motors +2/+3, flag2 +38, setup +41, player LEDs +43, RGB +44..46. DS4 common part at 1 (USB 0x05) / 3 (BT 0x11, 0xC0): flags +0 (0x01 motors, 0x02 light), motors +3/+4, RGB +5..7. BT ends with CRC-32 seeded with 0xA2. SDL: `SDL_SetGamepadLED` + player index.
 - DSX / DS4Windows: the hid scan thread looks for `dsx.exe` / `dualsensex.exe` / `ds4windows.exe` every 6 s; while one runs nothing is sent.
 - Game state: CGameDatabase 0x824A76A4 +16/+20 = actor each player controls, +24/+28 = the other actor of a jack (StartJacking `sub_82120C08` sets, EndJacking `sub_82120D40` clears); the one that is not the Crash's actor (Crash +0xDC physics +96) is the titan. Titan type = its fight tree behaviour's sub type hash at +32 (`IsSubType` `sub_821199C0`; hash `sub_822845A0`: h = h * 65599 ^ c) among the actor's behaviours (pointers in its behaviour controller, actor +0x1C, scanned like mp_net's FindDamageable; behaviour actor +28). Sub types: Spike, Shurtle, Sludge, Ratcicle, Battler, Grizzly, Roller, Parafox, Stinky, Eelectric, Shellephant, Scorporilla, Yuktopus, UkaUkaBoss, NinaSpiderBot (= EStatInt 30-44 `*Jacked`). Player -> game controller: CFrontendManager (manager 6) +16580 [2]. KO = the Crash's CDamageableBehaviour (0x8201145C) hitpoints 0; pause = in a level and `pc::InMenus()`.

@@ -170,7 +170,7 @@ namespace
     }
 
     // CRASH_FPS_LIMIT_AT=<seconds>:<fps>: switches video.fps_limit once the replay's game clock (or,
-    // without a replay, the input clock) reaches <seconds>. The benchmark (profile desempenho_vila,
+    // without a replay, the input clock) reaches <seconds>. The benchmark (profile performance_village,
     // tools/perf/bench.py) gets to the village at 30 fps, where the opening cutscene reads the
     // controller once per frame (so an unlocked replay would run ahead), and unlocks for gameplay.
     void CheckScheduledFrameLimit()

@@ -1,13 +1,13 @@
-"""CrashOTT Recomp benchmark: runs the `desempenho_vila` profile (config/run.toml; NEW GAME, the first
+"""CrashOTT Recomp benchmark: runs the `performance_village` profile (config/run.toml; NEW GAME, the first
 level's village, the heaviest scene) with a set of options and measures the played stretch (on the
-INPUT clock, from 2 s after the FPS limit changes at t = 152 s to the end of the replay). `--profile desempenho`
+INPUT clock, from 2 s after the FPS limit changes at t = 152 s to the end of the replay). `--profile performance`
 uses episode 2 (LOAD GAME) and measures the last ~46 s.
 
     python tools/perf/bench.py <name> [--fps 0|30|60|120] [--settings "video.resolution=1920x1080;..."] [--exe build\\X.exe]
-                               [--affinity 0xFF] [--sample 300] [--profile desempenho_vila] [--no-build]
+                               [--affinity 0xFF] [--sample 300] [--profile performance_village] [--no-build]
 
-Writes build/desempenho/<name>.json (FPS, frame time, renderer pacing, CPU time per thread with
---sample) and, with --sample N, build/desempenho/<name>.samples.txt (tools/perf/sampler.exe every N us
+Writes build/performance/<name>.json (FPS, frame time, renderer pacing, CPU time per thread with
+--sample) and, with --sample N, build/performance/<name>.samples.txt (tools/perf/sampler.exe every N us
 during the played part; tools/perf/profile.py names the functions).
 """
 import argparse
@@ -23,7 +23,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT = ROOT / "build" / "desempenho"
+OUT = ROOT / "build" / "performance"
 SAMPLER = ROOT / "build" / "perf" / "sampler.exe"
 
 PACING = re.compile(r"present pacing: (\d+) frames, avg ([\d.]+) ms, max ([\d.]+) ms, (\d+) over 50 ms; waiting for the GPU ([\d.]+) ms/frame, "
@@ -118,14 +118,14 @@ def main():
     parser.add_argument("--settings", default="video.resolution=1920x1080;graphics.upscaler=off")
     parser.add_argument("--fps", type=int, default=0, help="FPS limit in the measured stretch (0 = none); 30 until then")
     parser.add_argument("--unlock-at", type=float, default=110.5, help="replay time when the limit changes")
-    parser.add_argument("--env", default="", help="variáveis extras: A=1;B=2")
+    parser.add_argument("--env", default="", help="extra variables: A=1;B=2")
     parser.add_argument("--exe")
     parser.add_argument("--affinity", type=lambda s: int(s, 0))
     parser.add_argument("--sample", type=int, help="sampler interval in us")
     parser.add_argument("--sample-start", type=float, default=168.0, help="seconds after the game opens")
     parser.add_argument("--sample-seconds", type=float, default=25.0)
-    parser.add_argument("--profile", default="desempenho_vila")
-    parser.add_argument("--window", default=None, help="measured stretch on the INPUT clock, e.g. 152,195 (desempenho_vila's default)")
+    parser.add_argument("--profile", default="performance_village")
+    parser.add_argument("--window", default=None, help="measured stretch on the INPUT clock, e.g. 152,195 (performance_village's default)")
     parser.add_argument("--no-build", action="store_true")
     parser.add_argument("--reanalyze", action="store_true", help="only recompute <name>.json from the run folder")
     args = parser.parse_args()
@@ -138,7 +138,7 @@ def main():
         (OUT / f"{args.name}.json").write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
         f = result["frames"]
         print(f"{args.name}: {f['fps']} fps, {f['ms_avg']} ms, p99 {f['ms_p99']} ms, 1% low {f['fps_1pct_low']} fps, janela {f['input_s']}, "
-              f"CP {result['pacing'].get('cp_total_ms')} ms/quadro")
+              f"CP {result['pacing'].get('cp_total_ms')} ms/frame")
         return
 
     OUT.mkdir(parents=True, exist_ok=True)
@@ -146,10 +146,10 @@ def main():
     import tomllib
     profile_env = tomllib.load(open(ROOT / "config" / "run.toml", "rb")).get("profiles", {}).get(args.profile, {}).get("env", {})
     env = dict(profile_env)
-    # desempenho_vila reaches the village through the opening cutscene, which must run at 30 fps
+    # performance_village reaches the village through the opening cutscene, which must run at 30 fps
     # (it reads the controller once per frame): the limit changes when gameplay starts. The other
     # profiles (direct boot, cutscene skipped) use the limit from the start.
-    staged = args.profile == "desempenho_vila"
+    staged = args.profile == "performance_village"
     env["CRASH_SETTINGS"] = f"video.fps_limit={30 if staged else args.fps};graphics.hd_remaster=false;" + args.settings
     if staged and args.fps != 30:
         env["CRASH_FPS_LIMIT_AT"] = f"{args.unlock_at:g}:{args.fps}"
@@ -201,8 +201,8 @@ def main():
     result["pacing"] = pacing_window(run_dir / "run.log", result["frames"]["first_frame"], result["frames"]["last_frame"])
     (OUT / f"{args.name}.json").write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
     f = result["frames"]
-    print(f"   -> {f['fps']} fps, {f['ms_avg']} ms médio, p99 {f['ms_p99']} ms, 1% low {f['fps_1pct_low']} fps, "
-          f"{f['over_25ms']} > 25 ms; CP {result['pacing'].get('cp_total_ms')} ms/quadro, GPU wait {result['pacing'].get('gpu_wait_ms')} ms, "
+    print(f"   -> {f['fps']} fps, {f['ms_avg']} ms mean, p99 {f['ms_p99']} ms, 1% low {f['fps_1pct_low']} fps, "
+          f"{f['over_25ms']} > 25 ms; CP {result['pacing'].get('cp_total_ms')} ms/frame, GPU wait {result['pacing'].get('gpu_wait_ms')} ms, "
           f"window focused {result['pacing'].get('window_focused', '?')}")
 
 

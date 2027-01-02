@@ -41,6 +41,9 @@ jobs:
       - name: Toolchain
         run: python tools/toolchain.py check || python tools/toolchain.py fetch
 
+      - name: Runtime syntax (the sources that need no game)
+        run: python tools/check_runtime_syntax.py
+
       - name: Unit tests
         run: python -m unittest discover -s tests/unit -v
 
@@ -66,3 +69,25 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+
+  text-and-tools:
+    # Needs no game and no toolchain: non-English text, and the tools' unit tests (standard library only).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Text is English
+        run: python tools/check_language.py --all
+
+      - name: Tools unit tests
+        run: python -m unittest discover -s tools/tests -p "test_*.py" -v
+
+      - name: Multiplayer event queue test (ASan, UBSan)
+        run: |
+          g++ -std=c++20 -Wall -Wextra -g -fsanitize=address,undefined runtime/online/mp_events.cpp tools/tests/mp_events_test.cpp -Iruntime/online -o "$RUNNER_TEMP/mp_events_test"
+          "$RUNNER_TEMP/mp_events_test"
