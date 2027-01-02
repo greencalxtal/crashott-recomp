@@ -108,6 +108,7 @@ mezcla, los dos ejecutables tienen que estar recompilados con esa cabecera.
 | `distance` | ~30 s de juego (calculado, sin medir) | Distancia máxima (`# env: CRASH_MP_MAX_DISTANCE=30`): una vuelta rápida cancela la cuenta atrás; una ausencia de 14 s devuelve al cliente junto al host. |
 | `powerup` | sin medir | Cada jugador coge una máscara dorada; las fotos `pair_*.png` enseñan si la otra pantalla muestra su poder (el detector no lo mira). |
 | `levels_chain` | ~6 min | El anfitrión carga los 20 niveles uno tras otro; en cada uno el cliente tiene que entrar y aparecer junto a él. No juega los niveles. |
+| `friendly_fire` | sin medir | Con `CRASH_FRIENDLY_FIRE=0` (fuego amigo desactivado): los dos se golpean a pie y montados (`duel`). `hpmark all` antes de cada grupo y `unhurt all` después: falla si la vida del propio jugador o de su titán baja. |
 | `probe` | ~1 min | El banco está puesto: uno de cada cosa en las dos máquinas. |
 | `baseline` | ~1 min | El juego solo, sin online, en la misma pelea: de ahí salen los límites. |
 | `drops_shared` | sin medir | Objetos de nivel (mojo, máscara dorada) recogidos solo por el host y solo por el cliente; luego los objetos que sueltan los enemigos muertos, recogidos por los dos. Termina con punto de control. |
@@ -225,6 +226,9 @@ mientras uno está abierto el juego no las recibe.
 | `press <quién> BOTÓN [S]` / `stick <quién> x y [S]` | Mando. |
 | `continue [S]` | Pasar las pantallas de fin de nivel en el anfitrión: A en la cuenta y en las de guardado, Y en el HUB (A si hay lobby), hasta volver al juego. |
 | `screen <quién> <nodo> [S]` | Esperar a que el menú de ese juego esté en el nodo (638: jugando; 1175: fin de nivel). |
+| `duel <quién> S [botón]` | Andar hasta el otro jugador (o el titán que monta) y golpearlo durante S segundos (fuego amigo). |
+| `hpmark <quién>` | Anota la vida de su propio jugador y la del titán que monta (si monta). Sin vida conocida falla con `hp unknown`. |
+| `unhurt <quién>` | Falla si esa vida ha bajado (tolerancia 0,01) o el titán anotado ya no existe o nadie lo monta. Detalle: `player 30 -> 21, titan 30 -> 14`. |
 | `walk <quién> x z [S]` | Andar con la palanca hasta el punto, pulsando Y y X por turnos (`S` segundos como mucho). Sirve montado: así se rompe la puerta del Spike. |
 | `use <quién> x y z` | Ir junto a algo que se usa (un portal, una piedra) y pulsar círculo/B cada 0,5 s, 6 s como mucho. El autoplay lo hace en el primer intento de una espera de interacción. |
 | `photo etiqueta` / `shot <quién> [N] [FOTOGRAMAS]` | Capturas de las dos a la vez / de una. |

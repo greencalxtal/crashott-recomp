@@ -175,6 +175,13 @@ namespace mp
     // the host mirrors land here at once and go to the host (HIT packets); its other damage to them is 0
     // (the host's hitpoints come instead); on the host a remote player's copy deals none.
     double Hitpoints(uint32_t damageable, double delta, uint32_t damager);
+    // Friendly fire (dev/friendly_fire.cpp; works with online off): the player index (0-7, on this machine) that
+    // `actor` is, or rides, else -1 (0 -> -1).
+    int OwnerOf(uint32_t actor);
+    // True while a client applies the host's hitpoint records: their damager is the host's player, not filtered.
+    bool ApplyingHostState();
+    // The host's friendly fire rule as a client got it (EVENT_RULES): 1 on, 0 off; -1 if none came this session.
+    int HostFriendlyFire();
     // The titans' stun meter, the same way (`jacking` = the CJackingBehaviour losing `delta`): this machine's player
     // drains it here at once and on the host; the other players' copies do not.
     double Stun(uint32_t jacking, double delta);

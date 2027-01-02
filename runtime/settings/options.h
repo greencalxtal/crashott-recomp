@@ -22,7 +22,7 @@ namespace settings::options
         AudioOutput, AudioTest,  // AudioTest: the game's SETTINGS screen only (it plays through the game's output)
         Window, Resolution, FpsLimit, VSync, AntiAliasing, Overlay, Aspect, Gamma, Saturation,
         Upscaler, UpscalerQuality, Sharpness, MotionBlur, DepthOfField, Anisotropy, ShadowSoftness, ShaderCompilation, HdRemaster,
-        Language, MojoColors, CoopMode, InvertAxis, Autosave, SkipCutscenes, Discord, Storage,
+        Language, MojoColors, CoopMode, FriendlyFire, InvertAxis, Autosave, SkipCutscenes, Discord, Storage,
         Subtitles, SubtitleSize, SubtitleBackground,
         FreeCamera, CameraSensitivity, CameraInvertY,
         LightSsao, LightGi, LightGiIntensity, LightContactShadows, LightSoftShadows,

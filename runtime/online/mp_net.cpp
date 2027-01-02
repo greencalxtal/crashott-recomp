@@ -51,6 +51,7 @@
 #include "mp_tether.h"
 #include "../diagnostics.h"
 #include "../dev/dev_tools.h"
+#include "../dev/friendly_fire.h"
 #include "../kernel/xinput_types.h"
 #include "../kernel/kernel.h"
 #include "../kernel/memory.h"
@@ -163,6 +164,9 @@ namespace
     // A client sets its total to it, up or down, and adds none of its own (sub_82248F88).
     constexpr uint8_t EVENT_MOJO_TOTAL = 21;
     constexpr uint64_t MOJO_SAY_MS = 100, MOJO_TOTAL_MS = 2000;
+    // host -> client: one byte, 1 = friendly fire on (friendly::Allowed on the host). About once a second, so a new client has it at once.
+    constexpr uint8_t EVENT_RULES = 36;
+    constexpr uint64_t RULES_MS = 1000;
     constexpr uint32_t STATS_MANAGER = 16, STAT_MOJO = 21, STATS = 93;
     constexpr uint32_t STAT_FAKE_MOJO = 24;  // the mojo rooms' score
     constexpr uint32_t SHARED_STATS[2] = { STAT_MOJO, STAT_FAKE_MOJO };  // the host's, in EVENT_MOJO_TOTAL's order
@@ -489,6 +493,8 @@ namespace
         uint64_t mojoTotalAt = 0;     // host: when it last said it
         uint32_t hostMojo[2]{};       // client: the host's totals, as it last said them (SHARED_STATS order)
         bool hostMojoKnown = false;   // client: a total came from the host in this level (none is lowered before)
+        int hostFriendlyFire = -1;    // client: the host's friendly fire rule (EVENT_RULES), -1 = none this session
+        uint64_t rulesAt = 0;         // host: when it last said the rules
         std::unordered_set<uint64_t> hostHad;  // client: items the host's digests have listed
         uint32_t levelDigests = 0;    // client: world digests compared in this level
         std::unordered_map<uint64_t, uint32_t> movedFor;  // client: digests in a row a collectable was off the host's place
@@ -1291,6 +1297,21 @@ namespace
         return GuestPointer(call.r3.u32) ? call.r3.u32 : 0;
     }
 
+    // The host says the friendly fire rule to each client about once a second. Its own function, so ApplyMojo's
+    // early returns do not stop it.
+    void SendRules(Net& n)
+    {
+        if (n.role != Role::Host)
+            return;
+        uint64_t now = mp::NowMs();
+        if (n.rulesAt && now - n.rulesAt < RULES_MS)
+            return;
+        n.rulesAt = now;
+        uint8_t data[1] = { friendly::Allowed() ? uint8_t(1) : uint8_t(0) };
+        for (uint32_t k = 1; k < n.players && k < mp::MAX_PLAYERS; ++k)
+            mp::net::SendEvent(k, EVENT_RULES, data, sizeof(data));
+    }
+
     // The mojo count is the host's. The host says its total when it changes (at most every MOJO_SAY_MS) and every
     // MOJO_TOTAL_MS. A client sets its total to it: up through the game's own increment (its unlocks run), down by
     // writing the stat. Until the first total of the level came from the host the client counts as it always did.
@@ -1510,6 +1531,11 @@ namespace
                     n.hostMojo[1] = Get32(data + 4);
                     n.hostMojoKnown = true;
                 }
+            }
+            else if (type == EVENT_RULES && size >= 1)
+            {
+                if (n.role == Role::Client && slot == 0)
+                    n.hostFriendlyFire = data[0] ? 1 : 0;
             }
             else if (type == mp::powerup::EVENT_POWERUP)
                 mp::powerup::Receive(PowerupRoute(n), slot, data, size);
@@ -3285,6 +3311,25 @@ namespace mp
         net::SendEvent(0, EVENT_REACT, data, sizeof(data));
     }
 
+    int OwnerOf(uint32_t actor)
+    {
+        if (!actor)
+            return -1;
+        for (uint32_t i = 0; i < MAX_PLAYERS; ++i)
+        {
+            if (PlayerActor(i) == actor)
+                return int(i);
+            uint32_t titan = i < 2 ? LoadBE32(GAME_DATABASE + 24 + i * 4) : 0;  // the game's two riders
+            if (titan == actor || (Online() && actions::TitanOf(i) == actor))
+                return int(i);
+        }
+        return -1;
+    }
+
+    bool ApplyingHostState() { return N().applyingHitpoints; }
+
+    int HostFriendlyFire() { return N().hostFriendlyFire; }
+
     double Hitpoints(uint32_t damageable, double delta, uint32_t damager)
     {
         if (!Enabled())
@@ -4078,6 +4123,7 @@ namespace mp
         if (n.role != Role::None)
         {
             TestHit(ctx, base, n);
+            SendRules(n);
             ApplyMojo(ctx, base, n);
             mp::test::Tick(ctx, base);
             mp::objectives::Tick();
@@ -4522,6 +4568,7 @@ namespace mp::net
         CloseSocket(n.sock);
         n.sock = INVALID_SOCKET;
         n.role = ::Role::None;
+        n.hostFriendlyFire = -1;
         {
             std::lock_guard<std::mutex> lock(n.queueMutex);
             n.queue.clear();
@@ -4539,6 +4586,8 @@ namespace mp::net
         ::Role was = n.role;
         n.role = role == Role::Host ? ::Role::Host : role == Role::Client ? ::Role::Client : ::Role::None;
         bool changed = was != n.role || n.slot != slot || n.players != players;
+        if (changed)
+            n.hostFriendlyFire = -1;
         n.slot = slot;
         n.players = std::clamp<uint32_t>(players, 1, MAX_PLAYERS);
         if (changed)

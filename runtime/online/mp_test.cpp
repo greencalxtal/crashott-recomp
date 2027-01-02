@@ -142,6 +142,10 @@ namespace
         bool answered = false, answerOk = false;
         std::string answer;
         int steps = 0, failed = 0;
+        // "hpmark": this machine's player and the titan it rode then (-1 = unknown), for "unhurt".
+        bool hpMarked = false;
+        float hpPlayer = -1, hpTitanValue = -1;
+        uint64_t hpTitan = 0;
         std::deque<std::string> injected;  // autoplay's actions
         bool subRunning = false;
         Run sub;
@@ -242,6 +246,13 @@ namespace
             if (mp::testapi::Riding(slot) == name)
                 return true;
         return false;
+    }
+
+    std::string Hp(float v)
+    {
+        char text[32];
+        snprintf(text, sizeof text, "%g", double(v));
+        return text;
     }
 
     // The director's own teleports: a mark, so tools/mp_state.py does not read them as the game jumping.
@@ -571,6 +582,33 @@ namespace
             run.detail = std::to_string(d);
             return Status::Running;
         }
+        if (verb == "duel")
+        {
+            // "duel <who> secs [button]": walks to the other player (or the titan they ride) and hits them
+            // (friendly fire).
+            uint32_t other = mp::testapi::Slot() ? 0 : 1;
+            if (age > uint64_t(Number(c, 2, 5) * FPS))
+            {
+                s.stickUntil = 0;
+                return Status::Ok;
+            }
+            uint64_t titan = mp::testapi::Riding(other);
+            uint32_t player = mp::testapi::PlayerActor(other);
+            float own[3], lx, ly;
+            if (!OwnPosition(ctx, base, own))
+                return Status::Running;
+            for (const Actor& a : mp::testapi::Actors(ctx, base))
+                if (titan ? a.name == titan : a.actor == player)
+                {
+                    float dx = a.pos[0] - own[0], dz = a.pos[2] - own[2], d = std::sqrt(dx * dx + dz * dz);
+                    if (d > 0.5f && mp::testapi::StickTo(dx / d, dz / d, lx, ly))
+                        s.lx = int16_t(lx * 32767), s.ly = int16_t(ly * 32767), s.stickUntil = s.frame + (d > 2.0f ? PULSE : 2);
+                    if (Passed(prev, age, 24) && d < 4.0f)
+                        s.buttons = Button(Word(c, 3).empty() ? "X" : Word(c, 3)), s.buttonsUntil = s.frame + 6;
+                    run.detail = std::to_string(d);
+                }
+            return Status::Running;
+        }
         if (verb == "walk")
         {
             // "walk <who> x z secs": there on the stick, X and Y in turn on the way: a rider takes its titan along
@@ -625,6 +663,59 @@ namespace
             Log("[mp][test] photo %s frame=%llu", Word(c, 1).c_str(), (unsigned long long)input::Frame());
             return Status::Ok;
         }
+        if (verb == "hpmark")
+        {
+            // "hpmark <who>": this machine's player (PlayerHitpoints: known from its controller, before any hit) and
+            // the titan it rides, as they are now. "unhurt" compares with these.
+            float player = mp::PlayerHitpoints(0);
+            uint64_t titan = mp::testapi::Riding(mp::testapi::Slot());
+            float titanHp = -1;
+            for (const Actor& a : mp::testapi::Actors(ctx, base))
+                if (titan && a.name == titan)
+                    titanHp = a.hitpoints;
+            if (player < 0 || (titan && titanHp < 0))
+            {
+                run.detail = "hp unknown";
+                return Status::Failed;
+            }
+            s.hpMarked = true;
+            s.hpPlayer = player;
+            s.hpTitan = titan;
+            s.hpTitanValue = titanHp;
+            run.detail = "player " + Hp(player) + (titan ? ", titan " + Hp(titanHp) : "");
+            return Status::Ok;
+        }
+        if (verb == "unhurt")
+        {
+            // "unhurt <who>": fails if this machine's player, or the titan it rode at "hpmark", lost hitpoints, or
+            // that titan is gone or no longer ridden. Unknown hitpoints now count as a failure.
+            if (!s.hpMarked)
+            {
+                run.detail = "no hpmark";
+                return Status::Failed;
+            }
+            float player = mp::PlayerHitpoints(0);
+            if (player < 0)
+            {
+                run.detail = "hp unknown";
+                return Status::Failed;
+            }
+            bool lost = player < s.hpPlayer - 0.01f;
+            run.detail = "player " + Hp(s.hpPlayer) + " -> " + Hp(player);
+            if (s.hpTitan)
+            {
+                bool exists = false;
+                float now = -1;
+                for (const Actor& a : mp::testapi::Actors(ctx, base))
+                    if (a.name == s.hpTitan)
+                        exists = true, now = a.hitpoints;
+                bool ridden = Ridden(s.hpTitan);
+                lost = lost || !exists || !ridden || now < 0 || now < s.hpTitanValue - 0.01f;
+                run.detail += ", titan " + Hp(s.hpTitanValue) + " -> " +
+                              (!exists ? "gone" : !ridden ? "not ridden" : now < 0 ? "hp unknown" : Hp(now));
+            }
+            return lost ? Status::Failed : Status::Ok;
+        }
         if (verb == "lua")
         {
             RunLuaCode(ctx, base, Rest(c.text, 2));
@@ -636,8 +727,8 @@ namespace
 
     bool IsAction(const std::string& verb)
     {
-        for (const char* v : { "approach", "engage", "walk", "fault", "teleport", "goto", "hit", "stun", "jack", "level", "killall", "collect", "press", "stick",
-                               "use", "lua", "shot", "stall", "screen", "continue" })
+        for (const char* v : { "approach", "engage", "duel", "walk", "fault", "teleport", "goto", "hit", "stun", "jack", "level", "killall", "collect", "press", "stick",
+                               "use", "lua", "shot", "stall", "screen", "continue", "hpmark", "unhurt" })
             if (verb == v)
                 return true;
         return false;
