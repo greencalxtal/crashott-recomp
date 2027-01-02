@@ -7,6 +7,10 @@ Release dates are the dates of the release tags (`git tag`). Online work is trac
 
 ## [Unreleased]
 
+## [v1.11.0] - 2027-01-02
+
+Pre-release. Online co-op is still experimental; what is open is in [ROADMAP.md](ROADMAP.md#online-multiplayer).
+
 ### Added
 
 - Friendly fire option: players cannot damage each other or each other's titan.
@@ -16,6 +20,8 @@ Release dates are the dates of the release tags (`git tag`). Online work is trac
 
 ### Changed
 
+- Online screens are translated into the seven game languages (not yet proofread by native speakers).
+- Repository, tool messages and test profile names are all in English.
 - Renamed CrashRecomp to CrashOTT Recomp; existing installs are migrated.
 - Online: the host's lobby runs over the game's animated backdrop; the host's invite code is shown by default
   (SELECT hides it, RB copies it); Y kicks a player in the lobby; the mojo room score is the host's (protocol 19);
@@ -104,7 +110,8 @@ Pre-release: enemies, titans and items stay in step between the players.
 
 First release: Crash of the Titans recompiled for Windows.
 
-[Unreleased]: https://github.com/greencalxtal/crashott-recomp/compare/v1.11.0-online.2...HEAD
+[Unreleased]: https://github.com/greencalxtal/crashott-recomp/compare/v1.11.0...HEAD
+[v1.11.0]: https://github.com/greencalxtal/crashott-recomp/compare/v1.10.2...v1.11.0
 [v1.11.0-online.2]: https://github.com/greencalxtal/crashott-recomp/compare/v1.11.0-online.1...v1.11.0-online.2
 [v1.11.0-online.1]: https://github.com/greencalxtal/crashott-recomp/compare/v1.10.2...v1.11.0-online.1
 [v1.10.2]: https://github.com/greencalxtal/crashott-recomp/compare/v1.10.1...v1.10.2

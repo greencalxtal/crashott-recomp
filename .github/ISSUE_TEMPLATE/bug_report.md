@@ -8,7 +8,7 @@ assignees: ''
 
 <!-- Fill what you can. Never attach game files. -->
 
-**Version:** <!-- release tag (v1.10.2) or commit -->
+**Version:** <!-- release tag (v1.11.0) or commit -->
 
 ### Diagnostics
 <!-- In the launcher: ADVANCED > SETUP > DIAGNOSTICS copies your PC, options, mods and the last logs. Do it right
