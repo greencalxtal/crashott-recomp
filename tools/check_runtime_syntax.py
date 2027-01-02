@@ -48,7 +48,8 @@ NOT_IN_REPO = (
 # fixed in the source; the check fails once one of them compiles, so this list cannot go stale.
 KNOWN_GAPS = {}
 
-MISSING = re.compile(r"fatal error: (\S+): No such file or directory")
+# GCC: "fatal error: x.h: No such file or directory". Clang (Windows): "fatal error: 'x.h' file not found".
+MISSING = re.compile(r"fatal error: (?:'([^']+)' file not found|(\S+): No such file or directory)")
 
 
 def compiler_command():
@@ -86,8 +87,9 @@ def check(command, path):
         return "ok", ""
     output = done.stderr + done.stdout
     missing = MISSING.search(output)
-    if missing and any(tag in missing.group(1) for tag in NOT_IN_REPO):
-        return "not-covered", f"needs {missing.group(1)}"
+    header = missing and (missing.group(1) or missing.group(2))
+    if header and any(tag in header for tag in NOT_IN_REPO):
+        return "not-covered", f"needs {header}"
     return "fail", "\n".join(output.strip().splitlines()[:12])
 
 
