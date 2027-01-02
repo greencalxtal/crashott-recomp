@@ -174,7 +174,7 @@ namespace discord
                 json += ",\"state\":\"" +
                         Escape(settings::Tr({ "Online multiplayer", "Multijogador online", "Multijoueur en ligne", "Online-Mehrspieler", "Multijugador en línea",
                                     "Multigiocatore online", "Online multiplayer" })) +
-                        "\",\"party\":{\"id\":\"crashrecomp-" + Escape(code.empty() ? "mp" : code) + "\",\"size\":[" + std::to_string(players) + "," +
+                        "\",\"party\":{\"id\":\"crashottrecomp-" + Escape(code.empty() ? "mp" : code) + "\",\"size\":[" + std::to_string(players) + "," +
                         std::to_string(most) + "]}";
                 if (!code.empty() && players < most && !mp::lobby::HostInGame())
                     json += ",\"secrets\":{\"join\":\"" + Escape(code) + "\"}";
@@ -183,7 +183,7 @@ namespace discord
                 json += ",\"state\":\"" +
                         Escape(settings::Tr({ "Local co-op", "Co-op local", "Coop local", "Lokaler Koop", "Cooperativo local", "Cooperativa locale",
                                               "Lokale co-op" })) +
-                        "\",\"party\":{\"id\":\"crashrecomp-local\",\"size\":[2,2]}";
+                        "\",\"party\":{\"id\":\"crashottrecomp-local\",\"size\":[2,2]}";
             else if (inLevel || g_menu.load() == Menu::Hub)
                 json += ",\"state\":\"" +
                         Escape(settings::Tr({ "Playing solo", "Jogando solo", "En solo", "Solo", "Jugando solo", "In solitario", "Solo" })) + "\"";

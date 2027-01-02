@@ -77,9 +77,9 @@ exec "$HERE/usr/bin/CrashSetup" "$@"
 DESKTOP = """[Desktop Entry]
 Type=Application
 Name=Crash of the Titans Definitive Edition (instalador)
-Comment=Installs CrashRecomp from your copy of the game
+Comment=Installs CrashOTT Recomp from your copy of the game
 Exec=AppRun
-Icon=crashrecomp
+Icon=crashottrecomp
 Terminal=false
 Categories=Game;
 """
@@ -93,7 +93,7 @@ def download(url, digest):
         return dest
     DOWNLOADS.mkdir(parents=True, exist_ok=True)
     print(f"downloading {url}", flush=True)
-    request = urllib.request.Request(url, headers={"User-Agent": "CrashRecomp-appimage"})
+    request = urllib.request.Request(url, headers={"User-Agent": "CrashOTTRecomp-appimage"})
     with urllib.request.urlopen(request, timeout=120) as response:
         data = response.read()
     if hashlib.sha256(data).hexdigest() != digest:
@@ -104,15 +104,15 @@ def download(url, digest):
 
 
 def icon_png():
-    """The icon, launcher/crashrecomp.png (256 px; tools/make_icon.py makes the Windows .ico from it)."""
-    return (ROOT / "launcher" / "crashrecomp.png").read_bytes()
+    """The icon, launcher/crashottrecomp.png (256 px; tools/make_icon.py makes the Windows .ico from it)."""
+    return (ROOT / "launcher" / "crashottrecomp.png").read_bytes()
 
 
 def write_payload(appdir, entries, tag):
     """The files under AppDir/payload and their index (.crashrecomp_payload, read by installer_payload.inc)."""
     payload = appdir / "payload"
     entries = list(entries) + [("base", ".crashrecomp_version", (tag + "\n").encode("ascii")),
-                               ("base", "crashrecomp.png", icon_png())]
+                               ("base", "crashottrecomp.png", icon_png())]
     index = [f"tag {tag}"]
     for component, path, data in entries:
         if path.startswith(SKIP_PREFIXES):
@@ -177,9 +177,9 @@ def main():
     shutil.copy2(sdl, appdir / "usr" / "lib" / "libSDL3.so.0")
     (appdir / "AppRun").write_text(APPRUN, encoding="ascii")
     (appdir / "AppRun").chmod(0o755)
-    (appdir / "crashrecomp.desktop").write_text(DESKTOP, encoding="utf-8")
-    (appdir / "crashrecomp.png").write_bytes(icon_png())
-    os.symlink("crashrecomp.png", appdir / ".DirIcon")
+    (appdir / "crashottrecomp.desktop").write_text(DESKTOP, encoding="utf-8")
+    (appdir / "crashottrecomp.png").write_bytes(icon_png())
+    os.symlink("crashottrecomp.png", appdir / ".DirIcon")
     print(f"AppDir: {count} files, {size_of(appdir) / 1048576:.0f} MB", flush=True)
 
     tool = download(*APPIMAGETOOL)

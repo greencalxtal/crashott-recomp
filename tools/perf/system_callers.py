@@ -1,6 +1,6 @@
 """Where a thread's time in system DLLs (D3D12, the driver, waits) comes from: the first runtime
 frames above the system frames, for the thread whose stacks contain `--thread-function`; with
---lines, also the source line of each call (llvm-symbolizer and build\\CrashRecomp.pdb).
+--lines, also the source line of each call (llvm-symbolizer and build\\CrashOTTRecomp.pdb).
 
     python tools/perf/system_callers.py <samples.txt> [--thread-function CommandProcessorThread] [--depth 3] [--lines]
 """
@@ -23,7 +23,7 @@ def main():
     parser.add_argument("--top", type=int, default=25)
     parser.add_argument("--lines", action="store_true")
     args = parser.parse_args()
-    symbols = P.Symbols(ROOT / "build" / "CrashRecomp.map", ROOT / "private" / "symbols" / "functions.csv")
+    symbols = P.Symbols(ROOT / "build" / "CrashOTTRecomp.map", ROOT / "private" / "symbols" / "functions.csv")
     base = 0x140000000
     exe = None
     stacks = collections.defaultdict(list)
@@ -56,7 +56,7 @@ def main():
         if args.lines:
             top = sites.most_common(args.top)
             query = "".join(f"0x{a:x}\n" for a, _ in top)
-            out = subprocess.run([SYMBOLIZER, f"--obj={ROOT / 'build' / 'CrashRecomp.exe'}", "--no-inlines", "--relativenames"],
+            out = subprocess.run([SYMBOLIZER, f"--obj={ROOT / 'build' / 'CrashOTTRecomp.exe'}", "--no-inlines", "--relativenames"],
                                  input=query, capture_output=True, text=True).stdout
             blocks = out.strip().split("\n\n")
             print("  by call site:")

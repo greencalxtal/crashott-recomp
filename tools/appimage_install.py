@@ -5,7 +5,7 @@ with the bundled Python. The Linux counterpart of CrashSetup.exe, for the Steam 
  2. asks where to install (default ~/Games/Crash of the Titans Definitive Edition) and whether to add the
     subtitles (a download from the project's release);
  3. copies the project (source, XenonRecomp, toolchain/, the Linux third-party files) from the AppImage
-    into <install>/CrashRecomp and runs its tools/setup.py --copy-game --play-dir <install>: the game is
+    into <install>/CrashOTTRecomp and runs its tools/setup.py --copy-game --play-dir <install>: the game is
     recompiled and built here, from the player's dump (nothing of the game is in the AppImage);
  4. adds a menu entry (~/.local/share/applications) whose right-click "Add to Steam" puts it in Game Mode.
 
@@ -29,7 +29,8 @@ import setup  # noqa: E402  (GAME_FILES, XEX_SHA256, sha256, STEPS)
 
 TITLE = "Crash of the Titans Definitive Edition"
 DEFAULT_DIR = Path.home() / "Games" / TITLE
-DESKTOP_ID = "crashrecomp-crashottde.desktop"
+DESKTOP_ID = "crashottrecomp-crashottde.desktop"
+OLD_DESKTOP_ID = "crashrecomp-crashottde.desktop"
 
 
 class Ui:
@@ -130,7 +131,7 @@ def check_game(game):
     if missing:
         return f"{game} does not look like Crash of the Titans for Xbox 360: missing {', '.join(missing)}."
     if setup.sha256(game / "default.xex") != setup.XEX_SHA256:
-        return "This default.xex is from another version of the game, which CrashRecomp does not support."
+        return "This default.xex is from another version of the game, which CrashOTT Recomp does not support."
     return None
 
 
@@ -187,17 +188,31 @@ def write_desktop_entry(install, project):
     folder = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "applications"
     folder.mkdir(parents=True, exist_ok=True)
     exe = install / "CrashOTTDE"
-    icon = project / "crashrecomp.png"
+    icon = project / "crashottrecomp.png"
 
     def quote(path):
         return '"' + str(path).replace("\\", "\\\\").replace('"', '\\"').replace("`", "\\`").replace("$", "\\$") + '"'
+    (folder / OLD_DESKTOP_ID).unlink(missing_ok=True)
     entry = folder / DESKTOP_ID
     entry.write_text("[Desktop Entry]\nType=Application\n"
-                     f"Name={TITLE}\nComment=Crash of the Titans (Xbox 360) recompiled for Linux (CrashRecomp)\n"
+                     f"Name={TITLE}\nComment=Crash of the Titans (Xbox 360) recompiled for Linux (CrashOTT Recomp)\n"
                      f"Exec={quote(exe)}\nPath={install}\nIcon={icon}\nTerminal=false\nCategories=Game;\n",
                      encoding="utf-8")
     entry.chmod(0o755)
     return entry
+
+
+def migrate_old_install(install):
+    """Up to v1.10.2 the project was in CrashRecomp/: rename it, keeping its downloads and data. CMake's
+    caches hold absolute paths, so they go."""
+    old, project = install / "CrashRecomp", install / "CrashOTTRecomp"
+    if not old.is_dir() or project.exists():
+        return
+    old.rename(project)
+    for build in (project / "build", project / "tools" / "XenonRecomp" / "build"):
+        (build / "CMakeCache.txt").unlink(missing_ok=True)
+        (build / "build.ninja").unlink(missing_ok=True)
+        shutil.rmtree(build / "CMakeFiles", ignore_errors=True)
 
 
 def main():
@@ -234,7 +249,8 @@ def main():
         "Install the subtitles (English and Portuguese)?\n\nThey are downloaded from the project's page (needs internet)."))
 
     install = install.resolve()
-    project = install / "CrashRecomp"
+    migrate_old_install(install)
+    project = install / "CrashOTTRecomp"
     project.mkdir(parents=True, exist_ok=True)
     log_path = install / "setup.log"
     ui.begin("Preparing the installation...")

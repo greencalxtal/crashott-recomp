@@ -358,7 +358,7 @@ namespace gpu::window
             windowClass.hIcon = LoadIconW(windowClass.hInstance, MAKEINTRESOURCEW(1)); // launcher/launcher.rc
             windowClass.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512)); // IDC_ARROW
             windowClass.hbrBackground = HBRUSH(GetStockObject(BLACK_BRUSH));
-            windowClass.lpszClassName = L"CrashRecompWindow";
+            windowClass.lpszClassName = L"CrashOTTRecompWindow";
             RegisterClassExW(&windowClass);
 
             // Per-monitor DPI aware: the swap chain gets the screen's real pixels. A DPI-unaware

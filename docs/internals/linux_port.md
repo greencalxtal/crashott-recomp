@@ -18,7 +18,7 @@ known false positive.
 
 **The Linux build compiles and links.** `python tools/linux_cross_build.py` cross-compiles it from
 Windows with zig: 189 objects (runtime, generated code, XexImage) for x86_64-linux-gnu,
-glibc 2.35. The result, `build/linux/CrashRecomp`, is an ELF that needs only `libSDL3.so.0`,
+glibc 2.35. The result, `build/linux/CrashOTTRecomp`, is an ELF that needs only `libSDL3.so.0`,
 `libc`, `libm` and the loader. **It has never run:** this machine has no Linux. So everything below
 marked *written* compiles but is unverified at run time.
 
@@ -100,23 +100,23 @@ work left for Linux, not what was moved already.
 | Piece | Windows dependency | Plan | Left |
 |---|---|---|---|
 | Launcher (`CrashLauncher`, `launcher/*.cpp/.inc`, ~4.5k lines) | Dear ImGui on Win32 + D3D11, WIC, `dwmapi`, WinHTTP + bcrypt (the updater), `ShellExecute` | done: the same sources with `#ifdef _WIN32` around the OS parts. SDL3 window + events + pads, Dear ImGui's SDL3 + SDL_Renderer backends, `RunLauncher(argc, argv)` (WinMain / main call it), fork + exec (`Spawn`), `SDL_OpenURL`, the system font from fontconfig (`plat::SystemFontFile`), a small SHA-256, key capture through `platform/keys_sdl.h` (shared with the game). No UPDATE yet (`updater.inc` stubs) | S: the updater (download the next AppImage) |
-| Installer (`CrashSetup`, `launcher/installer*.inc`, `tools/setup.py`, `tools/make_installer.py`) | LZMS payload inside a Windows EXE, Start menu / desktop shortcuts, `CrashDlss.dll` only on RTX | done: `CrashSetup-<tag>-x86_64.AppImage` (`tools/make_appimage.py`) with the same screens; payload = the AppImage's `payload/` + `.crashrecomp_payload` index (`installer_payload.inc`), setup.py in its own process group (CANCEL = `kill(-pgid)`), `.desktop` shortcuts to the launcher (desktop + applications menu, "Add to Steam" there), install folder remembered in `~/.config/crashrecomp/install_dir`, dialogs by `plat::PickFolder` + `SDL_ShowMessageBox` | none |
+| Installer (`CrashSetup`, `launcher/installer*.inc`, `tools/setup.py`, `tools/make_installer.py`) | LZMS payload inside a Windows EXE, Start menu / desktop shortcuts, `CrashDlss.dll` only on RTX | done: `CrashSetup-<tag>-x86_64.AppImage` (`tools/make_appimage.py`) with the same screens; payload = the AppImage's `payload/` + `.crashrecomp_payload` index (`installer_payload.inc`), setup.py in its own process group (CANCEL = `kill(-pgid)`), `.desktop` shortcuts to the launcher (desktop + applications menu, "Add to Steam" there), install folder remembered in `~/.config/crashottrecomp/install_dir`, dialogs by `plat::PickFolder` + `SDL_ShowMessageBox` | none |
 | `tools/buildenv.py`, `tools/toolchain.py` | write `.cmd` scripts run with `cmd /d /c`; the portable toolchain is llvm-mingw / CMake / Ninja / Python **Windows** zips; clang path `clang.exe` | done: Linux pins in `toolchain.py` (zig, CMake, Ninja, python-build-standalone; `toolchain/bin/zig-cc` etc. wrappers with `-target x86_64-linux-gnu.2.35`); `buildenv.build_env()` / `build_commands()` instead of `.cmd`; toolchains `bundled` (zig) and `system` (PATH clang) | none |
-| `tools/run_game.py` | builds through `cmd`, runs `build\CrashRecomp.exe`, `--dist` uses `dist\CrashRecomp.exe` | done: `build()` through `buildenv.build_commands`, `run.toml`'s `build/CrashRecomp.exe` read as `build/CrashRecomp`. `vila_sem_cena` and `menu` pass | none |
+| `tools/run_game.py` | builds through `cmd`, runs `build\CrashOTTRecomp.exe`, `--dist` uses `dist\CrashOTTRecomp.exe` | done: `build()` through `buildenv.build_commands`, `run.toml`'s `build/CrashOTTRecomp.exe` read as `build/CrashOTTRecomp`. `vila_sem_cena` and `menu` pass | none |
 | `tools/assets.py`, `tools/assettool/` (asset export for modding: `audio.py export` / `videos`) | `build_assettool()` runs `build.cmd` with `cmd /d /c`; `crash_assettool.exe` has `wmain` + `<windows.h>`, loads `avcodec-62.dll` with `LoadLibraryExW`, writes MP4 with `_wfopen` / `_fseeki64`, links with MSVC's `/ENTRY:wmainCRTStartup` | done: `build_assettool()` through `buildenv.build_commands`; `crash_assettool` (no `.exe`) with `main()`, `dlopen` of `thirdparty/ffmpeg/lib` in the order libavutil → libswresample → libavcodec (`RTLD_GLOBAL`, so each library's SONAME dependencies are already loaded), `fopen` / `fseeko`; `audio.py export` converts all 41,550 sounds | S: `bik2mp4` (videos) and the Windows build after the change not checked yet |
-| `tools/make_dist.py`, `make_release.py`, `check_game_files.py`, `perf/*` | `CrashRecomp.exe` and `.dll` lists (FFmpeg, DXC, FSR, DLSS, vulkan_layers), `perf/bench.py` uses Win32 APIs | `make_dist.py` done (exe without `.exe`, the `.so` files next to it, `CrashOTTDE` with `--installed`, a Linux LEIA.txt, `/proc` for the running check); `make_release.py`, `perf/*` not yet | S each |
+| `tools/make_dist.py`, `make_release.py`, `check_game_files.py`, `perf/*` | `CrashOTTRecomp.exe` and `.dll` lists (FFmpeg, DXC, FSR, DLSS, vulkan_layers), `perf/bench.py` uses Win32 APIs | `make_dist.py` done (exe without `.exe`, the `.so` files next to it, `CrashOTTDE` with `--installed`, a Linux LEIA.txt, `/proc` for the running check); `make_release.py`, `perf/*` not yet | S each |
 | Backslash paths | many tools print or join `\` paths; most go through `pathlib` and are fine | fix as found | S |
 
 ## Build status
 
-**Windows (llvm-mingw):** builds `CrashRecomp`, `CrashLauncher` and `CrashSetup`.
+**Windows (llvm-mingw):** builds `CrashOTTRecomp`, `CrashLauncher` and `CrashSetup`.
 `python tools/run_game.py vila_sem_cena` and `menu` pass.
 
 **Linux, cross-compiled with zig (verified):**
 
 - Put the [ziglang](https://pypi.org/project/ziglang/) 0.15 wheel, unzipped, in `build/downloads/zig`.
 - Put the SDL3 3.2.x source tarball, unpacked, in `build/downloads/sdl`. Only its headers are used.
-- Run `python tools/linux_cross_build.py`. It produces `build/linux/CrashRecomp`.
+- Run `python tools/linux_cross_build.py`. It produces `build/linux/CrashOTTRecomp`.
 
 SDL3 itself is not built here, because there are no X11/Wayland headers. Instead the link uses a
 stub `libSDL3.so.0` that holds the 52 SDL functions the game calls, and at run time the
@@ -144,11 +144,11 @@ Vulkan driver. Build:
 
 ```sh
 cmake -S . -B build/linux-native -G Ninja -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_C_COMPILER=clang -DCMAKE_BUILD_TYPE=Release
-cmake --build build/linux-native --target CrashRecomp
+cmake --build build/linux-native --target CrashOTTRecomp
 ```
 
 The only compile error was a missing `<climits>` in `settings/language_font.cpp` (`LONG_MAX`).
-To run it, copy `build/linux-native/CrashRecomp` next to `game/`, `data/`, `languages/` and
+To run it, copy `build/linux-native/CrashOTTRecomp` next to `game/`, `data/`, `languages/` and
 `userdata/` (the folder layout of `dist`).
 
 Not done yet:
@@ -200,7 +200,7 @@ system's libstdc++.so.6 and only its C interface is crossed. Traps found on the 
   (paths are converted to UTF-8 by hand, folders made with mkdir);
 - NGX can't load its feature library from a real path that isn't ASCII ("feature not found",
   0xBAD00004), whatever the thread locale, and it resolves symbolic links: when the exe's folder
-  isn't ASCII, `libnvidia-ngx-dlss.so.*` is copied (when changed) to `~/.cache/crashrecomp-ngx` (or
+  isn't ASCII, `libnvidia-ngx-dlss.so.*` is copied (when changed) to `~/.cache/crashottrecomp-ngx` (or
   `$XDG_RUNTIME_DIR` / `/tmp`, the first ASCII one) and that folder is NGX's. The data folder may have
   any name.
 Checked on an RTX 5080 (driver 615.78): `vila_sem_cena` with DLSS Quality (854x480 -> 1280x720), 21,393
@@ -239,12 +239,12 @@ the Windows installer's screens. With `--text` or no display it starts `tools/ap
 the bundled Python instead, as follows. It asks for the dump
 (checked like setup.py: the files and default.xex's SHA-256), the install folder (default
 `~/Games/Crash of the Titans Definitive Edition`) and the subtitles; copies the project into
-`<install>/CrashRecomp`; runs its `setup.py --copy-game --play-dir <install>`, the `@@step` /
+`<install>/CrashOTTRecomp`; runs its `setup.py --copy-game --play-dir <install>`, the `@@step` /
 `@@progress` lines driving a zenity progress window (or kdialog + qdbus, or the terminal); and writes
-`~/.local/share/applications/crashrecomp-crashottde.desktop`, whose right-click "Add to Steam" in the
+`~/.local/share/applications/crashottrecomp-crashottde.desktop`, whose right-click "Add to Steam" in the
 Deck's desktop mode puts the game in Game Mode. `--game <dir> --dir <dir> --yes --text` installs with
 no questions. The installed layout is Windows' (`CrashOTTDE`, the .so files, game/, userdata/, mods/
-next to it; the project with languages/ and data/ in CrashRecomp/).
+next to it; the project with languages/ and data/ in CrashOTTRecomp/).
 
 Measured here (16 threads): the whole install, with the 3.1 GB copy of the dump and the build, in
 1 min 8 s (`--text`) and 1 min 20 s (the graphical installer: `--autostart --autofinish --shots`,

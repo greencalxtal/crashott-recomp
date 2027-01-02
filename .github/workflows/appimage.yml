@@ -235,7 +235,7 @@ jobs:
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             LC_ALL=C sort -k2 new.txt > SHA256SUMS.txt
             gh release create "$TAG" "${files[@]}" SHA256SUMS.txt --draft --verify-tag \
-              --title "CrashRecomp $TAG" --notes "Draft: write the notes before publishing."
+              --title "CrashOTT Recomp $TAG" --notes "Draft: write the notes before publishing."
           else
             mkdir old
             : > kept.txt

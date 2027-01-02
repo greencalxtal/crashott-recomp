@@ -31,7 +31,7 @@ GpuInfo DetectGpu()
     auto createInstance = gipa ? reinterpret_cast<PFN_vkCreateInstance>(gipa(nullptr, "vkCreateInstance")) : nullptr;
     VkInstance instance = VK_NULL_HANDLE;
     VkApplicationInfo app{ VK_STRUCTURE_TYPE_APPLICATION_INFO };
-    app.pApplicationName = "CrashRecomp GPU check";
+    app.pApplicationName = "CrashOTT Recomp GPU check";
     app.apiVersion = VK_API_VERSION_1_3;
     VkInstanceCreateInfo create{ VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO };
     create.pApplicationInfo = &app;
@@ -109,7 +109,7 @@ int RunDlssProbe(const fs::path& folder, const fs::path& result)
         auto probe = reinterpret_cast<CrashDlss_ProbeFn>(plat::FindSymbol(module, "CrashDlss_Probe"));
         if (probe)
         {
-            fs::path data = fs::temp_directory_path() / "CrashRecomp_ngx";
+            fs::path data = fs::temp_directory_path() / "CrashOTTRecomp_ngx";
             available = probe(folder.wstring().c_str(), data.wstring().c_str(), gpu, sizeof(gpu), reason, sizeof(reason));
             std::error_code error;
             fs::remove_all(data, error);  // NGX's logs of this check
@@ -137,7 +137,7 @@ int RunDlssProbe(const fs::path& folder, const fs::path& result)
         {
             wchar_t temp[MAX_PATH];
             GetTempPathW(MAX_PATH, temp);
-            fs::path data = fs::path(temp) / L"CrashRecomp_ngx";
+            fs::path data = fs::path(temp) / L"CrashOTTRecomp_ngx";
             available = probe(folder.c_str(), data.c_str(), gpu, sizeof(gpu), reason, sizeof(reason));
             std::error_code error;
             fs::remove_all(data, error);  // NGX's logs of this check
@@ -171,7 +171,7 @@ void StartDlssProbe(const fs::path& folder)
     g_dlssProbe.state = 1;
 #ifndef _WIN32
     g_dlssProbe.thread = std::thread([folder] {
-        fs::path result = fs::temp_directory_path() / ("CrashRecomp_dlss_probe_" + std::to_string(getpid()) + ".txt");
+        fs::path result = fs::temp_directory_path() / ("CrashOTTRecomp_dlss_probe_" + std::to_string(getpid()) + ".txt");
         bool available = false;
         std::string gpu, reason = "the check did not run";
         if (pid_t pid = Spawn(plat::ExecutablePath(), { "--probe-dlss", folder.string(), result.string() }, folder))
@@ -219,7 +219,7 @@ void StartDlssProbe(const fs::path& folder)
         wchar_t temp[MAX_PATH], self[MAX_PATH];
         GetTempPathW(MAX_PATH, temp);
         GetModuleFileNameW(nullptr, self, MAX_PATH);
-        fs::path result = fs::path(temp) / (L"CrashRecomp_dlss_probe_" + std::to_wstring(GetCurrentProcessId()) + L".txt");
+        fs::path result = fs::path(temp) / (L"CrashOTTRecomp_dlss_probe_" + std::to_wstring(GetCurrentProcessId()) + L".txt");
         std::wstring command = L"\"" + std::wstring(self) + L"\" --probe-dlss \"" + folder.wstring() + L"\" \"" + result.wstring() + L"\"";
         STARTUPINFOW si{ sizeof(si) };
         PROCESS_INFORMATION pi{};

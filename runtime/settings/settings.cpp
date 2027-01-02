@@ -486,7 +486,7 @@ namespace settings
         std::string Serialize(const Values& v)
         {
             std::ostringstream out;
-            out << "# CrashRecomp: runtime settings (the SETTINGS screen in the main menu).\n"
+            out << "# CrashOTT Recomp: runtime settings (the SETTINGS screen in the main menu).\n"
                    "# Editable by hand with the game closed; invalid values go back to the default.\n\n";
             if (!v.gamePath.empty())
                 out << "[paths]\n"

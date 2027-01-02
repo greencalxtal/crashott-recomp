@@ -1,6 +1,6 @@
 # Internals: quick reference (EN)
 
-Short, English cheat sheets of what was learned the hard way while building CrashRecomp: guest addresses,
+Short, English cheat sheets of what was learned the hard way while building CrashOTT Recomp: guest addresses,
 hooks, traps and the reasons behind design choices. They are summaries; the code comments have the details, and
 the developer tools are described in [docs/dev_features.md](../dev_features.md). The Portuguese engineering log
 and guide of the original project (`runtime/NOTES.md`, `docs/GUIA_DO_PROJETO.md`) are in the git history:

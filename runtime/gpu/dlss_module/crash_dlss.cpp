@@ -65,8 +65,8 @@ inline void CreateDirectoryW(const wchar_t* path, void*)
 // NGX finds its feature library (libnvidia-ngx-dlss.so.*) by its real path, and fails on one that
 // isn't ASCII ("Área de trabalho": "feature not found", 0xBAD00004; a symbolic link doesn't help, it
 // is resolved). Then NVIDIA's files are copied (when changed) to the first ASCII folder of
-// $XDG_CACHE_HOME/crashrecomp-ngx, ~/.cache/crashrecomp-ngx, $XDG_RUNTIME_DIR/crashrecomp-ngx and
-// /tmp/crashrecomp-ngx-<uid>, and that folder is NGX's. The data folder may have any name.
+// $XDG_CACHE_HOME/crashottrecomp-ngx, ~/.cache/crashottrecomp-ngx, $XDG_RUNTIME_DIR/crashottrecomp-ngx and
+// /tmp/crashottrecomp-ngx-<uid>, and that folder is NGX's. The data folder may have any name.
 inline bool Ascii(const std::string& text)
 {
     return std::all_of(text.begin(), text.end(), [](char c) { return uint8_t(c) < 0x80; });
@@ -100,12 +100,12 @@ inline std::wstring AsciiFeatureDir(const wchar_t* featureDir)
         return featureDir;
     std::vector<std::string> bases;
     if (const char* cache = getenv("XDG_CACHE_HOME"); cache && *cache)
-        bases.push_back(std::string(cache) + "/crashrecomp-ngx");
+        bases.push_back(std::string(cache) + "/crashottrecomp-ngx");
     if (const char* home = getenv("HOME"); home && *home)
-        bases.push_back(std::string(home) + "/.cache/crashrecomp-ngx");
+        bases.push_back(std::string(home) + "/.cache/crashottrecomp-ngx");
     if (const char* runtime = getenv("XDG_RUNTIME_DIR"); runtime && *runtime)
-        bases.push_back(std::string(runtime) + "/crashrecomp-ngx");
-    bases.push_back("/tmp/crashrecomp-ngx-" + std::to_string(getuid()));
+        bases.push_back(std::string(runtime) + "/crashottrecomp-ngx");
+    bases.push_back("/tmp/crashottrecomp-ngx-" + std::to_string(getuid()));
     for (const std::string& base : bases)
     {
         if (!Ascii(base))
@@ -136,7 +136,7 @@ inline std::wstring AsciiFeatureDir(const wchar_t* featureDir)
 namespace
 {
     // Project id required by NVSDK_NGX_VULKAN_Init_with_ProjectID for custom engines (any GUID-like
-    // string; this one is CrashRecomp's).
+    // string; this one is CrashOTT Recomp's).
     constexpr const char* NGX_PROJECT_ID = "6c7a3f1e-0b58-4d6e-9a3c-56550e4c7261";
 
     CrashDlssLogFn g_log = nullptr;
@@ -413,7 +413,7 @@ CRASH_DLSS_EXPORT int32_t CrashDlss_Probe(const wchar_t* featureDir, const wchar
         if (has(have, ngxInstance[i]))
             instanceExtensions.push_back(ngxInstance[i]);
     VkApplicationInfo app{ VK_STRUCTURE_TYPE_APPLICATION_INFO };
-    app.pApplicationName = "CrashRecomp DLSS probe";
+    app.pApplicationName = "CrashOTT Recomp DLSS probe";
     app.apiVersion = VK_API_VERSION_1_3;
     VkInstanceCreateInfo instanceInfo{ VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO };
     instanceInfo.pApplicationInfo = &app;

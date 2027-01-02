@@ -39,10 +39,10 @@ namespace paths
         {
             while (true)
             {
-                fs::path folder = plat::PickFolder("CrashRecomp: choose the game folder (with default.xex and default.rcf)", owner);
+                fs::path folder = plat::PickFolder("CrashOTT Recomp: choose the game folder (with default.xex and default.rcf)", owner);
                 if (folder.empty() || IsGameFolder(folder))
                     return folder;
-                plat::ShowMessageBox("CrashRecomp", "That folder has no default.xex and default.rcf.\n\n"
+                plat::ShowMessageBox("CrashOTT Recomp", "That folder has no default.xex and default.rcf.\n\n"
                                      "Choose the folder with your Crash of the Titans (Xbox 360) files.",
                                      plat::MessageKind::Warning, owner);
             }
@@ -64,16 +64,16 @@ namespace paths
     {
         g_exeDir = FindExeDir();
 
-        // Development build: build\CrashRecomp.exe inside the project (see paths.h).
+        // Development build: build\CrashOTTRecomp.exe inside the project (see paths.h).
         fs::path root = g_exeDir;
         fs::path player = g_exeDir;
         fs::path data = g_exeDir / "data";
         fs::path project = g_exeDir.parent_path();
-        bool installed = IsDir(g_exeDir / "CrashRecomp" / "languages");  // the single-file installer's layout
+        bool installed = IsDir(g_exeDir / "CrashOTTRecomp" / "languages");  // the single-file installer's layout
         bool dev = !installed && !IsDir(g_exeDir / "languages") && fs::exists(project / "CMakeLists.txt") && IsDir(project / "runtime");
         if (installed)
         {
-            root = g_exeDir / "CrashRecomp";
+            root = g_exeDir / "CrashOTTRecomp";
             data = root / "data";
         }
         else if (dev)
@@ -143,7 +143,7 @@ namespace paths
         {
             Log("[paths] no game folder: give --game <folder>, put the game in %s or set [paths] game in %s",
                 (player / "game").string().c_str(), (g_userData / "settings.toml").string().c_str());
-            plat::ShowMessageBox("CrashRecomp", "CrashRecomp can't start without the game folder.\n\n"
+            plat::ShowMessageBox("CrashOTT Recomp", "CrashOTT Recomp can't start without the game folder.\n\n"
                                  "Put the game files (default.xex, default.rcf...) in the game\\ folder next to the "
                                  "game's executable, or start again and choose the folder.", plat::MessageKind::Error);
             return false;

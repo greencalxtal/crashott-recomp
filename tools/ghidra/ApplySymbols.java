@@ -7,7 +7,7 @@
 // does not take r3 after the prologue call for their return value.
 //   analyzeHeadless private/ghidra CrashOTT -process image.elf -noanalysis \
 //       -scriptPath tools/ghidra -postScript ApplySymbols.java private/symbols/functions.csv
-// @category CrashRecomp
+// @category CrashOTT Recomp
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
@@ -218,7 +218,7 @@ public class ApplySymbols extends GhidraScript {
                 }
             }
         }
-        println("CrashRecomp symbols: " + named + " functions named, " + kept + " kept (user-defined), "
+        println("CrashOTT Recomp symbols: " + named + " functions named, " + kept + " kept (user-defined), "
             + failed + " failed, " + vtables + " vtables labelled, " + helpers + " register helpers");
     }
 }

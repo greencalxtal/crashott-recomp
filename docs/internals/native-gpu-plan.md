@@ -261,7 +261,7 @@ noted; tiling moves up from (f) to M2 because it is the measured bottleneck and 
 - The runtime records the microcode of every shader it translates (`userdata\shadercache\ucode\<vs|ps>_<hash>
   .ucode`, big-endian, local, game-derived: never shipped). At every start a low-priority thread translates and
   compiles both variants of every known shader (the `.out` pixel shaders + the recorded ones) that the cache
-  lacks. `CrashRecomp.exe --precompile-shaders` does the same on every core; `tools/setup.py` runs it after
+  lacks. `CrashOTTRecomp.exe --precompile-shaders` does the same on every core; `tools/setup.py` runs it after
   assembling `dist\` (24 x 2 in 0.85 s on 16 threads).
 - DXC: one compiler object per thread; cache entries are written under a temporary name and renamed.
 - Measured (scratch userdata): empty cache -> 46 compiles in the first village run; after `--precompile-shaders`
@@ -370,7 +370,7 @@ owns its hook file (`gpu/native/d3d_textures.cpp`, `gpu/native/d3d_buffers.cpp`)
   `gpu_debug=true` once per milestone (validation clean).
 - Performance: `python tools\perf\bench.py <name> --profile desempenho_vila_direto` (add `--sample 300
   --sample-start 20 --sample-seconds 15` for a profile; `tools\perf\profile.py` names the samples).
-  Wait until no `CrashRecomp.exe` runs. Never use the player's userdata.
+  Wait until no `CrashOTTRecomp.exe` runs. Never use the player's userdata.
 - Baseline (M0): 162 fps, 6.17 ms, p99 8.3 ms, CP 3.5 ms/frame (`build\desempenho\native_base_sampled.json`).
 - After M2 (same machine, window unfocused in both): tiling 179 fps / single pass **429 fps** (p99 3.3 ms, 1% low
   214 fps), CP 1.39 ms/frame (`m2_final_tiled.json`, `m2_final_single.json`). Sampled: the game thread waits on

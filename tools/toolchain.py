@@ -163,7 +163,7 @@ def download(name):
     DOWNLOADS.mkdir(parents=True, exist_ok=True)
     part = dest.with_name(dest.name + ".part")
     print(f"downloading {url}", flush=True)
-    request = urllib.request.Request(url, headers={"User-Agent": "CrashRecomp-toolchain"})
+    request = urllib.request.Request(url, headers={"User-Agent": "CrashOTTRecomp-toolchain"})
     with urllib.request.urlopen(request, timeout=120) as response, open(part, "wb") as out:
         shutil.copyfileobj(response, out, 1 << 20)
     if sha256(part) != digest:

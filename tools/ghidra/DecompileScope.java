@@ -7,7 +7,7 @@
 // A scope matches the function's full name up to "::" (CFrontendManager matches
 // CFrontendManager::Update and CFrontendManager::CSaveGameHandler::LoadOptions). The output is
 // derived from the game: keep it in private/.
-// @category CrashRecomp
+// @category CrashOTT Recomp
 import java.io.File;
 import java.io.PrintWriter;
 import java.util.ArrayList;

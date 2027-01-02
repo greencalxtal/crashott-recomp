@@ -12,7 +12,7 @@
 //   - at every start, on a low-priority thread (StartBackground): a resolution change, a new
 //     driver-independent cache or an update of the translator no longer compiles in the middle of
 //     a level;
-//   - CrashRecomp.exe --precompile-shaders: the same on every core, for the installer/launcher.
+//   - CrashOTTRecomp.exe --precompile-shaders: the same on every core, for the installer/launcher.
 
 #include "rhi.h"
 #include "shader_translator.h"

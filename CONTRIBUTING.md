@@ -1,4 +1,4 @@
-# Contributing to CrashRecomp
+# Contributing to CrashOTT Recomp
 
 ## 1. Set up from your own dump
 
@@ -10,8 +10,8 @@ You need your own legally obtained copy of Crash of the Titans for Xbox 360 (`de
    CMake, Ninja and an embeddable Python with numpy and Pillow, pinned by SHA-256, into `toolchain\`;
    ~300 MB of downloads) and run the installer with its Python:
    ```bat
-   git clone https://github.com/greencalxtal/crashott-recomp CrashRecomp
-   cd CrashRecomp
+   git clone https://github.com/greencalxtal/crashott-recomp CrashOTTRecomp
+   cd CrashOTTRecomp
    python tools\toolchain.py fetch
    toolchain\python\python.exe tools\setup.py --game <your game folder>
    ```
@@ -71,7 +71,7 @@ python tools\run_game.py boot                     :: changes to the boot path, k
 - Avoid `--all` (about 10 minutes; profiles overlap). Run it only before a release, when asked.
 - Tests run on a copy of `tests\userdata_base`, never on your real saves.
 - Close other game instances first for anything timing-sensitive (benchmarks, input scripts); a running
-  `CrashRecomp.exe` also blocks linking.
+  `CrashOTTRecomp.exe` also blocks linking.
 - New tests: copy a profile in `config/run.toml`, use `boot = "..."` and event anchors
   (`["@gameplay_ready"]`) instead of wall-clock button times, and add `expect` checks.
 - List the profiles you ran and their result (`build\runs\...\result.json`) in the PR description.
@@ -91,7 +91,7 @@ Open an issue with the **Bug report** template and include:
 - version (release tag or commit), Windows version, CPU / GPU, controller(s);
 - what you did and what happened (the level / menu, steps to reproduce);
 - the log: the game writes it to the console, so reproduce the bug with
-  `CrashRecomp.exe > crash_log.txt 2>&1` from a command prompt in `dist\` (test runs already have it in
+  `CrashOTTRecomp.exe > crash_log.txt 2>&1` from a command prompt in `dist\` (test runs already have it in
   `build\runs\<run>\run.log`);
 - for crashes, the `[crash]` / `[fatal]` block of the log;
 - the **window title** (`... | run <folder> | session <id> | PID n`) or the `game: PID ...` line, so the

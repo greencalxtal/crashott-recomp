@@ -9,7 +9,7 @@
 // fields.csv, classes.csv and rtti.json come from tools/rtti_scan.py, next to functions.csv:
 //   analyzeHeadless private/ghidra CrashOTT -process image.elf -noanalysis \
 //       -scriptPath tools/ghidra -postScript ClassLayouts.java private/symbols [fill]
-// @category CrashRecomp
+// @category CrashOTT Recomp
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
@@ -303,7 +303,7 @@ public class ClassLayouts extends GhidraScript {
             }
             decomp.dispose();
         }
-        println("CrashRecomp class layouts: " + sections + " sections, " + classes + " class structures, " + fields
+        println("CrashOTT Recomp class layouts: " + sections + " sections, " + classes + " class structures, " + fields
             + " named fields, " + methods.size() + " methods __thiscall" + (fill ? ", " + filled + " filled from use" : ""));
     }
 }

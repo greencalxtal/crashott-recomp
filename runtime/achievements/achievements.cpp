@@ -285,7 +285,7 @@ namespace achievements
         {
             const Data& data = GetData();
             std::ostringstream out;
-            out << "# CrashRecomp: the Xbox 360 achievements unlocked here. They count for every save slot.\n"
+            out << "# CrashOTT Recomp: the Xbox 360 achievements unlocked here. They count for every save slot.\n"
                    "# id = \"date and time unlocked\" (local time). Delete a line to lock it again.\n"
                    "[unlocked]\n";
             for (const auto& [id, date] : g_unlocked)

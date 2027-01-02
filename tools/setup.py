@@ -1,4 +1,4 @@
-"""CrashRecomp installer: from your own Crash of the Titans (Xbox 360) dump to a folder ready to play.
+"""CrashOTT Recomp installer: from your own Crash of the Titans (Xbox 360) dump to a folder ready to play.
 
     python tools/setup.py --game D:\\Games\\Crash                  # build everything, play from dist\\
     python tools/setup.py --game D:\\Games\\Crash --subtitles      # + subtitles (EN transcript, PT-BR)
@@ -32,11 +32,11 @@ Steps (each one is skipped when its result is already up to date, so running it 
     prebuilt CrashDlss.dll + nvngx_dlss.dll, and leaves them out (--no-dlss) on a PC whose GPU
     can't run DLSS;
  5. XenonRecomp turns default.xex into C++ (generated\\ppc, ~60 MB, never shared);
- 6. CMake + Ninja build CrashRecomp.exe, CrashLauncher.exe and CrashSetup.exe (build\\);
+ 6. CMake + Ninja build CrashOTTRecomp.exe, CrashLauncher.exe and CrashSetup.exe (build\\);
  7. optional release assets (--subtitles, --remaster): downloaded from the GitHub release (or taken
     from --assets-dir), checked against its SHA256SUMS.txt and unpacked into private\\ / languages\\;
  8. tools\\make_dist.py assembles dist\\ (the folder to play), pointing it at your dump (or copying
-    the dump into dist\\game with --copy-game), and CrashRecomp.exe --precompile-shaders fills
+    the dump into dist\\game with --copy-game), and CrashOTTRecomp.exe --precompile-shaders fills
     dist\\userdata\\shadercache;
  9. optional: tools\\assets.py all exports the game's sounds, videos, textures and models to
     private\\assets for modding (docs/internals/mods-and-assets.md). It needs the Python
@@ -47,7 +47,7 @@ Steps (each one is skipped when its result is already up to date, so running it 
 On Linux (the Steam Deck first) the same steps, with no Windows piece: the portable toolchain is zig +
 CMake + Ninja + Python (tools/toolchain.py fetch), step 4 fetches FFmpeg's Linux LGPL .so files, DXC's
 libdxcompiler.so, FreeType's headers and SDL3's headers + library (Steam Runtime 3, the SDL3 Steam itself
-gives games), and there is no DLSS / FSR / launcher. The game is CrashRecomp (CrashOTTDE with --play-dir).
+gives games), and there is no DLSS / FSR / launcher. The game is CrashOTT Recomp (CrashOTTDE with --play-dir).
 
     python3 tools/setup.py --game ~/Games/Crash
 
@@ -248,7 +248,7 @@ def download_with_windows(url, part):
         return False
     say("Python did not trust the server's certificate; trying Windows TLS ...")
     out = subprocess.run([curl, "--fail", "--location", "--silent", "--show-error", "--ssl-revoke-best-effort",
-                          "--user-agent", "CrashRecomp-setup", "--output", str(part), url],
+                          "--user-agent", "CrashOTTRecomp-setup", "--output", str(part), url],
                          capture_output=True, text=True, encoding="utf-8", errors="replace")
     if out.returncode != 0:
         part.unlink(missing_ok=True)
@@ -265,7 +265,7 @@ def download(url, dest, expected=None, label=None):
     dest.parent.mkdir(parents=True, exist_ok=True)
     part = dest.with_name(dest.name + ".part")
     say(f"downloading {label or dest.name} ...")
-    request = urllib.request.Request(url, headers={"User-Agent": "CrashRecomp-setup"})
+    request = urllib.request.Request(url, headers={"User-Agent": "CrashOTTRecomp-setup"})
     try:
         with urllib.request.urlopen(request, timeout=60) as response, open(part, "wb") as out:
             total = int(response.headers.get("Content-Length") or 0)
@@ -784,7 +784,7 @@ def play_folder(play_dir):
 
 
 def game_exe(play_dir):
-    return play_folder(play_dir) / (("CrashOTTDE" if play_dir else "CrashRecomp") + EXE)
+    return play_folder(play_dir) / (("CrashOTTDE" if play_dir else "CrashOTTRecomp") + EXE)
 
 
 def assemble(game, copy_game, play_dir=None):
@@ -847,7 +847,7 @@ def main():
                         "(advanced; saved in config/local.toml)")
     p.add_argument("--check-packages", action="store_true", help="only check the Python packages (tools/requirements.txt)")
     p.add_argument("--no-dlss", action="store_true", help="no DLSS (PC without an NVIDIA RTX card): its files are not downloaded or installed")
-    p.add_argument("--play-dir", help="the play folder in the installer's layout (exe, game\\, userdata\\; the project stays in its CrashRecomp\\)")
+    p.add_argument("--play-dir", help="the play folder in the installer's layout (exe, game\\, userdata\\; the project stays in its CrashOTTRecomp\\)")
     p.add_argument("--installer-only", action="store_true",
                    help="without the game: only XenonRecomp, thirdparty/ and build/CrashSetup, what the installer carries (release machine, CI)")
     args = p.parse_args()

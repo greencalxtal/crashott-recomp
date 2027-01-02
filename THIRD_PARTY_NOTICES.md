@@ -1,6 +1,6 @@
 # Third-party notices
 
-CrashRecomp's own code is MIT (see `LICENSE`). It uses the components below, each under its own
+CrashOTT Recomp's own code is MIT (see `LICENSE`). It uses the components below, each under its own
 license. None of their binaries are stored in git: `tools/setup.py` downloads them from the
 official sources listed here (pinned versions, checked by SHA-256) for a git clone, and the
 single-file installer (`CrashSetup-<version>.exe`, `tools/make_installer.py`) carries the same files,
@@ -20,9 +20,9 @@ and why each license allows it:
 
 | Component | Used for | License | Source |
 |---|---|---|---|
-| [XenonRecomp](https://github.com/hedge-dev/XenonRecomp) (XenonAnalyse, XenonRecomp, XenonUtils) | Recompiling `default.xex` to C++; XenonUtils (XEX decryption/decompression) is compiled into `CrashRecomp.exe` | MIT | commit `ddd128bcca99fe8bfbb99bea583c972351fa6ace` + `patches/XenonRecomp.patch` |
+| [XenonRecomp](https://github.com/hedge-dev/XenonRecomp) (XenonAnalyse, XenonRecomp, XenonUtils) | Recompiling `default.xex` to C++; XenonUtils (XEX decryption/decompression) is compiled into `CrashOTTRecomp.exe` | MIT | commit `ddd128bcca99fe8bfbb99bea583c972351fa6ace` + `patches/XenonRecomp.patch` |
 | [SIMDe](https://github.com/simd-everywhere/simde) (XenonRecomp submodule) | Vector instructions of the recompiled code | MIT | XenonRecomp submodule |
-| [libmspack](https://github.com/kyz/libmspack) `lzxd.c` (XenonRecomp submodule) | LZX decompression of `default.xex` (compiled into `CrashRecomp.exe`) | LGPL 2.1 | XenonRecomp submodule. The full source is public, so the exe can be relinked with a modified libmspack (build it yourself) |
+| [libmspack](https://github.com/kyz/libmspack) `lzxd.c` (XenonRecomp submodule) | LZX decompression of `default.xex` (compiled into `CrashOTTRecomp.exe`) | LGPL 2.1 | XenonRecomp submodule. The full source is public, so the exe can be relinked with a modified libmspack (build it yourself) |
 | [tiny-AES-c](https://github.com/kokke/tiny-AES-c) (XenonRecomp submodule) | AES decryption of `default.xex` | Unlicense (public domain) | XenonRecomp submodule |
 | fmt, toml++, xxHash, disasm, TinySHA1 (XenonRecomp submodules) | The recompiler tools only (not in the game exe) | MIT / BSD-2 / BSD-2 / GPL-compatible (see each) | XenonRecomp submodules |
 | [FFmpeg](https://ffmpeg.org) 8.1 (`avcodec-62`, `avutil-60`, `swresample-6`), LGPL build by [BtbN](https://github.com/BtbN/FFmpeg-Builds) | XMA audio (WMA Pro decoder), loaded at run time with `LoadLibrary` | LGPL v3 (`thirdparty/ffmpeg/LICENSE.txt`) | `ffmpeg-n8.1.3-9-g29e619e767-win64-lgpl-shared-8.1.zip` (BtbN autobuild-2026-09-30-13-08); source: https://github.com/FFmpeg/FFmpeg/tree/n8.1.3 |
@@ -50,7 +50,7 @@ the installer runs them. Each folder keeps its own license files, listed here.
 | [NumPy](https://numpy.org) 2.5.4 (wheel, with its bundled OpenBLAS / gfortran runtime) | The asset export (textures, models) | BSD 3-Clause; bundled libraries under their own licenses | `toolchain\python\Lib\site-packages\numpy-2.5.4.dist-info\licenses\` |
 | [Pillow](https://python-pillow.org) 13.0.0 (wheel) | The asset export (PNG textures) | MIT-CMU (HPND); bundled libraries (libjpeg-turbo, libpng, zlib, FreeType...) under their own licenses | `toolchain\python\Lib\site-packages\pillow-13.0.0.dist-info\licenses\` |
 
-Programs built with this toolchain (`CrashRecomp.exe`, `CrashLauncher.exe`, `CrashSetup.exe`) link
+Programs built with this toolchain (`CrashOTTRecomp.exe`, `CrashLauncher.exe`, `CrashSetup.exe`) link
 libc++ and libunwind (LLVM Exceptions: no notice needed in binaries) and the mingw-w64 runtime
 statically; the mingw-w64 / winpthreads notices above cover the prebuilt `CrashSetup.exe`.
 `CrashDlss.dll` links NVIDIA's `nvsdk_ngx_s.lib` (above) unchanged; `runtime/gpu/dlss_module/ngx_msvc_compat.cpp`

@@ -6,16 +6,16 @@
 - CrashSetup-<tag>.exe: the single-file installer (tools/make_installer.py): CrashSetup.exe with the
   source, XenonRecomp, the toolchain and the third-party DLLs inside, so the install is offline. The
   way players install since v1.05.
-- CrashRecomp-<tag>.zip (--only source; the way of v1.0 to v1.04): the source at HEAD (git archive)
+- CrashOTTRecomp-<tag>.zip (--only source; the way of v1.0 to v1.04): the source at HEAD (git archive)
   + CrashSetup.exe (the installer, our code only) at the top, + everything the installer needs to
   build, so a player installs nothing:
   toolchain\\ (llvm-mingw, CMake, Ninja, the embeddable Python with numpy and Pillow; fetch it with
   `python tools/toolchain.py fetch`) and tools\\XenonRecomp\\ (its source at setup.py's pinned commit
   with patches/XenonRecomp.patch applied, without .git: no Git needed). No game file, no recompiled
   code: the installer builds everything from the user's dump.
-- CrashRecomp-<tag>-legendas.zip: the subtitles (English transcript of the game's voices and the
+- CrashOTTRecomp-<tag>-legendas.zip: the subtitles (English transcript of the game's voices and the
   Brazilian Portuguese translation), paths relative to the project (tools/setup.py --subtitles).
-- CrashRecomp-<tag>-HD-AI-Remaster.partN.zip: the HD AI Remaster mod (hd_textures + rcf), split in
+- CrashOTTRecomp-<tag>-HD-AI-Remaster.partN.zip: the HD AI Remaster mod (hd_textures + rcf), split in
   parts under GitHub's 2 GB limit per file; each part is a normal zip (tools/setup.py --remaster).
 - SHA256SUMS.txt: the checksums setup.py verifies.
 """
@@ -35,7 +35,7 @@ REMASTER = ROOT / "private" / "remaster_full" / "mods" / "remaster_full"
 REMASTER_PARTS = ["hd_textures", "rcf"]  # what the runtime reads (make_dist.REMASTER_PARTS)
 SUBTITLES = [ROOT / "private" / "subtitles" / "english.txt", ROOT / "languages" / "pt-br" / "subtitles.txt"]
 
-REMASTER_README = """HD AI Remaster - CrashRecomp (fan-made, optional)
+REMASTER_README = """HD AI Remaster - CrashOTT Recomp (fan-made, optional)
 ==================================================
 
 AI-upscaled textures (4x-UltraSharp, up to 2048 px) and Catmull-Clark subdivided models for the
@@ -88,7 +88,7 @@ def main():
     out = ROOT / "release" / args.tag
     out.mkdir(parents=True, exist_ok=True)
     only = set(args.only or ["installer", "subtitles", "remaster"])
-    prefix = f"CrashRecomp-{args.tag}"
+    prefix = f"CrashOTTRecomp-{args.tag}"
 
     if "installer" in only:
         subprocess.run([sys.executable, str(ROOT / "tools" / "make_installer.py"), args.tag, "--out", str(out / f"CrashSetup-{args.tag}.exe")],

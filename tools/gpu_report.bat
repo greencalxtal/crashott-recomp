@@ -1,22 +1,22 @@
 @echo off
 rem GPU report for black-screen / flicker reports (issue #3). Runs the installed game
-rem (dist\CrashRecomp.exe) with [video] gpu_diagnostics on and each [video] gpu_safe_mode in turn,
+rem (dist\CrashOTTRecomp.exe) with [video] gpu_diagnostics on and each [video] gpu_safe_mode in turn,
 rem asks after each run whether the screen flickered, and packs the logs into gpu_report.zip.
 rem The overrides go through CRASH_SETTINGS: settings.toml is not changed.
 rem Works from the project root or from tools\. A Vulkan validation layer in vulkan_layers\ next to
 rem dist\ (VkLayer_khronos_validation.json + .dll) adds a last run with validation.
 setlocal EnableExtensions
-if exist "%~dp0dist\CrashRecomp.exe" (cd /d "%~dp0") else (cd /d "%~dp0..")
-if not exist "dist\CrashRecomp.exe" (
+if exist "%~dp0dist\CrashOTTRecomp.exe" (cd /d "%~dp0") else (cd /d "%~dp0..")
+if not exist "dist\CrashOTTRecomp.exe" (
     echo The game is not installed here yet: run CrashSetup.exe first, then this file again.
     pause
     exit /b 1
 )
 if not exist gpu_report mkdir gpu_report
-> gpu_report\results.txt echo CrashRecomp GPU report, %DATE% %TIME%
+> gpu_report\results.txt echo CrashOTT Recomp GPU report, %DATE% %TIME%
 
 echo.
-echo CrashRecomp GPU test
+echo CrashOTT Recomp GPU test
 echo ====================
 echo The game opens several times. Each time: load your save, play 2-3 minutes where the
 echo screen used to flicker, then quit (EXIT GAME or close the window) and answer the question.
@@ -67,10 +67,10 @@ echo.
 echo === Test %1: %~3 ===
 pause
 set "CRASH_SETTINGS=video.gpu_diagnostics=true;video.gpu_safe_mode=%2"
-del /q "dist\userdata\crashrecomp_log.txt" 2>nul
-start "" /d "dist" /wait "dist\CrashRecomp.exe"
+del /q "dist\userdata\crashottrecomp_log.txt" 2>nul
+start "" /d "dist" /wait "dist\CrashOTTRecomp.exe"
 set "CRASH_SETTINGS="
-if exist "dist\userdata\crashrecomp_log.txt" copy /y "dist\userdata\crashrecomp_log.txt" "gpu_report\test%1_%2.txt" >nul
+if exist "dist\userdata\crashottrecomp_log.txt" copy /y "dist\userdata\crashottrecomp_log.txt" "gpu_report\test%1_%2.txt" >nul
 choice /c YN /m "Did the screen flicker black (all or part of it)?"
 if errorlevel 2 (set "FLICKER=no") else (set "FLICKER=yes")
 >> gpu_report\results.txt echo test %1, %~3 (gpu_safe_mode=%2): flicker %FLICKER%

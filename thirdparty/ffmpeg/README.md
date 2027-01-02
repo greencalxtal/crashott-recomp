@@ -11,7 +11,7 @@ downloaded 2026-10-19:
 `runtime/audio/ffmpeg.cpp` loads the DLLs at run time (`LoadLibrary`); nothing links statically
 against FFmpeg, and the DLLs can be swapped for another build of the same major versions
 (avcodec 62 / avutil 60) that has the WMA Pro decoder. The CMake build copies `bin/*.dll` next to
-`CrashRecomp.exe`. If this folder is missing, the runtime still builds and XMA decodes to silence.
+`CrashOTTRecomp.exe`. If this folder is missing, the runtime still builds and XMA decodes to silence.
 
 Source code for this FFmpeg version: https://github.com/FFmpeg/FFmpeg/tree/n8.1 (build scripts:
 https://github.com/BtbN/FFmpeg-Builds). Anyone redistributing these DLLs must follow the LGPL

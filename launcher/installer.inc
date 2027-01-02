@@ -8,11 +8,11 @@
 //     the install needs is inside the exe (installer_payload.inc). The player chooses the install
 //     folder (default %LOCALAPPDATA%\Programs\Crash of the Titans Definitive Edition, any drive; the
 //     space needed and free is shown) and the game folder; INSTALL extracts the project into its
-//     CrashRecomp\ subfolder (EXTRACTING FILES), then runs setup.py from there with --play-dir, offline
+//     CrashOTTRecomp\ subfolder (EXTRACTING FILES), then runs setup.py from there with --play-dir, offline
 //     (only the optional subtitles / HD AI Remaster are downloaded). The install folder ends up with
 //     only what the player uses (tools/make_dist.py --installed): CrashLauncher.exe, CrashOTTDE.exe,
 //     the DLLs, game\ (the dump, always copied), userdata\, mods\, setup.log and .crashrecomp_files;
-//     languages\, data\, licenses\ and the build are in CrashRecomp\. Only what building and running
+//     languages\, data\, licenses\ and the build are in CrashOTTRecomp\. Only what building and running
 //     needs is in the exe (no docs, tests or development tools); the asset export's tools and
 //     numpy / Pillow (component "modding") are extracted only with ASSETS FOR MODDING.
 //     The DLSS files (CrashDlss.dll, nvngx_dlss.dll) are installed only on a PC where NGX says DLSS
@@ -538,8 +538,9 @@ struct Installer
 };
 Installer g_inst;
 
-// Where setup.py and the toolchain are: the install folder's CrashRecomp\, or next to this exe.
-const wchar_t* PROJECT_FOLDER = L"CrashRecomp";
+// Where setup.py and the toolchain are: the install folder's CrashOTTRecomp\, or next to this exe.
+const wchar_t* PROJECT_FOLDER = L"CrashOTTRecomp";
+const wchar_t* OLD_PROJECT_FOLDER = L"CrashRecomp";  // up to v1.10.2
 fs::path Root() { return g_inst.bundle ? g_inst.installDir / PROJECT_FOLDER : paths::ExeDir(); }
 // Where the game is played from (the launcher, userdata\): the install folder, or dist\.
 fs::path PlayDir() { return g_inst.bundle ? g_inst.installDir : paths::ExeDir() / L"dist"; }
@@ -558,7 +559,8 @@ std::wstring ToolchainArg() { return g_inst.toolchainChosen ? L" --toolchain " +
 // --- install folder, space, shortcuts --------------------------------------------------------
 
 #ifdef _WIN32
-const wchar_t* REGISTRY_KEY = L"Software\\CrashRecomp";
+const wchar_t* REGISTRY_KEY = L"Software\\CrashOTTRecomp";
+const wchar_t* OLD_REGISTRY_KEY = L"Software\\CrashRecomp";
 
 fs::path KnownFolder(REFKNOWNFOLDERID id)
 {
@@ -575,20 +577,22 @@ fs::path KnownFolder(REFKNOWNFOLDERID id)
 const wchar_t* INSTALL_FOLDER_NAME = L"Crash of the Titans Definitive Edition";
 
 #ifndef _WIN32
-// Where the last install folder is remembered: $XDG_CONFIG_HOME/crashrecomp/install_dir.
-fs::path InstallDirMemory()
+// Where the last install folder is remembered: $XDG_CONFIG_HOME/crashottrecomp/install_dir
+// (`old`: where versions up to v1.10.2 put it).
+fs::path InstallDirMemory(bool old = false)
 {
     const char* config = getenv("XDG_CONFIG_HOME");
     const char* home = getenv("HOME");
     fs::path base = config && *config ? fs::path(config) : fs::path(home ? home : "/tmp") / ".config";
-    return base / "crashrecomp" / "install_dir";
+    return base / (old ? "crashrecomp" : "crashottrecomp") / "install_dir";
 }
 
 // The last install folder, else ~/Games/Crash of the Titans Definitive Edition (where Steam Deck
 // users keep non-Steam games; Heroic and Lutris use the same folder).
 fs::path DefaultInstallDir()
 {
-    if (FILE* f = fopen(InstallDirMemory().c_str(), "rb"))
+    std::error_code missing;
+    if (FILE* f = fopen(InstallDirMemory(!fs::exists(InstallDirMemory(), missing)).c_str(), "rb"))
     {
         char line[4096] = "";
         bool ok = fgets(line, sizeof(line), f) != nullptr;
@@ -609,19 +613,25 @@ void RememberInstallDir()
     {
         fprintf(f, "%s\n", g_inst.installDir.c_str());
         fclose(f);
+        fs::remove(InstallDirMemory(true), error);
+        fs::remove(InstallDirMemory(true).parent_path(), error);  // only if empty
     }
 }
 #endif
 
 #ifdef _WIN32
-// The last install folder (HKCU\Software\CrashRecomp InstallDir), else
+// The last install folder (HKCU\Software\CrashOTTRecomp InstallDir, or the old key), else
 // %LOCALAPPDATA%\Programs\Crash of the Titans Definitive Edition.
 fs::path DefaultInstallDir()
 {
     wchar_t buffer[MAX_PATH * 2];
     DWORD size = sizeof(buffer);
-    if (RegGetValueW(HKEY_CURRENT_USER, REGISTRY_KEY, L"InstallDir", RRF_RT_REG_SZ, nullptr, buffer, &size) == ERROR_SUCCESS && buffer[0])
-        return fs::path(buffer);
+    for (const wchar_t* name : { REGISTRY_KEY, OLD_REGISTRY_KEY })
+    {
+        size = sizeof(buffer);
+        if (RegGetValueW(HKEY_CURRENT_USER, name, L"InstallDir", RRF_RT_REG_SZ, nullptr, buffer, &size) == ERROR_SUCCESS && buffer[0])
+            return fs::path(buffer);
+    }
     fs::path local = KnownFolder(FOLDERID_LocalAppData);
     return (local.empty() ? fs::path(L"C:\\") : local / L"Programs") / INSTALL_FOLDER_NAME;
 }
@@ -634,6 +644,7 @@ void RememberInstallDir()
     std::wstring dir = g_inst.installDir.wstring();
     RegSetValueExW(key, L"InstallDir", 0, REG_SZ, reinterpret_cast<const BYTE*>(dir.c_str()), DWORD((dir.size() + 1) * sizeof(wchar_t)));
     RegCloseKey(key);
+    RegDeleteKeyW(HKEY_CURRENT_USER, OLD_REGISTRY_KEY);
 }
 #endif
 
@@ -743,7 +754,8 @@ void ChooseInstallDir()
         return;
     // A folder with that name (or an install already) is used as it is; else one is made inside.
     std::error_code error;
-    bool install = fs::exists(chosen / PROJECT_FOLDER / "tools" / "setup.py", error) || chosen.filename() == fs::path(INSTALL_FOLDER_NAME);
+    bool install = fs::exists(chosen / PROJECT_FOLDER / "tools" / "setup.py", error) ||
+                   fs::exists(chosen / OLD_PROJECT_FOLDER / "tools" / "setup.py", error) || chosen.filename() == fs::path(INSTALL_FOLDER_NAME);
     g_inst.installDir = install ? chosen : chosen / INSTALL_FOLDER_NAME;
     std::string why;
     if (!Writable(g_inst.installDir, why))
@@ -776,6 +788,7 @@ void ChooseInstallDir()
                 // A folder with that name (or an install already) is used as it is; else one is made inside.
                 std::error_code error;
                 bool install = fs::exists(chosen / PROJECT_FOLDER / L"tools" / L"setup.py", error) ||
+                               fs::exists(chosen / OLD_PROJECT_FOLDER / L"tools" / L"setup.py", error) ||
                                _wcsicmp(chosen.filename().c_str(), INSTALL_FOLDER_NAME) == 0;
                 g_inst.installDir = install ? chosen : chosen / INSTALL_FOLDER_NAME;
                 CoTaskMemFree(name);
@@ -820,7 +833,7 @@ bool CreateShortcut(const fs::path& link, const fs::path& target, const std::str
         fprintf(f, "[Desktop Entry]\nType=Application\nName=Crash of the Titans - Definitive Edition\nComment=%s\nExec=%s\nPath=%s\n"
                    "Icon=%s\nTerminal=false\nCategories=Game;\nStartupWMClass=CrashLauncher\n",
                 description.c_str(), quote(target.string()).c_str(), target.parent_path().c_str(),
-                (target.parent_path() / PROJECT_FOLDER / "crashrecomp.png").c_str());
+                (target.parent_path() / PROJECT_FOLDER / "crashottrecomp.png").c_str());
         fclose(f);
         fs::permissions(link, fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec | fs::perms::others_read |
                                   fs::perms::others_exec, error);
@@ -863,7 +876,8 @@ fs::path ApplicationsFolder()
     return (data && *data ? fs::path(data) : fs::path(home ? home : "/tmp") / ".local" / "share") / "applications";
 }
 
-const char* SHORTCUT_NAME = "crashrecomp-crashottde.desktop";
+const char* SHORTCUT_NAME = "crashottrecomp-crashottde.desktop";
+const char* OLD_SHORTCUT_NAME = "crashrecomp-crashottde.desktop";
 
 // The shortcuts chosen at the end (once, when leaving the last screen): to the launcher, as on Windows.
 void ApplyShortcuts()
@@ -872,11 +886,15 @@ void ApplyShortcuts()
         return;
     g_inst.shortcutsDone = true;
     fs::path launcher = PlayDir() / "CrashLauncher";
-    std::string description = "CrashRecomp: Crash of the Titans (launcher)";
+    std::string description = "CrashOTT Recomp: Crash of the Titans (launcher)";
     if (g_inst.desktopShortcut)
         CreateShortcut(DesktopFolder() / SHORTCUT_NAME, launcher, description);
     if (g_inst.startMenu)
         CreateShortcut(ApplicationsFolder() / SHORTCUT_NAME, launcher, description);
+    // An older install's entries: their icon was in the folder that was renamed.
+    std::error_code error;
+    for (const fs::path& folder : { DesktopFolder(), ApplicationsFolder() })
+        fs::remove(folder / OLD_SHORTCUT_NAME, error);
 }
 #else
 // A .lnk at `link` to `target`, with its icon and its folder as the working folder.
@@ -916,17 +934,22 @@ void ApplyShortcuts()
         return;
     g_inst.shortcutsDone = true;
     fs::path launcher = PlayDir() / L"CrashLauncher.exe";
-    std::wstring description = L"CrashRecomp: Crash of the Titans (launcher)";
+    std::wstring description = L"CrashOTT Recomp: Crash of the Titans (launcher)";
     if (g_inst.desktopShortcut)
         CreateShortcut(KnownFolder(FOLDERID_Desktop) / SHORTCUT_NAME, launcher, description);
     if (g_inst.startMenu)
-        CreateShortcut(KnownFolder(FOLDERID_Programs) / L"CrashRecomp" / SHORTCUT_NAME, launcher, description);
+        CreateShortcut(KnownFolder(FOLDERID_Programs) / L"CrashOTT Recomp" / SHORTCUT_NAME, launcher, description);
+    // An older install's Start menu folder.
+    std::error_code error;
+    fs::path old = KnownFolder(FOLDERID_Programs) / L"CrashRecomp";
+    fs::remove(old / SHORTCUT_NAME, error);
+    fs::remove(old, error);  // only if empty
 }
 #endif
 
 // The files of an older install that the new one doesn't have any more (a source file moved:
 // CMake would still compile the old copy). Only files the installer itself put there are listed
-// (in the install folder, relative to CrashRecomp\).
+// (in the install folder, relative to CrashOTTRecomp\).
 const wchar_t* MANIFEST = L".crashrecomp_files";
 
 void RemoveStaleFiles(const std::set<std::string>& skip)
@@ -960,6 +983,28 @@ void RemoveStaleFiles(const std::set<std::string>& skip)
             fprintf(out, "%s\n", Narrow(path).c_str());
         fclose(out);
     }
+}
+
+// An install up to v1.10.2 has the project in CrashRecomp\: rename it, keeping its downloads and data.
+// CMake's caches hold absolute paths, so they go. Returns an error message, or "".
+std::string MigrateOldInstall()
+{
+    fs::path old = g_inst.installDir / OLD_PROJECT_FOLDER;
+    std::error_code error;
+    if (!fs::is_directory(old, error) || fs::exists(Root(), error))
+        return "";
+    fs::rename(old, Root(), error);
+    if (error)
+        return std::string(T({ "Cannot rename the old folder (close the game and try again): ",
+                               "Não dá para renomear a pasta antiga (feche o jogo e tente de novo): " })) + Narrow(old.wstring());
+    for (const fs::path& build : { Root() / "build", Root() / "tools" / "XenonRecomp" / "build" })
+    {
+        fs::remove(build / "CMakeCache.txt", error);
+        fs::remove(build / "build.ninja", error);
+        fs::remove_all(build / "CMakeFiles", error);
+    }
+    Log("[setup] the previous version's CrashRecomp folder was renamed");
+    return "";
 }
 
 // --- the GPU (bundle): which upscaler files to install ----------------------------------------
@@ -1478,7 +1523,9 @@ void StartExtraction(const std::wstring& args)
     g_inst.extractor = std::thread([] {
         std::set<std::string> skip = SkippedComponents();
         auto start = std::chrono::steady_clock::now();
-        std::string error = ExtractPayload(g_payload, Root(), skip, g_inst.extract);
+        std::string error = MigrateOldInstall();
+        if (error.empty())
+            error = ExtractPayload(g_payload, Root(), skip, g_inst.extract);
         if (error.empty())
         {
             RemoveStaleFiles(skip);
@@ -1802,7 +1849,7 @@ std::vector<InstallRow> DoneRows()
                      false, !g_inst.shortcutsDone, false, RowDesktop });
 #ifdef _WIN32
     rows.push_back({ { "START MENU", "MENU INICIAR" }, g_inst.startMenu ? T({ "YES", "SIM" }) : T({ "NO", "NÃO" }),
-                     { T({ "An entry for the launcher in the Start menu (CrashRecomp folder)?", "Uma entrada do launcher no menu Iniciar (pasta CrashRecomp)?" }),
+                     { T({ "An entry for the launcher in the Start menu (CrashOTT Recomp folder)?", "Uma entrada do launcher no menu Iniciar (pasta CrashOTT Recomp)?" }),
 #else
     // In the applications menu, a right click on it offers "Add to Steam" (the Steam Deck's Game Mode).
     rows.push_back({ { "APPLICATIONS MENU", "MENU DE APLICATIVOS" }, g_inst.startMenu ? T({ "YES", "SIM" }) : T({ "NO", "NÃO" }),

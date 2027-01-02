@@ -274,13 +274,13 @@ namespace dev::console
                                          "skin %s débloqué (liste du jeu, 20 places)", "Skin %s freigeschaltet (Liste des Spiels, 20 Plätze)",
                                          "skin %s desbloqueado (lista del juego, 20 huecos)", "skin %s sbloccata (lista del gioco, 20 posti)",
                                          "skin %s ontgrendeld (lijst van het spel, 20 plekken)" };
-        const UiText T_WELCOME = { "CrashRecomp - developer console. \"help\" lists the commands.",
-                                   "CrashRecomp - console de desenvolvedor. \"help\" lista os comandos.",
-                                   "CrashRecomp - console de développement. \"help\" liste les commandes.",
-                                   "CrashRecomp - Entwicklerkonsole. \"help\" listet die Befehle auf.",
-                                   "CrashRecomp - consola de desarrollador. \"help\" lista los comandos.",
-                                   "CrashRecomp - console sviluppatore. \"help\" elenca i comandi.",
-                                   "CrashRecomp - ontwikkelaarsconsole. \"help\" toont de opdrachten." };
+        const UiText T_WELCOME = { "CrashOTT Recomp - developer console. \"help\" lists the commands.",
+                                   "CrashOTT Recomp - console de desenvolvedor. \"help\" lista os comandos.",
+                                   "CrashOTT Recomp - console de développement. \"help\" liste les commandes.",
+                                   "CrashOTT Recomp - Entwicklerkonsole. \"help\" listet die Befehle auf.",
+                                   "CrashOTT Recomp - consola de desarrollador. \"help\" lista los comandos.",
+                                   "CrashOTT Recomp - console sviluppatore. \"help\" elenca i comandi.",
+                                   "CrashOTT Recomp - ontwikkelaarsconsole. \"help\" toont de opdrachten." };
         const UiText T_KEYS = { "Tab completes, Up/Down arrows = history, PageUp/PageDown scroll, Esc closes.",
                                 "Tab completa, setas para cima/baixo = histórico, PageUp/PageDown rolam, Esc fecha.",
                                 "Tab complète, flèches haut/bas = historique, PageUp/PageDown font défiler, Esc ferme.",

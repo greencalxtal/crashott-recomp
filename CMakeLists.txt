@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(CrashRecomp CXX)
+project(CrashOTTRecomp CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -102,7 +102,7 @@ if (WIN32 AND EXISTS ${CRASH_DLSS_DIR}/include/nvsdk_ngx.h AND EXISTS ${CRASH_DL
     endif()
 endif()
 
-# The game: CrashRecomp and everything it links, down to the launcher's section.
+# The game: CrashOTT Recomp and everything it links, down to the launcher's section.
 if (NOT CRASH_INSTALLER_ONLY)
 
 set(XENON_RECOMP_DIR ${CMAKE_SOURCE_DIR}/tools/XenonRecomp)
@@ -182,10 +182,10 @@ if (NOT ANDROID)
     list(FILTER CRASH_RUNTIME_SOURCES EXCLUDE REGEX "_android\\.cpp$")
 endif()
 if (ANDROID)
-    add_library(CrashRecomp SHARED ${CRASH_RUNTIME_SOURCES})
-    set_target_properties(CrashRecomp PROPERTIES OUTPUT_NAME main)  # libmain.so, what SDLActivity loads
+    add_library(CrashOTTRecomp SHARED ${CRASH_RUNTIME_SOURCES})
+    set_target_properties(CrashOTTRecomp PROPERTIES OUTPUT_NAME main)  # libmain.so, what SDLActivity loads
 else()
-    add_executable(CrashRecomp ${CRASH_RUNTIME_SOURCES})
+    add_executable(CrashOTTRecomp ${CRASH_RUNTIME_SOURCES})
 endif()
 # The multiplayer colours on Crash's skins (runtime/online/mp_colors.cpp): a table made from the
 # user's extracted game data (private/assets, tools/mp_skin_colours.py) into the build folder, never
@@ -206,82 +206,82 @@ if (Python3_FOUND AND EXISTS ${CMAKE_SOURCE_DIR}/tools/mp_skin_colours.py AND EX
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
         COMMENT "Multiplayer colours: skin table (tools/mp_skin_colours.py)")
     set_source_files_properties(${CRASH_SKIN_TABLE} PROPERTIES HEADER_FILE_ONLY TRUE GENERATED TRUE)
-    target_sources(CrashRecomp PRIVATE ${CRASH_SKIN_TABLE})
+    target_sources(CrashOTTRecomp PRIVATE ${CRASH_SKIN_TABLE})
 elseif (NOT EXISTS ${CRASH_SKIN_TABLE})
     file(WRITE ${CRASH_SKIN_TABLE} "// empty: no Python or no tools/mp_skin_colours.py at configure time\n")
 endif()
-target_include_directories(CrashRecomp PRIVATE ${CRASH_GENERATED_RUNTIME})
+target_include_directories(CrashOTTRecomp PRIVATE ${CRASH_GENERATED_RUNTIME})
 if (WIN32)
-    enable_language(RC)  # launcher.rc: the icon (launcher/crashrecomp.png -> .ico, tools/make_icon.py)
-    target_sources(CrashRecomp PRIVATE ${CMAKE_SOURCE_DIR}/launcher/launcher.rc)
-    target_link_libraries(CrashRecomp PRIVATE CrashPPC XexImage ${CRASH_XAUDIO2_LIB} winmm version ole32
+    enable_language(RC)  # launcher.rc: the icon (launcher/crashottrecomp.png -> .ico, tools/make_icon.py)
+    target_sources(CrashOTTRecomp PRIVATE ${CMAKE_SOURCE_DIR}/launcher/launcher.rc)
+    target_link_libraries(CrashOTTRecomp PRIVATE CrashPPC XexImage ${CRASH_XAUDIO2_LIB} winmm version ole32
         hid setupapi windowscodecs ws2_32 iphlpapi advapi32)
 elseif (ANDROID)
-    target_link_libraries(CrashRecomp PRIVATE CrashPPC XexImage SDL3::SDL3-shared Threads::Threads log android ${CMAKE_DL_LIBS})
-    target_include_directories(CrashRecomp PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/stb)
+    target_link_libraries(CrashOTTRecomp PRIVATE CrashPPC XexImage SDL3::SDL3-shared Threads::Threads log android ${CMAKE_DL_LIBS})
+    target_include_directories(CrashOTTRecomp PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/stb)
     # Only SDL_main is exported; every symbol must resolve at link time (a .so would defer it to
     # load time, where a missing one only shows on the phone); 16 KB pages (android_port.md).
-    set_target_properties(CrashRecomp CrashPPC XexImage PROPERTIES CXX_VISIBILITY_PRESET hidden C_VISIBILITY_PRESET hidden)
-    target_link_options(CrashRecomp PRIVATE -Wl,--no-undefined -Wl,--exclude-libs,ALL -Wl,-z,max-page-size=16384)
+    set_target_properties(CrashOTTRecomp CrashPPC XexImage PROPERTIES CXX_VISIBILITY_PRESET hidden C_VISIBILITY_PRESET hidden)
+    target_link_options(CrashOTTRecomp PRIVATE -Wl,--no-undefined -Wl,--exclude-libs,ALL -Wl,-z,max-page-size=16384)
     # libadrenotools (BSD-2, CRASH_ADRENOTOOLS_SOURCE, optional): loads Mesa's Turnip in place of an
     # Adreno's own driver when that one is older than Vulkan 1.3 (android_main_android.cpp). Its
     # hook libraries (libhook_impl.so, libmain_hook.so) go into the APK next to libmain.so.
     set(CRASH_ADRENOTOOLS_SOURCE "" CACHE PATH "libadrenotools source tree (Turnip on old Adreno drivers)")
     if (EXISTS ${CRASH_ADRENOTOOLS_SOURCE}/CMakeLists.txt)
         add_subdirectory(${CRASH_ADRENOTOOLS_SOURCE} adrenotools EXCLUDE_FROM_ALL)
-        target_link_libraries(CrashRecomp PRIVATE adrenotools)
-        target_compile_definitions(CrashRecomp PRIVATE CRASH_ADRENOTOOLS=1)
+        target_link_libraries(CrashOTTRecomp PRIVATE adrenotools)
+        target_compile_definitions(CrashOTTRecomp PRIVATE CRASH_ADRENOTOOLS=1)
         target_link_options(hook_impl PRIVATE -Wl,-z,max-page-size=16384)
         target_link_options(main_hook PRIVATE -Wl,-z,max-page-size=16384)
-        add_dependencies(CrashRecomp hook_impl main_hook)
+        add_dependencies(CrashOTTRecomp hook_impl main_hook)
     endif()
 else()
     # tools/linux_sdl3.py's build (every backend by dlopen, glibc 2.29) goes next to the exe; the
     # Steam Runtime's (setup.py's .debs) doesn't: it needs libraries a bare SteamOS may lack.
     if (EXISTS ${CRASH_SDL3_DIR}/.portable AND EXISTS ${CRASH_SDL3_DIR}/lib/libSDL3.so.0)
-        add_custom_command(TARGET CrashRecomp POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CRASH_SDL3_DIR}/lib/libSDL3.so.0 $<TARGET_FILE_DIR:CrashRecomp>)
+        add_custom_command(TARGET CrashOTTRecomp POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CRASH_SDL3_DIR}/lib/libSDL3.so.0 $<TARGET_FILE_DIR:CrashOTTRecomp>)
     endif()
-    target_link_libraries(CrashRecomp PRIVATE CrashPPC XexImage SDL3::SDL3 Threads::Threads ${CMAKE_DL_LIBS})
+    target_link_libraries(CrashOTTRecomp PRIVATE CrashPPC XexImage SDL3::SDL3 Threads::Threads ${CMAKE_DL_LIBS})
     # The .so files next to the exe (FFmpeg's, DXC, an SDL3 shipped with the game): $ORIGIN. DT_RPATH
     # where the linker honours --disable-new-dtags; zig's writes RUNPATH, which comes after the
     # LD_LIBRARY_PATH Steam sets and doesn't reach dlopen'ed libraries' dependencies (audio/ffmpeg.cpp
     # loads libswresample itself for that).
     # Only that: CMake's own build rpath (thirdparty/sdl3/lib) would put the Steam Runtime's libSDL3,
     # linked against libraries a bare SteamOS may lack, before Steam's and the system's.
-    target_link_options(CrashRecomp PRIVATE "-Wl,-rpath,\$ORIGIN" -Wl,--disable-new-dtags)
-    set_target_properties(CrashRecomp PROPERTIES SKIP_BUILD_RPATH ON)
-    target_include_directories(CrashRecomp PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/stb)  # PNG (platform/image_posix.cpp)
+    target_link_options(CrashOTTRecomp PRIVATE "-Wl,-rpath,\$ORIGIN" -Wl,--disable-new-dtags)
+    set_target_properties(CrashOTTRecomp PROPERTIES SKIP_BUILD_RPATH ON)
+    target_include_directories(CrashOTTRecomp PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/stb)  # PNG (platform/image_posix.cpp)
     # FreeType (found above): without its headers those overlays are not drawn.
     if (CRASH_FREETYPE_INCLUDE)
-        target_include_directories(CrashRecomp PRIVATE ${CRASH_FREETYPE_INCLUDE})
-        target_compile_definitions(CrashRecomp PRIVATE CRASH_HAVE_FREETYPE=1)
+        target_include_directories(CrashOTTRecomp PRIVATE ${CRASH_FREETYPE_INCLUDE})
+        target_compile_definitions(CrashOTTRecomp PRIVATE CRASH_HAVE_FREETYPE=1)
     else()
         message(STATUS "FreeType headers not found: no developer console or subtitles text")
     endif()
 endif()
-target_compile_options(CrashRecomp PRIVATE ${CRASH_COMPILE_OPTIONS})
-# Symbol map (build\CrashRecomp.map) and line tables in a PDB (build\CrashRecomp.pdb): name the
+target_compile_options(CrashOTTRecomp PRIVATE ${CRASH_COMPILE_OPTIONS})
+# Symbol map (build\CrashOTTRecomp.map) and line tables in a PDB (build\CrashOTTRecomp.pdb): name the
 # sampled addresses of tools/perf/profile.py down to the source line (-gline-tables-only doesn't
 # change the generated code; the recompiled CrashPPC library has none).
-target_compile_options(CrashRecomp PRIVATE -gline-tables-only)
+target_compile_options(CrashOTTRecomp PRIVATE -gline-tables-only)
 if (MINGW)
     # CodeView line tables + a PDB like clang-cl's, and lld-link's MSVC-style map (/map, not --Map).
-    target_compile_options(CrashRecomp PRIVATE -gcodeview)
-    target_link_options(CrashRecomp PRIVATE -Wl,--pdb= -Wl,--Xlink=/map:$<TARGET_FILE_DIR:CrashRecomp>/CrashRecomp.map
+    target_compile_options(CrashOTTRecomp PRIVATE -gcodeview)
+    target_link_options(CrashOTTRecomp PRIVATE -Wl,--pdb= -Wl,--Xlink=/map:$<TARGET_FILE_DIR:CrashOTTRecomp>/CrashOTTRecomp.map
         -Wl,--gc-sections -Wl,--icf=all)
 elseif (WIN32)
-    target_link_options(CrashRecomp PRIVATE /MAP /DEBUG /OPT:REF /OPT:ICF)  # /DEBUG alone turns REF/ICF off
+    target_link_options(CrashOTTRecomp PRIVATE /MAP /DEBUG /OPT:REF /OPT:ICF)  # /DEBUG alone turns REF/ICF off
 else()
-    target_link_options(CrashRecomp PRIVATE -Wl,--gc-sections)
+    target_link_options(CrashOTTRecomp PRIVATE -Wl,--gc-sections)
     # The map file where the linker takes it (zig's driver refuses -Map: the Steam Deck build has none).
     include(CheckLinkerFlag)
     check_linker_flag(CXX "-Wl,-Map=${CMAKE_BINARY_DIR}/check.map" CRASH_LINKER_MAP)
     if (CRASH_LINKER_MAP)
-        target_link_options(CrashRecomp PRIVATE -Wl,-Map=$<TARGET_FILE_DIR:CrashRecomp>/CrashRecomp.map)
+        target_link_options(CrashOTTRecomp PRIVATE -Wl,-Map=$<TARGET_FILE_DIR:CrashOTTRecomp>/CrashOTTRecomp.map)
     endif()
 endif()
-target_compile_definitions(CrashRecomp PRIVATE
+target_compile_definitions(CrashOTTRecomp PRIVATE
     NOMINMAX
     WIN32_LEAN_AND_MEAN)
 
@@ -303,16 +303,16 @@ elseif (NOT WIN32 AND NOT EXISTS ${CRASH_FFMPEG_DIR}/lib)
     endif()
 endif()
 if (EXISTS ${CRASH_FFMPEG_INCLUDE}/libavcodec/avcodec.h)
-    target_include_directories(CrashRecomp PRIVATE ${CRASH_FFMPEG_INCLUDE})
-    target_compile_definitions(CrashRecomp PRIVATE CRASH_HAVE_FFMPEG=1)
+    target_include_directories(CrashOTTRecomp PRIVATE ${CRASH_FFMPEG_INCLUDE})
+    target_compile_definitions(CrashOTTRecomp PRIVATE CRASH_HAVE_FFMPEG=1)
     if (WIN32)
         file(GLOB CRASH_FFMPEG_DLLS ${CRASH_FFMPEG_DIR}/bin/*.dll)
     else()
         file(GLOB CRASH_FFMPEG_DLLS ${CRASH_FFMPEG_DIR}/lib/*.so.*)  # else the system's libavcodec.so.62
     endif()
     if (CRASH_FFMPEG_DLLS)
-        add_custom_command(TARGET CrashRecomp POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CRASH_FFMPEG_DLLS} $<TARGET_FILE_DIR:CrashRecomp>)
+        add_custom_command(TARGET CrashOTTRecomp POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CRASH_FFMPEG_DLLS} $<TARGET_FILE_DIR:CrashOTTRecomp>)
     endif()
 else()
     message(STATUS "thirdparty/ffmpeg not found: XMA audio will decode to silence")
@@ -320,12 +320,12 @@ endif()
 
 # Temporal upscalers (runtime/gpu/upscaler.cpp), both optional and loaded at run time:
 # - NVIDIA DLSS: CrashDlss.dll (runtime/gpu/dlss_module, our code + the static nvsdk_ngx_s.lib of the
-#   NGX SDK) and NVIDIA's nvngx_dlss.dll, both next to CrashRecomp.exe. With the SDK in
+#   NGX SDK) and NVIDIA's nvngx_dlss.dll, both next to CrashOTTRecomp.exe. With the SDK in
 #   thirdparty/dlss (include/, lib/) the DLL is built here; the installer instead carries it prebuilt
 #   in thirdparty/dlss/bin, so building the game needs no SDK file. On a PC without an NVIDIA RTX GPU
 #   the installer leaves both DLLs out.
 # - AMD FSR 3.1 (FidelityFX API, Vulkan backend, thirdparty/fsr: include/ffx_api headers and the
-#   signed bin/amd_fidelityfx_vk.dll, loaded at run time and copied next to CrashRecomp.exe).
+#   signed bin/amd_fidelityfx_vk.dll, loaded at run time and copied next to CrashOTTRecomp.exe).
 # On Linux both come prebuilt (made once on the release machine: tools/linux_dlss.py builds
 # libCrashDlss.so against NGX's Linux library and fetches NVIDIA's libnvidia-ngx-dlss.so.*) and are
 # copied next to the exe when thirdparty/dlss/bin has them.
@@ -334,29 +334,29 @@ if (NOT WIN32)
     file(GLOB CRASH_DLSS_LINUX ${CRASH_DLSS_DIR}/bin/libCrashDlss.so ${CRASH_DLSS_DIR}/bin/libnvidia-ngx-dlss.so.*)
     list(LENGTH CRASH_DLSS_LINUX CRASH_DLSS_LINUX_COUNT)
     if (CRASH_DLSS_LINUX_COUNT EQUAL 2)
-        add_custom_command(TARGET CrashRecomp POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CRASH_DLSS_LINUX} $<TARGET_FILE_DIR:CrashRecomp>)
+        add_custom_command(TARGET CrashOTTRecomp POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CRASH_DLSS_LINUX} $<TARGET_FILE_DIR:CrashOTTRecomp>)
     else()
         message(STATUS "thirdparty/dlss/bin has no libCrashDlss.so + libnvidia-ngx-dlss.so.* (tools/linux_dlss.py): DLSS disabled")
     endif()
 elseif (TARGET CrashDlss)
-    add_dependencies(CrashRecomp CrashDlss)
+    add_dependencies(CrashOTTRecomp CrashDlss)
 elseif (EXISTS ${CRASH_DLSS_DIR}/bin/CrashDlss.dll)
-    add_custom_command(TARGET CrashRecomp POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CRASH_DLSS_DIR}/bin/CrashDlss.dll $<TARGET_FILE_DIR:CrashRecomp>)
+    add_custom_command(TARGET CrashOTTRecomp POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CRASH_DLSS_DIR}/bin/CrashDlss.dll $<TARGET_FILE_DIR:CrashOTTRecomp>)
 else()
     message(STATUS "thirdparty/dlss not found (nor a prebuilt bin/CrashDlss.dll): DLSS disabled")
 endif()
 if (WIN32 AND EXISTS ${CRASH_DLSS_DIR}/bin/nvngx_dlss.dll)
-    add_custom_command(TARGET CrashRecomp POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CRASH_DLSS_DIR}/bin/nvngx_dlss.dll $<TARGET_FILE_DIR:CrashRecomp>)
+    add_custom_command(TARGET CrashOTTRecomp POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CRASH_DLSS_DIR}/bin/nvngx_dlss.dll $<TARGET_FILE_DIR:CrashOTTRecomp>)
 endif()
 set(CRASH_FSR_DIR ${CMAKE_SOURCE_DIR}/thirdparty/fsr)
 if (WIN32 AND EXISTS ${CRASH_FSR_DIR}/include/ffx_api/vk/ffx_api_vk.h AND EXISTS ${CRASH_FSR_DIR}/bin/amd_fidelityfx_vk.dll)
-    target_include_directories(CrashRecomp PRIVATE ${CRASH_FSR_DIR}/include)
-    target_compile_definitions(CrashRecomp PRIVATE CRASH_HAVE_FSR=1)
-    add_custom_command(TARGET CrashRecomp POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CRASH_FSR_DIR}/bin/amd_fidelityfx_vk.dll $<TARGET_FILE_DIR:CrashRecomp>)
+    target_include_directories(CrashOTTRecomp PRIVATE ${CRASH_FSR_DIR}/include)
+    target_compile_definitions(CrashOTTRecomp PRIVATE CRASH_HAVE_FSR=1)
+    add_custom_command(TARGET CrashOTTRecomp POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CRASH_FSR_DIR}/bin/amd_fidelityfx_vk.dll $<TARGET_FILE_DIR:CrashOTTRecomp>)
 elseif (WIN32)
     message(STATUS "thirdparty/fsr not found: FSR disabled")
 endif()
@@ -364,8 +364,8 @@ endif()
 # Vulkan renderer (runtime/gpu/rhi_vulkan.cpp, the only one): the Khronos headers
 # (thirdparty/vulkan, in git) with vulkan-1.dll loaded at run time (no import library), and DXC to
 # compile HLSL to SPIR-V (thirdparty/dxc: dxcapi.h in git; dxcompiler.dll with SPIR-V support,
-# loaded at run time and copied next to CrashRecomp.exe from thirdparty/dxc/bin or the Vulkan SDK).
-target_include_directories(CrashRecomp PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/vulkan/include ${CMAKE_SOURCE_DIR}/thirdparty/dxc/include)
+# loaded at run time and copied next to CrashOTTRecomp.exe from thirdparty/dxc/bin or the Vulkan SDK).
+target_include_directories(CrashOTTRecomp PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/vulkan/include ${CMAKE_SOURCE_DIR}/thirdparty/dxc/include)
 set(CRASH_DXC_DLL "")
 if (WIN32)
     set(CRASH_DXC_NAME dxcompiler.dll)
@@ -380,8 +380,8 @@ elseif (DEFINED ENV{VULKAN_SDK} AND EXISTS "$ENV{VULKAN_SDK}/${CRASH_DXC_SDK_DIR
     file(TO_CMAKE_PATH "$ENV{VULKAN_SDK}/${CRASH_DXC_SDK_DIR}/${CRASH_DXC_NAME}" CRASH_DXC_DLL)
 endif()
 if (CRASH_DXC_DLL)
-    add_custom_command(TARGET CrashRecomp POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CRASH_DXC_DLL} $<TARGET_FILE_DIR:CrashRecomp>)
+    add_custom_command(TARGET CrashOTTRecomp POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CRASH_DXC_DLL} $<TARGET_FILE_DIR:CrashOTTRecomp>)
 else()
     message(STATUS "${CRASH_DXC_NAME} not found (thirdparty/dxc/bin or the Vulkan SDK): the Vulkan renderer can only use cached shaders")
 endif()
@@ -395,7 +395,7 @@ if (WIN32)
     # Dear ImGui (thirdparty/imgui, MIT) on Direct3D 11, plus the runtime's own settings, paths, VFS
     # and the code that reads the fonts and the frontend art from the user's default.rcf.
     set(CRASH_IMGUI_DIR ${CMAKE_SOURCE_DIR}/thirdparty/imgui)
-    enable_language(RC)  # launcher.rc: the icon (launcher/crashrecomp.png -> .ico, tools/make_icon.py)
+    enable_language(RC)  # launcher.rc: the icon (launcher/crashottrecomp.png -> .ico, tools/make_icon.py)
     add_executable(CrashLauncher WIN32
         ${CMAKE_SOURCE_DIR}/launcher/launcher.cpp
         ${CMAKE_SOURCE_DIR}/launcher/launcher.rc
@@ -501,14 +501,14 @@ else()
     set(CRASH_DIST_LAUNCHER CrashLauncher)
 endif()
 
-# The player's folder (dist\): CrashRecomp.exe + DLLs, languages\, data\ (optional, derived from the
+# The player's folder (dist\): CrashOTTRecomp.exe + DLLs, languages\, data\ (optional, derived from the
 # user's game), and mods\ / userdata\ / game\ kept as they are. `cmake --build build --target dist`
 # or `python tools\make_dist.py` (see its --help).
 find_package(Python3 COMPONENTS Interpreter)
 if (Python3_FOUND AND NOT CRASH_INSTALLER_ONLY AND NOT ANDROID)
     add_custom_target(dist
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/make_dist.py --exe $<TARGET_FILE:CrashRecomp>
-        DEPENDS CrashRecomp ${CRASH_DIST_LAUNCHER}
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/make_dist.py --exe $<TARGET_FILE:CrashOTTRecomp>
+        DEPENDS CrashOTTRecomp ${CRASH_DIST_LAUNCHER}
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
         USES_TERMINAL)
 endif()

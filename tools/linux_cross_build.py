@@ -1,6 +1,6 @@
 """Cross-compiles the game for Linux x86-64 from Windows with zig (docs/internals/linux_port.md).
 
-    python tools/linux_cross_build.py              # every object, then the link -> build/linux/CrashRecomp
+    python tools/linux_cross_build.py              # every object, then the link -> build/linux/CrashOTTRecomp
     python tools/linux_cross_build.py check [substring ...]  # runtime files only, -O0, errors listed
     python tools/linux_cross_build.py link         # the link alone (objects already built)
 
@@ -90,7 +90,7 @@ def compile_all(kind, filters, check):
 
 def link():
     objects = sorted((OUT / "obj").glob("*.o"))
-    exe = OUT / "CrashRecomp"
+    exe = OUT / "CrashOTTRecomp"
     arguments = ["-target", TARGET] + [o.as_posix() for o in objects] + ["-lpthread", "-ldl", "-o", exe.as_posix()]
     response = OUT / "link.rsp"
 

@@ -1,4 +1,4 @@
-"""CrashRecomp benchmark: runs the `desempenho_vila` profile (config/run.toml; NEW GAME, the first
+"""CrashOTT Recomp benchmark: runs the `desempenho_vila` profile (config/run.toml; NEW GAME, the first
 level's village, the heaviest scene) with a set of options and measures the played stretch (on the
 INPUT clock, from 2 s after the FPS limit changes at t = 152 s to the end of the replay). `--profile desempenho`
 uses episode 2 (LOAD GAME) and measures the last ~46 s.

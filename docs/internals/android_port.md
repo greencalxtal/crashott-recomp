@@ -139,7 +139,7 @@ SM-G781B, Snapdragon 865 (SM8250), Adreno 650, Android 13 (API 33), 4 KB pages, 
     made by a PC run (same HLSL, same keys) pushed to the phone, or DXC built for Android.
   - **The SPIR-V cache from the PC (same day):** three PC test runs on copies of
     `tests\userdata_base` (`primeira_fase`, `vila_sem_cena`, `fase_direta`, main's exe: same
-    translator) recorded the game's shader microcode (`shadercache\ucode`); `CrashRecomp.exe
+    translator) recorded the game's shader microcode (`shadercache\ucode`); `CrashOTTRecomp.exe
     --precompile-shaders --userdata <folder>` turned it into 97 `.spv` (39 shaders x 2 variants +
     the built-ins), 2 MB, pushed with `adb push` to `files/userdata/shadercache`. The HLSL has no
     GPU-dependent part, so the PC's keys are the phone's.
@@ -492,7 +492,7 @@ including SDL3).
 - **APK:** `javac --release 11` compiles SDL's 12 Java files + `CrashActivity`; then `d8`,
   `aapt2 compile` + `aapt2 link` (the manifest and the launcher icon), the stored `.so` files,
   `zipalign -P 16`, and `apksigner` with a key made once in `build/android/keystore`. The icon is the
-  project's (`launcher/crashrecomp.png`, copied in as `@drawable/crashrecomp_icon`): an adaptive
+  project's (`launcher/crashottrecomp.png`, copied in as `@drawable/crashottrecomp_icon`): an adaptive
   icon (`android/res/mipmap-anydpi/ic_launcher.xml`) with the whole picture inside the 72 dp the
   launcher's mask shows.
 - **Result:** `CrashOTTDE-personal.apk` was 26.3 MB with stored `.so` files (11.9 MB since Turnip:
@@ -520,7 +520,7 @@ The bionic side of `platform_posix.cpp`:
 - the ARM64 `FaultInfo` (`regs`/`pc`/`sp`, WnR from `esr_context`);
 - `ExecutablePath` from `CRASH_ANDROID_FILES`;
 - no restart or folder picker;
-- message boxes and `Log` go to logcat (tag `CrashRecomp`).
+- message boxes and `Log` go to logcat (tag `CrashOTT Recomp`).
 
 **MMIO on ARM64 (M3, written, not run yet).**
 - `FaultInfo::DecodeStore` decodes STR/STRB/STRH (unsigned immediate or register offset) and STUR.
@@ -668,7 +668,7 @@ The loader is `libvulkan.so` (the name is already in the Linux notes).
 The renderer translates Xenos microcode to HLSL, then DXC turns it into SPIR-V, cached by the HLSL
 hash in `userdata/shadercache`. There is no DXC binary for Android, so:
 
-1. **M3/M4a: PC-made cache.** The PC tool runs `CrashRecomp --precompile-shaders` against the dump
+1. **M3/M4a: PC-made cache.** The PC tool runs `CrashOTTRecomp --precompile-shaders` against the dump
    and pushes `shadercache/*.spv` to the phone. That covers the game's pixel shader files plus
    whatever microcode was recorded (`shadercache/ucode/`). It does **not** cover vertex shaders
    that were never seen: D3D binds them with vertex declarations at run time. The HLSL also depends
@@ -811,7 +811,7 @@ is needed.
 
 1. **M1, link. Done** (see "The Android build").
 2. **M2, hello APK. Built**; the run on a phone is left: `adb install` and
-   `adb logcat -s CrashRecomp`, with the user's OK. Devices: Galaxy S25 Ultra (Adreno 830), Galaxy
+   `adb logcat -s CrashOTTRecomp`, with the user's OK. Devices: Galaxy S25 Ultra (Adreno 830), Galaxy
    S20 FE 5G SM-G781B (Adreno 650), Galaxy Tab S10 Ultra (Mali-G720 Immortalis). The GPUs are
    inferred from the models: the probe confirms them.
 3. **M3, boot.** Push the dump to `Android/data/<pkg>/files/game` (with the user's OK). Needs:

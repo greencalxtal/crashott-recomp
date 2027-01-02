@@ -59,8 +59,8 @@ Tools: `tools/perf/`.
   `gameplay_ready`, ~45 s per run) with `tools\perf\bench.py ... --profile desempenho_vila_direto`.
 - `desempenho_vila` goes through the menus with `CRASH_MENU_AUTOPILOT=newgame` (`settings/menu_autopilot.cpp`)
   and `CRASH_FPS_LIMIT_AT`; no button skips the opening cutscene there, so prefer the direct one.
-- `tools/perf/`: `sampler.cpp` (SuspendThread + StackWalk64), `profile.py` (names from `build\CrashRecomp.map`
+- `tools/perf/`: `sampler.cpp` (SuspendThread + StackWalk64), `profile.py` (names from `build\CrashOTTRecomp.map`
   + `functions.csv`), `system_callers.py` / `hot_lines.py` (source lines from the PDB; the runtime builds with
   `-gline-tables-only`), `bench.py`, `walk_window.py`.
-- **Benchmark only with no other CrashRecomp.exe running**: concurrent instances produce fake hitches. Keep
+- **Benchmark only with no other CrashOTTRecomp.exe running**: concurrent instances produce fake hitches. Keep
   runs few and targeted.

@@ -4131,7 +4131,7 @@ float4 main(float4 position : SV_Position) : SV_Target
         window::SetMode(settings::Get().window);
         // A window of the picture's aspect, 720 lines (or the monitor's width, if narrower).
         uint32_t windowWidth = uint32_t(std::lround(float(WINDOW_HEIGHT) * widescreen::Aspect() / 2.0f)) * 2u;
-        g_window = window::Create(windowWidth, WINDOW_HEIGHT, L"Crash of the Titans (CrashRecomp)");
+        g_window = window::Create(windowWidth, WINDOW_HEIGHT, L"Crash of the Titans (CrashOTT Recomp)");
         if (!g_window)
         {
             Log("[gpu] could not create the window");
@@ -4152,7 +4152,7 @@ float4 main(float4 position : SV_Position) : SV_Target
         {
             // The log says which part failed (driver, GPU features, dxcompiler.dll).
             Log("[gpu] no Vulkan device: the game cannot be shown");
-            plat::ShowMessageBox("Crash of the Titans (CrashRecomp)",
+            plat::ShowMessageBox("Crash of the Titans (CrashOTT Recomp)",
                                  "The game needs a Vulkan 1.3 GPU (an up-to-date driver) and dxcompiler.dll next to the game's exe.",
                                  plat::MessageKind::Error, g_window);
             plat::ExitProcess(3);

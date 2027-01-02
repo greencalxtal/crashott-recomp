@@ -67,7 +67,7 @@ BLOCKED_PATTERNS = {
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".tga", ".webp", ".gif"}
 IMAGE_FOLDERS = ("docs/screenshots/",)
-IMAGE_FILES = ("launcher/crashrecomp.png",)  # our icon (tools/make_icon.py)
+IMAGE_FILES = ("launcher/crashottrecomp.png",)  # our icon (tools/make_icon.py)
 
 # Fixed test saves (tests/userdata_*) and the saves recorded profiles start from (config/recorded/<name>/userdata):
 # the only Xbox 360 save containers and userdata folders allowed in git

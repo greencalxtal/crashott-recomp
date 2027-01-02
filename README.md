@@ -1,6 +1,6 @@
 <div align="center">
 
-# CrashRecomp
+# CrashOTT Recomp
 
 ### Crash of the Titans, native on PC
 
@@ -26,12 +26,12 @@ Built from your own copy, on your own computer.
 > **No game files are included.** You need your own legally obtained copy of the Xbox 360 game.
 
 > [!NOTE]
-> CrashRecomp is a work in progress. It is a recompilation, so you may run into bugs;
+> CrashOTT Recomp is a work in progress. It is a recompilation, so you may run into bugs;
 > [reports](https://github.com/greencalxtal/crashott-recomp/issues) are very welcome.
 
 ## Standing on their shoulders
 
-CrashRecomp was started by **[VitoMiguelF](https://github.com/VitoMiguelF)**, with contributions from
+The project was started, under the name CrashRecomp, by **[VitoMiguelF](https://github.com/VitoMiguelF)**, with contributions from
 **[PedroMiguelF1](https://github.com/PedroMiguelF1)**, as
 [crashott-pc](https://github.com/VitoMiguelF/crashott-pc). They did the heavy lifting: the recompilation, the
 runtime that stands in for the console, the Vulkan renderer, the Definitive Edition extras and the installer.

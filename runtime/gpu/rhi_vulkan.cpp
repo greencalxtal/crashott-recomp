@@ -838,9 +838,9 @@ namespace gpu::rhi
                 if (has(name.c_str()) && std::none_of(extensions.begin(), extensions.end(), [&](const char* e) { return name == e; }))
                     extensions.push_back(name.c_str());
             VkApplicationInfo app{ VK_STRUCTURE_TYPE_APPLICATION_INFO };
-            app.pApplicationName = "CrashRecomp";
+            app.pApplicationName = "CrashOTT Recomp";
             app.applicationVersion = 1;
-            app.pEngineName = "CrashRecomp";
+            app.pEngineName = "CrashOTT Recomp";
             app.engineVersion = 1;
             app.apiVersion = apiVersion >= VK_API_VERSION_1_4 ? VK_API_VERSION_1_4 : VK_API_VERSION_1_3;
             VkInstanceCreateInfo create{ VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, settingsInfo.settingCount ? &settingsInfo : nullptr };

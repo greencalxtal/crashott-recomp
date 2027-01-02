@@ -1,6 +1,6 @@
 """Names the samples of tools/perf/sampler.exe and prints a profile per thread.
 
-    python tools/perf/profile.py <samples.txt> [--log run.log] [--map build/CrashRecomp.map] [--top 25]
+    python tools/perf/profile.py <samples.txt> [--log run.log] [--map build/CrashOTTRecomp.map] [--top 25]
                                  [--thread TID] [--out report.txt]
 
 Each sample weighs the CPU cycles its thread used since the previous tick (sampler line "S"), so a
@@ -138,7 +138,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("samples")
     parser.add_argument("--log")
-    parser.add_argument("--map", default=str(ROOT / "build" / "CrashRecomp.map"))
+    parser.add_argument("--map", default=str(ROOT / "build" / "CrashOTTRecomp.map"))
     parser.add_argument("--functions", default=str(ROOT / "private" / "symbols" / "functions.csv"))
     parser.add_argument("--top", type=int, default=25)
     parser.add_argument("--min-share", type=float, default=0.5, help="threads below this (%% of one core) are left out")
