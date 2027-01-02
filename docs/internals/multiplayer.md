@@ -939,6 +939,10 @@ own spawners and makes the host's item with `sub_821363E8`, giving it the host's
 name. A player that enters the level gets what lies around; an item the host's digest still has and the client lost is
 made again. Level items and objective spawns are not drops and are left alone.
 
+Cycling breakables (`runtime/online/mp_props.cpp`): the host sends `EVENT_PROPS` (37: level, count, then per breakable
+name, stage, frame and the longest frame of each stage) every 250 ms while its frame changes; a client moves its own
+breakable to the host's frame, or to the end of the host's stage length when the stages differ. `CRASH_MP_PROPS=0` turns it off.
+
 The host also decides when a drop comes to rest and starts blinking (`EVENT_DROP_STATE`: level, name, state, time,
 place). A client's copy has its life set to -1, so it never expires by itself; it goes when the host's is gone.
 

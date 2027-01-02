@@ -15,7 +15,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import mp_test  # noqa: E402
 
-TITAN, FODDER, ACCESSORY = "82017B8C", "82017D5C", "8201662C"
+TITAN, FODDER, ACCESSORY, PROJECTILE = "82017B8C", "82017D5C", "8201662C", "82018434"
 A, B, C = "00000000000000AA", "00000000000000BB", "00000000000000CC"
 OBJECTIVE = "4E59E32C47A677DC"
 
@@ -91,6 +91,19 @@ class Analyse(unittest.TestCase):
         self.assert_fail(result, "only on the host")
         self.assertEqual(result["checkpoints"][0]["missing"], 1)
         self.assert_fail(self.pair({"actors": []}, {"actors": [actor(C)]}), "only on the client")
+
+    def test_projectile_named_differently_at_one_place_is_not_reported(self):
+        """Each machine makes its own shots: one under another name within 4 units of the other is the same shot."""
+        result = self.pair({"actors": [actor(A, PROJECTILE)]}, {"actors": [actor(B, PROJECTILE, pos=(2.5, 2.0, 3.0))]})
+        self.assertFalse([w for w in result["warns"] if "only on the" in w], result["warns"])
+
+    def test_projectile_without_a_twin_is_still_reported(self):
+        host = {"actors": [actor(A, PROJECTILE), actor(C, PROJECTILE, pos=(9.0, 2.0, 3.0))]}
+        result = self.pair(host, {"actors": [actor(B, PROJECTILE, pos=(2.5, 2.0, 3.0))]})
+        reported = [w for w in result["warns"] if "only on the" in w]
+        self.assertEqual(len(reported), 1, result["warns"])
+        self.assertIn("only on the host", reported[0])
+        self.assertIn("9.00", reported[0])
 
     def test_hp_differing_at_one_checkpoint_only_warns(self):
         """The dumps are not the same instant: a blow on its way differs at one and is gone at the next."""

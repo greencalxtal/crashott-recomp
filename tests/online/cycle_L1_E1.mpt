@@ -1,0 +1,8 @@
+# level: L1_E1
+# timeout: 200
+# client_delay: 8
+# description: a breakable that cycles by itself (L1_E1 BreakMe2) must be at the same point of its cycle on both screens
+wait client timeout 90
+sleep 3
+teleport all -130 90 58
+observe 30

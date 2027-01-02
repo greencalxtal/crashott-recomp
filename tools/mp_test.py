@@ -230,6 +230,8 @@ def load_average():
 # ------------------------------------------------------------------------------------------------ comparison
 
 PLAYER_CLASS = "82016BD4"  # CCrash
+PROJECTILE_CLASS = "82018434"  # ProjectileAmmo: each machine makes its own shots, under its own names
+PROJECTILE_PAIR = 4.0  # units: one on each machine at one place
 SIGHT = 60.0
 
 
@@ -262,6 +264,19 @@ def persistent_loose(checkpoints):
         previous = cp.pop("loose")
 
 
+def pair_projectiles(host_lone, client_lone):
+    """Projectiles only one machine has: each is paired, one to one, with the nearest of the other machine's within
+    PROJECTILE_PAIR units. Returns the two unpaired lists of (actor name, actor)."""
+    free, left = list(client_lone), []
+    for item in host_lone:
+        near = min(free, key=lambda other: distance(item[1]["pos"], other[1]["pos"]), default=None)
+        if near is not None and distance(item[1]["pos"], near[1]["pos"]) < PROJECTILE_PAIR:
+            free.remove(near)
+        else:
+            left.append(item)
+    return left, free
+
+
 def compare_checkpoint(name, host, client):
     out = {"name": name, "host": sum(map(len, host["actors"].values())),
            "client": sum(map(len, client["actors"].values())), "missing": 0, "missing_warn": 0,
@@ -272,6 +287,21 @@ def compare_checkpoint(name, host, client):
     def offend(failed, text):
         out["offenders" if failed else "warns"].append(text)
 
+    def report_extra(side, actor_name, a):
+        kind = class_name(a["class"])
+        # A thing far from every player (the game's reserve of enemies and pickups, off the map) is nobody's.
+        players = [p["pos"] for p in host["players"].values()]
+        unseen = players and all(distance(a["pos"], p) > SIGHT for p in players)
+        checked = kind in CHECKED and a["hp"] != 0 and not unseen
+        out["missing" if checked else "missing_warn"] += 1
+        text = (f"{kind} {actor_name} (class {a['class']}): only on the {side}, "
+                f"at {fmt_pos(a['pos'])} hp {a['hp']:g}")
+        if checked and kind == "collectable":
+            out["loose"][(actor_name, side)] = text  # a difference only if it lasts (persistent_loose)
+        else:
+            offend(checked, text)
+
+    lone = {"host": [], "client": []}  # projectiles on one machine only: paired by place below
     for actor_name in sorted(set(host["actors"]) | set(client["actors"])):
         order = lambda a: (a["class"], a["pos"], a["hp"])  # noqa: E731
         h = sorted(host["actors"].get(actor_name, []), key=order)
@@ -301,18 +331,14 @@ def compare_checkpoint(name, host, client):
                     offend(False, text)
         for side, extra in (("host", h[len(c):]), ("client", c[len(h):])):
             for a in extra:
-                kind = class_name(a["class"])
-                # A thing far from every player (the game's reserve of enemies and pickups, off the map) is nobody's.
-                players = [p["pos"] for p in host["players"].values()]
-                unseen = players and all(distance(a["pos"], p) > SIGHT for p in players)
-                checked = kind in CHECKED and a["hp"] != 0 and not unseen
-                out["missing" if checked else "missing_warn"] += 1
-                text = (f"{kind} {actor_name} (class {a['class']}): only on the {side}, "
-                        f"at {fmt_pos(a['pos'])} hp {a['hp']:g}")
-                if checked and kind == "collectable":
-                    out["loose"][(actor_name, side)] = text  # a difference only if it lasts (persistent_loose)
+                if a["class"] == PROJECTILE_CLASS:
+                    lone[side].append((actor_name, a))
                 else:
-                    offend(checked, text)
+                    report_extra(side, actor_name, a)
+    left_host, left_client = pair_projectiles(lone["host"], lone["client"])
+    for side, items in (("host", left_host), ("client", left_client)):
+        for actor_name, a in items:
+            report_extra(side, actor_name, a)
     if drifts:
         out["drift_max"] = max(drifts)
         finite = [d for d in drifts if math.isfinite(d)]

@@ -1,0 +1,15 @@
+# level: L4_E4
+# timeout: 420
+# client_delay: 8
+# description: L4_E4 and the change to the level after it: no actor may be left without a numeric position
+wait client timeout 90
+sleep 3
+together
+checkpoint L4_E4
+observe 10
+level host L5_E1
+wait client timeout 90
+sleep 3
+together
+checkpoint L5_E1
+observe 15
