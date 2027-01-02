@@ -46,7 +46,7 @@
 //
 // CRASH_SNIPE_COLORS=0 turns it off (the original pink shots). Tests: CRASH_FORCE_SKIN_VARIANT=<n>
 // gives every character that has variant n (normal and jacked palettes) that variant instead of
-// the random one (1 = the blue Snipe); profile snipe_azul. CRASH_SNIPE_DUMP=<file> writes the
+// the random one (1 = the blue Snipe); profile snipe_blue. CRASH_SNIPE_DUMP=<file> writes the
 // rebuilt package (check it with tools\p3d.py).
 
 #include "settings.h"

@@ -6,6 +6,7 @@
 // Positions are in the virtual 1280x720 screen, the keys centred on x 640 from the keyboard's top.
 
 #include "menu_art.h"
+#include "ui_text.h"
 
 #include <functional>
 #include <vector>
@@ -35,7 +36,7 @@ namespace settings::keyboard
     // The keys from `top` (virtual units; `scale` / `ox` / `oy` map them onto the canvas), `selected`
     // highlighted. `enabled(c)`: the key does something now (else dimmed). `zone(index, x0, y0, x1, y1)`
     // gets each key's rectangle (virtual units) for the mouse and touch.
-    void Draw(menu_art::Canvas& canvas, float scale, float ox, float oy, float top, int selected, bool portuguese,
+    void Draw(menu_art::Canvas& canvas, float scale, float ox, float oy, float top, int selected, UiLanguage language,
               const std::function<bool(char32_t)>& enabled, const std::function<void(int, float, float, float, float)>& zone,
               bool punctuation = false);
 }

@@ -1,18 +1,18 @@
 # CrashOTT Recomp: controller 0 recorded with F5 on 2026-10-20 22:17:44.
-# Run from boot with:  python tools/run_game.py gravado_20261020_221744
+# Run from boot with:  python tools/run_game.py recorded_20261020_221744
 #
 # Time: game seconds (controller reads / 30) since the first read, not wall clock.
 # [t, "BUTTON", s] holds for s seconds (no s: 0.2); [t, "LS"/"RS", x, y] stick (-1..1,
 # held until the next entry); [t, "LT"/"RT", v] trigger (0..1); [t, "SYNC", "offset#n"] end of
 # a load (the replay waits and realigns the time); [t, "WAIT", "text"] waits for a line of the
 # log; [t, "SHOT"] screenshot; [t, "END"] closes the game.
-[profiles.gravado_20261020_221744]
-description = "Recorded with F5 on 2026-10-20 22:17:44 in profile primeiro_slot_load: 45.60 s from 51.87 s of game time"
+[profiles.recorded_20261020_221744]
+description = "Recorded with F5 on 2026-10-20 22:17:44 in profile first_slot_load: 45.60 s from 51.87 s of game time"
 test = false
 timeout = 217
 audio = false
 userdata_mode = "copy"
-userdata_from = "gravado_20261020_221744/userdata"   # relative to this file: content\ and settings.toml at boot
+userdata_from = "recorded_20261020_221744/userdata"   # relative to this file: content\ and settings.toml at boot
 replay = [
     [10.90, "SYNC", "0x4C800#1"],   # end of a load
     [15.27, "START", 0.40], [16.93, "START", 0.23], [17.90, "START"], [18.87, "START"],

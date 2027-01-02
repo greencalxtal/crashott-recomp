@@ -927,7 +927,7 @@ namespace settings::save_screens
         void DrawKeyboard(const View& v, const Visual& vis)
         {
             bool full = vis.length >= NAME_CHARS, empty = vis.length == 0;
-            keyboard::Draw(g_canvas, v.s, v.ox, v.oy, KEYS_TOP, vis.key, vis.portuguese,
+            keyboard::Draw(g_canvas, v.s, v.ox, v.oy, KEYS_TOP, vis.key, vis.portuguese ? settings::UiLanguage::Portuguese : settings::UiLanguage::English,
                            [&](char32_t c) { return c == KEY_ERASE || c == KEY_DONE ? !empty : !full; },
                            [&](int key, float x0, float y0, float x1, float y1) { AddZone(x0, y0, x1, y1, Zone::Key, key); });
         }

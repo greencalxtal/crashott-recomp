@@ -346,7 +346,7 @@ namespace settings
 
     void RegisterFrontendPatches()
     {
-        rcf_overlay::RegisterBuiltinPatch("default", "fighttrees\\frontend.bfig", "CALIBRATION abre as configuracoes", PatchFrontendBfig);
+        rcf_overlay::RegisterBuiltinPatch("default", "fighttrees\\frontend.bfig", "CALIBRATION opens the settings", PatchFrontendBfig);
         rcf_overlay::RegisterBuiltinPatch("default", "package\\7efdcd91.p3d", "rotulo SETTINGS", PatchFrontendTexts);
         rcf_overlay::RegisterBuiltinPatch("default", "package\\cdd70a8c.p3d", "rotulo SETTINGS", PatchFrontendTexts);
         rcf_overlay::RegisterBuiltinPatch("default", "package\\cdd70a8c.p3d", "empty PS2 options screen", PatchOptionsScreen);

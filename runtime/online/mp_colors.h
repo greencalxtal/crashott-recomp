@@ -14,6 +14,8 @@
 //   CRASH_MP_COLORS_EVERY=<ms> with CRASH_MP_COLORS: every <ms> the slots take the next ones of the list
 //                              (a list of 12 on 4 players shows them all in three steps)
 
+#include "../settings/ui_text.h"
+
 #include <cstdint>
 #include <string>
 
@@ -25,8 +27,7 @@ namespace mp::colors
     struct Colour
     {
         const char* id;  // in settings.toml
-        const char* en;
-        const char* pt;
+        settings::UiText name;  // the colour's name in the game's languages (settings::Tr)
     };
 
     uint32_t Count();

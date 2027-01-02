@@ -1,4 +1,4 @@
--- Profile mp_tres_crash (config/run.toml, docs/internals/multiplayer.md): where the 4 players are
+-- Profile mp_three_crash (config/run.toml, docs/internals/multiplayer.md): where the 4 players are
 -- (CRASH_MP_PLAYERS=4 spawns players 3 and 4, mp_players.cpp).
 @gameplay_ready+4
 local streamer = objectManager:lookupObject(":Streamer")

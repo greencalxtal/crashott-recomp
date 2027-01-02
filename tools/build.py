@@ -28,7 +28,7 @@ def run(*args):
     print("> " + " ".join(str(a) for a in args), flush=True)
     result = subprocess.run([sys.executable, *map(str, args)], cwd=ROOT)
     if result.returncode != 0:
-        raise SystemExit(f"falhou (código {result.returncode}): {' '.join(map(str, args))}")
+        raise SystemExit(f"failed (exit code {result.returncode}): {' '.join(map(str, args))}")
 
 
 def require_supported():

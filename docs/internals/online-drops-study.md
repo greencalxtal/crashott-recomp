@@ -1,138 +1,137 @@
-# Estudio: drops y progresión en el online (29-12-2026)
+# Study: drops and progression online (29-12-2026)
 
-Pregunta: ¿cómo garantizar que los drops, y lo que depende de ellos, coincidan en las dos máquinas?
+Question: how do we guarantee that drops, and what depends on them, match on both machines?
 
-El lockstep está descartado (dio demasiados problemas) y no es una opción aquí.
+Lockstep is discarded (it caused too many problems) and is not an option here.
 
-## Conclusión
+## Conclusion
 
-El problema no son solo los drops. El modo híbrido ejecuta los objetivos del juego en las dos máquinas, cada una
-por su cuenta. La propuesta es que **el host decida cuándo avanza cada objetivo y el cliente lo siga**. El
-juego tiene un único sitio donde hacerlo.
+The problem is not only drops. The hybrid mode runs the game's objectives on both machines, each on its own. The
+proposal is that **the host decides when each objective advances and the client follows it**. The game has a single
+place where this happens.
 
-No recomiendo replicar la creación de cada drop: arregla lo que se ve y la historia sigue pudiendo divergir.
+I do not recommend replicating the creation of each drop: it fixes what is seen, but the story can still diverge.
 
-## Qué depende de los drops en este juego
+## What depends on drops in this game
 
-Sacado de los `objectives.lua` descompilados de los 20 niveles `L*`.
+From the decompiled `objectives.lua` of the 20 `L*` levels.
 
-| Qué | Dónde | Depende de |
+| What | Where | Depends on |
 |---|---|---|
-| Combate que espera a que se recoja un `c_freeJack` (y lo repone 12 s después) | `L2_E2Combat5` | `WAIT_NumActorsInGroup` |
-| Retos de sala mojo "recoge todo" | `L1_E4`, `L3_E4`, `L5_E1` | `WAIT_NumActorsInGroup` |
-| Retos de mojo por cantidad | salas mojo | contador local `FakeMojoCount` |
-| Muñecos ocultos | 61 esperas | `WAIT_HiddenIdolCollected` |
-| Mejoras de Crash | motor (`CRequirementMojoUpgradeValue`) | mojo acumulado |
-| Bajas exigidas | 60 esperas | contador local `FODDERKILLED` |
+| Combat that waits for a `c_freeJack` to be picked up (and respawns it 12 s later) | `L2_E2Combat5` | `WAIT_NumActorsInGroup` |
+| Mojo room challenges "collect everything" | `L1_E4`, `L3_E4`, `L5_E1` | `WAIT_NumActorsInGroup` |
+| Mojo challenges by amount | mojo rooms | local counter `FakeMojoCount` |
+| Hidden voodoo dolls | 61 waits | `WAIT_HiddenIdolCollected` |
+| Crash upgrades | engine (`CRequirementMojoUpgradeValue`) | accumulated mojo |
+| Required kills | 60 waits | local counter `FODDERKILLED` |
 
-No encontré en los scripts un objetivo principal que pida recoger una pieza soltada por un enemigo, aparte del
-free jack. Puede haberlo en código nativo, que no revisé a fondo. Los muñecos ocultos son opcionales
+I found no main objective in the scripts that asks you to pick up an item dropped by an enemy, apart from the free
+jack. There may be one in native code, which I did not review in depth. The hidden voodoo dolls are optional
 ([crashmania](https://www.crashmania.net/en/encyclopedia/voodoo-dolls/)).
 
-## Por qué divergen hoy
+## Why they diverge today
 
-1. Cada máquina decide cuándo avanza un objetivo. Los disparadores usan la posición de los jugadores
-   (`MID_POINT_OF_ALL_ACTIVE_PLAYERS`), y el jugador remoto va interpolado, con retraso.
-2. Si el cliente recoge algo, el host no se entera: no existe ningún mensaje de recogida.
-3. `ApplyRemovals` (añadido en esta rama) borra en el cliente los enemigos que el host ya no tiene. Borrar no es
-   matar: según el código, no hay drop ni suma de bajas. Deducción, no medido.
-4. Los 7 collectables que solo tenía el host encajan con lo anterior. También es deducción.
+1. Each machine decides when an objective advances. Triggers use the players' positions
+   (`MID_POINT_OF_ALL_ACTIVE_PLAYERS`), and the remote player is interpolated, with a delay.
+2. If the client picks something up, the host does not find out: there is no pickup message.
+3. `ApplyRemovals` (added in this branch) deletes on the client the enemies the host no longer has. Deleting is not
+   killing: according to the code, there is no drop and no kill count. Inference, not measured.
+4. The 7 collectables that only the host had fit the above. Also an inference.
 
-## Cómo lo resuelven otros
+## How others solve it
 
-Lo que dicen las páginas leídas. Ninguna explica con detalle cómo se resuelve una recogida.
+What the pages I read say. None of them explains in detail how a pickup is resolved.
 
-| Proyecto | Modelo | Idea útil |
+| Project | Model | Useful idea |
 |---|---|---|
-| [sm64coopdx](https://github.com/coop-deluxe/sm64coopdx) | cada objeto tiene dueño (el jugador más cercano) | ids y semilla iguales en todas las máquinas ([sync_object.c](https://raw.githubusercontent.com/coop-deluxe/sm64coopdx/main/src/pc/network/sync_object.c)) |
-| [Anchor](https://github.com/garrettjoecox/anchor) (Zelda OoT) | cada cliente lleva su juego; el servidor reenvía | se comparten objetos obtenidos y flags, no actores; quien entra tarde carga el estado de otro |
-| [Skyrim Together](https://wiki.tiltedphoques.com/tilted-online/technical-documentation/overview.md) | servidor con autoridad parcial | el servidor numera las entidades; cada una es local en una máquina y remota en las demás |
+| [sm64coopdx](https://github.com/coop-deluxe/sm64coopdx) | each object has an owner (the closest player) | same ids and seed on every machine ([sync_object.c](https://raw.githubusercontent.com/coop-deluxe/sm64coopdx/main/src/pc/network/sync_object.c)) |
+| [Anchor](https://github.com/garrettjoecox/anchor) (Zelda OoT) | each client runs its own game; the server relays | obtained items and flags are shared, not actors; a player who joins late loads another player's state |
+| [Skyrim Together](https://wiki.tiltedphoques.com/tilted-online/technical-documentation/overview.md) | server with partial authority | the server numbers the entities; each one is local on one machine and remote on the others |
 
-La idea de Anchor es la que mejor encaja: compartir el progreso y lo recogido, no cada actor. Aquí cuesta más,
-porque esos proyectos parten de código con nombres y nosotros de código recompilado.
+Anchor's idea fits best: share progress and collected items, not each actor. It is harder here, because those
+projects start from code with names and we start from recompiled code.
 
-## Cómo avanza un objetivo (leído en el ensamblador)
+## How an objective advances (read from the assembly)
 
-`CObjectiveManager::vf10` (`sub_8220AC38`) actualiza cada objetivo activo con `sub_822009A0`:
+`CObjectiveManager::vf10` (`sub_8220AC38`) updates each active objective with `sub_822009A0`:
 
-- Un objetivo es una lista de pasos (esperas `WAIT_` y acciones `DO_`). `+40` apunta al paso actual y `+28` al
-  final.
-- Por cada paso llama a `vf01` (¿terminado?). Si devuelve 1, llama a `vf02` (ejecutar) y pasa al siguiente.
-- Un reinicio del objetivo apaga un bit en `+44` y corta el bucle.
+- An objective is a list of steps (waits `WAIT_` and actions `DO_`). `+40` points to the current step and `+28` to
+  the end.
+- For each step it calls `vf01` (done?). If it returns 1, it calls `vf02` (run) and moves to the next step.
+- An objective reset clears a bit at `+44` and breaks the loop.
 
-Sustituyendo esa función en el cliente se controla todo lo que un objetivo decide: bajas, disparadores,
-recogidas y contadores. Falta comprobar cómo identificar un objetivo por nombre en las dos máquinas, y que
-saltarse la espera de un paso no deje nada a medias.
+By replacing that function on the client, you control everything an objective decides: kills, triggers, pickups and
+counters. Still to check: how to identify an objective by name on both machines, and that skipping a step's wait does
+not leave anything half-done.
 
-## Opciones
+## Options
 
-| | Historia | Drops visibles | Trabajo | Riesgo principal |
+| | Story | Visible drops | Work | Main risk |
 |---|---|---|---|---|
-| **1. El host dirige los objetivos, más recogidas y bajas reales** | igual en las dos | iguales, salvo un retraso de red | medio-alto | forzar un paso desde fuera puede dejar estado a medias |
-| 2. Replicar solo flags y contadores con nombre | igual en lo cubierto | sin cambios | medio | quedan fuera disparadores y grupos de actores |
-| 3. Replicar la creación de drops | puede divergir | iguales | medio-alto | duplicados; no resuelve el problema de fondo |
+| **1. The host directs the objectives, plus real pickups and kills** | same on both | same, except for a network delay | medium-high | forcing a step from outside can leave state half-done |
+| 2. Replicate only named flags and counters | same for what is covered | unchanged | medium | triggers and actor groups are left out |
+| 3. Replicate drop creation | can diverge | same | medium-high | duplicates; does not solve the underlying problem |
 
-Recomiendo la 1. La 2 es la reserva si la 1 falla en el paso 2.
+I recommend option 1. Option 2 is the fallback if option 1 fails at step 2.
 
 ## Plan
 
-| Paso | Qué se hace | Se da por bueno si |
+| Step | What is done | Accepted when |
 |---|---|---|
-| 1. Observar | registrar en las dos máquinas cada cambio de paso (objetivo, índice), sin cambiar el juego | cada objetivo se identifica igual en ambas y se ve dónde divergen |
-| 2. Seguir al host | el host envía los cambios de paso por el canal fiable; el cliente no avanza por su cuenta | `L1_E1` (primer combate) y `L2_E2Combat5` con el mismo estado en 5 pasadas con retardo y pérdida |
-| 3. Recogidas | quien recoge avisa al host, el host confirma y los dos quitan el objeto | recoger con el cliente hace avanzar el objetivo en ambas |
-| 4. Bajas | sustituir el borrado por la muerte del juego (`LandHit`) | el cliente suelta los drops y suma la baja |
-| 5. Recuperación | volver a alinear tras una desconexión o una entrada tardía (mirar `CObjectiveManager::CSaveGameHandler`) | el cliente que entra a mitad de nivel queda en el mismo paso |
+| 1. Observe | log each step change (objective, index) on both machines, without changing the game | each objective is identified the same way on both, and the points of divergence are visible |
+| 2. Follow the host | the host sends step changes over the reliable channel; the client does not advance on its own | `L1_E1` (first combat) and `L2_E2Combat5` reach the same state in 5 runs with delay and loss |
+| 3. Pickups | whoever picks up notifies the host, the host confirms, and both remove the object | picking up on the client advances the objective on both |
+| 4. Kills | replace the removal with the game's death (`LandHit`) | the client drops items and counts the kill |
+| 5. Recovery | realign after a disconnect or a late join (see `CObjectiveManager::CSaveGameHandler`) | a client joining mid-level ends up on the same step |
 
-El paso 3 es obligatorio si se hace el 2: sin él, si el cliente recoge el free jack, el host sigue esperando y la
-partida se atasca.
+Step 3 is required if step 2 is done: without it, if the client picks up the free jack, the host keeps waiting and the
+match gets stuck.
 
-## Paso 1: hecho (29-12-2026)
+## Step 1: done (29-12-2026)
 
-Herramientas: `CRASH_MP_OBJECTIVE_PROBE=1` (registra cada cambio de paso), `tools/objective_compare.py HOST CLIENTE`
-y `tools/dev_lua/mp_objective_clear.lua`. Perfiles `mp_m3_host` + `mp_m3_client`, modo híbrido, un PC.
+Tools: `CRASH_MP_OBJECTIVE_PROBE=1` (logs each step change), `tools/objective_compare.py HOST CLIENT` and
+`tools/dev_lua/mp_objective_clear.lua`. Profiles `mp_m3_host` + `mp_m3_client`, hybrid mode, one PC.
 
-- Identidad: el número de 64 bits en `objetivo+8` es el resumen del nombre (`h = h*65599 ^ c`). Los 136
-  objetivos coinciden en host y cliente, y 135 se traducen a su nombre. `+16` es solo un contador.
-- Pasada normal: los 136 con la misma secuencia de pasos, pero la historia casi no avanza (nadie mata a los
-  enemigos), así que no demuestra que sigan iguales.
-- Grupo del primer combate vaciado solo en el cliente, o solo en el host: en los dos casos `L1_E1_Combat1`
-  termina en el cliente (6/6) y sigue esperando en el host (5/6).
-- La causa es `ApplyRemovals`: el cliente borra enemigos que el host no tiene, su grupo queda a cero y su
-  objetivo avanza. Hay que quitarlo o limitarlo en el paso 2.
-- En el lado que vacía el grupo, `L1_E1_Combat1` vuelve del paso 5 al 3 y repone enemigos. El paso 2 tiene que
-  aceptar que un objetivo retroceda.
+- Identity: the 64-bit number at `objective+8` is the digest of the name (`h = h*65599 ^ c`). The 136 objectives
+  match on host and client, and 135 translate to their name. `+16` is only a counter.
+- Normal run: all 136 with the same step sequence, but the story barely advances (nobody kills the enemies), so it
+  does not prove they stay the same.
+- First combat group emptied only on the client, or only on the host: in both cases `L1_E1_Combat1` finishes on the
+  client (6/6) and keeps waiting on the host (5/6).
+- The cause is `ApplyRemovals`: the client deletes enemies the host does not have, its group drops to zero and its
+  objective advances. It must be removed or limited in step 2.
+- On the side that empties the group, `L1_E1_Combat1` goes back from step 5 to 3 and respawns enemies. Step 2 must
+  accept an objective moving backwards.
 
-No se ha medido el desfase de tiempo entre las dos: la sonda cuenta desde la primera línea de cada proceso.
+The time offset between the two has not been measured: the probe counts from the first line of each process.
 
-## Pasos 2 a 5: implementados (29-12-2026)
+## Steps 2 to 5: implemented (29-12-2026)
 
-| Qué | Cómo | Dónde |
+| What | How | Where |
 |---|---|---|
-| Objetivos | el host ejecuta y envía cada paso; el cliente ejecuta solo esos, también si el objetivo retrocede | `mp_objectives.cpp` |
-| Transporte | flujo fiable y ordenado propio, con prueba aparte (`tools/tests/mp_events_test.cpp`) | `mp_events.cpp` |
-| Entrada tardía | el host guarda el registro del nivel y lo manda entero al cliente que avisa | `mp_objectives.cpp` |
-| Enemigos renumerados | el cliente empareja su copia con la del host (misma clase, la más cercana) | `PairCharacters` |
-| Muertes y rompibles | lo que el host ya no tiene muere con la muerte del juego; solo se borra si no se puede | `ApplyRemovals` |
-| Recogidas del cliente | avisa al host; si la copia del host no lo coge, se le acerca el objeto | `ApplyPickups` |
-| Orbes propios del cliente | los que el host nunca tuvo ya no se borran | `CompareDigest` |
-| Menú MULTIPLAYER | el modo híbrido es el normal (`CRASH_MP_MODEL=mirror` vuelve al anterior) | `mp_hybrid.cpp` |
+| Objectives | the host runs and sends each step; the client runs only those, including when an objective moves backwards | `mp_objectives.cpp` |
+| Transport | its own reliable, ordered stream, with a separate test (`tools/tests/mp_events_test.cpp`) | `mp_events.cpp` |
+| Late join | the host keeps the level's log and sends all of it to the client that announces itself | `mp_objectives.cpp` |
+| Renumbered enemies | the client matches its copy to the host's (same class, closest one) | `PairCharacters` |
+| Deaths and breakables | what the host no longer has dies through the game's death; it is only deleted if that is not possible | `ApplyRemovals` |
+| Client pickups | notifies the host; if the host's copy does not pick it up, the object is moved to it | `ApplyPickups` |
+| Client's own orbs | the ones the host never had are no longer deleted | `CompareDigest` |
+| MULTIPLAYER menu | hybrid mode is the default (`CRASH_MP_MODEL=mirror` returns to the previous one) | `mp_hybrid.cpp` |
 
-Probado con dos ventanas en un PC: `mp_m3_*` (L1_E1, y el mismo arranque en L2_E2, L3_E4 y L5_E1) y
-`mp_lobby_host` + `mp_lobby_c1` (con un cliente), con y sin 80 ms de retardo y 5 % de pérdida, y un cliente que
-entra 45 s tarde. En todas las pasadas de la versión final de los objetivos, el cliente ejecutó los mismos pasos
-que el host (salvo los últimos, aún en camino al cortar).
+Tested with two windows on one PC: `mp_m3_*` (L1_E1, and the same start on L2_E2, L3_E4 and L5_E1) and
+`mp_lobby_host` + `mp_lobby_c1` (with one client), with and without 80 ms of delay and 5 % loss, and a client that
+joins 45 s late. In every run of the final version of the objectives, the client ran the same steps as the host
+(except the last ones, still in flight when the run was cut).
 
-## Qué no está probado
+## What is not tested
 
-- Jugar de verdad, con mandos: las pruebas empujan el nivel con guiones y con un golpe automático.
-- Un nivel entero hasta el final, y el paso de un nivel al siguiente en la misma sesión.
-- Dos PCs por una red real, y la compilación de Windows.
-- Si una recogida necesaria para la historia (el free jack de `L2_E2Combat5`) funciona cuando la coge el cliente.
-- Morir y reiniciar desde un punto de control; salir y volver a entrar en la partida.
+- Real play with controllers: the tests push the level with scripts and an automatic hit.
+- A full level to the end, and moving from one level to the next in the same session.
+- Two PCs over a real network, and the Windows build.
+- Whether a pickup needed for the story (the free jack in `L2_E2Combat5`) works when the client picks it up.
+- Dying and restarting from a checkpoint; leaving and rejoining the match.
 
-## Lo que sigue distinto
+## What still differs
 
-- Los orbes que sueltan los enemigos son de cada máquina: cada jugador recoge los suyos y las cuentas de mojo
-  pueden no coincidir.
-- Quedan diferencias sueltas de actores menores (proyectiles, accesorios).
+- Orbs dropped by enemies belong to each machine: each player picks up their own, and the mojo totals may not match.
+- Some minor actor differences remain (projectiles, accessories).

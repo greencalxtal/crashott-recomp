@@ -21,7 +21,7 @@ Tools: `tools/perf/`.
   Cause: predicated tiling. Between BeginTiling (0x8227A5F8) and EndTiling (0x8227AB80) D3D appends the kicked
   segments to a list at `device+13224` (0x8226CE40 when `device+13088` != 0) and replays it per tile only at
   EndTiling, so the CP gets the scene late. Plan and numbers: [native-gpu-plan.md](native-gpu-plan.md).
-- Fixed by the single-pass scene (`gpu/tiling_hooks.cpp`, M2): **179 -> 429 fps** in `desempenho_vila_direto`,
+- Fixed by the single-pass scene (`gpu/tiling_hooks.cpp`, M2): **179 -> 429 fps** in `performance_village_direct`,
   CP 3.3 -> 1.4 ms/frame, fence wait 62% -> 5% of the game thread. Now the game thread is the limit (63%
   game/engine, 16% D3D building PM4, 15% Pure3D xn).
 - Native D3D flush + kick (`gpu/d3d_native.cpp`, byte-identical PM4, `CRASH_NATIVE_D3D_VERIFY=1`): 441 -> 464 fps.
@@ -50,14 +50,14 @@ Tools: `tools/perf/`.
   recording thread at first use cost ~34 ms each with a cold driver cache (village: ~2.9 s, worst frame
   1.6 s; again after every driver update). Now Vulkan 1.3 dynamic state + `VK_EXT_graphics_pipeline_library`
   (fast link now, optimized link on a worker) + start-up recompiles of `pipeline_keys.bin`: 0 hitches after
-  `gameplay_ready` in the village and level 3, cold or warm. Throughput unchanged (`desempenho_vila_direto`:
+  `gameplay_ready` in the village and level 3, cold or warm. Throughput unchanged (`performance_village_direct`:
   async 543 / 558 fps, sync 548 fps).
 
 ## Benchmarking
 
-- Profile `desempenho_vila_direto` (boot `level:L1_E1` + `skip_cinematics`, 20 s still after
-  `gameplay_ready`, ~45 s per run) with `tools\perf\bench.py ... --profile desempenho_vila_direto`.
-- `desempenho_vila` goes through the menus with `CRASH_MENU_AUTOPILOT=newgame` (`settings/menu_autopilot.cpp`)
+- Profile `performance_village_direct` (boot `level:L1_E1` + `skip_cinematics`, 20 s still after
+  `gameplay_ready`, ~45 s per run) with `tools\perf\bench.py ... --profile performance_village_direct`.
+- `performance_village` goes through the menus with `CRASH_MENU_AUTOPILOT=newgame` (`settings/menu_autopilot.cpp`)
   and `CRASH_FPS_LIMIT_AT`; no button skips the opening cutscene there, so prefer the direct one.
 - `tools/perf/`: `sampler.cpp` (SuspendThread + StackWalk64), `profile.py` (names from `build\CrashOTTRecomp.map`
   + `functions.csv`), `system_callers.py` / `hot_lines.py` (source lines from the PDB; the runtime builds with

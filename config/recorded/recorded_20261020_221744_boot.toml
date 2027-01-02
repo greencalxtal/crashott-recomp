@@ -1,12 +1,12 @@
-# Converted from gravado_20261020_221744.toml by tools/convert_recording.py: starts with boot = 'load:1' and
+# Converted from recorded_20261020_221744.toml by tools/convert_recording.py: starts with boot = 'load:1' and
 # realigns at gameplay_ready (recording: 46.73 s); the path through the menus (13 entries before) was removed.
-[profiles.gravado_20261020_221744_boot]
-description = "Recorded with F5 on 2026-10-20 22:17:44 in profile primeiro_slot_load: 45.60 s from 51.87 s of game time | converted: boot load:1, from gameplay_ready"
+[profiles.recorded_20261020_221744_boot]
+description = "Recorded with F5 on 2026-10-20 22:17:44 in profile first_slot_load: 45.60 s from 51.87 s of game time | converted: boot load:1, from gameplay_ready"
 test = false
 timeout = 141
 audio = false
 userdata_mode = "copy"
-userdata_from = "gravado_20261020_221744/userdata"   # relative to this file
+userdata_from = "recorded_20261020_221744/userdata"   # relative to this file
 boot = "load:1"
 replay = [
     [46.73, "EVENT", "gameplay_ready"],   # the player has control (the replay waits and realigns here)

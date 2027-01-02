@@ -195,7 +195,7 @@ def main():
                              arg(appdir), arg(out)], env=env, capture_output=True, text=True, cwd=ROOT)
     if result.returncode != 0:
         print(result.stdout[-3000:] + result.stderr[-3000:])
-        raise SystemExit("o appimagetool falhou")
+        raise SystemExit("appimagetool failed")
     print(f"{out}: {out.stat().st_size / 1048576:.0f} MB in {time.monotonic() - start:.0f} s")
     return 0
 

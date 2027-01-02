@@ -33,7 +33,7 @@ case-insensitive match per component, and the system FFmpeg (below). Verified at
 memory views (memfd), demand commit and the GPU/XMA MMIO traps (SIGSEGV + trap flag: 20,372 XMA
 register stores emulated), fibers, the SDL window thread, keyboard, SDL audio (PipeWire, 48 kHz).
 
-The Windows build is unchanged in behaviour: it builds with llvm-mingw, and the `vila_sem_cena`
+The Windows build is unchanged in behaviour: it builds with llvm-mingw, and the `village_no_cutscene`
 and `menu` profiles pass at 30 fps and with no frame limit.
 
 ## The platform layer
@@ -102,7 +102,7 @@ work left for Linux, not what was moved already.
 | Launcher (`CrashLauncher`, `launcher/*.cpp/.inc`, ~4.5k lines) | Dear ImGui on Win32 + D3D11, WIC, `dwmapi`, WinHTTP + bcrypt (the updater), `ShellExecute` | done: the same sources with `#ifdef _WIN32` around the OS parts. SDL3 window + events + pads, Dear ImGui's SDL3 + SDL_Renderer backends, `RunLauncher(argc, argv)` (WinMain / main call it), fork + exec (`Spawn`), `SDL_OpenURL`, the system font from fontconfig (`plat::SystemFontFile`), a small SHA-256, key capture through `platform/keys_sdl.h` (shared with the game). No UPDATE yet (`updater.inc` stubs) | S: the updater (download the next AppImage) |
 | Installer (`CrashSetup`, `launcher/installer*.inc`, `tools/setup.py`, `tools/make_installer.py`) | LZMS payload inside a Windows EXE, Start menu / desktop shortcuts, `CrashDlss.dll` only on RTX | done: `CrashSetup-<tag>-x86_64.AppImage` (`tools/make_appimage.py`) with the same screens; payload = the AppImage's `payload/` + `.crashrecomp_payload` index (`installer_payload.inc`), setup.py in its own process group (CANCEL = `kill(-pgid)`), `.desktop` shortcuts to the launcher (desktop + applications menu, "Add to Steam" there), install folder remembered in `~/.config/crashottrecomp/install_dir`, dialogs by `plat::PickFolder` + `SDL_ShowMessageBox` | none |
 | `tools/buildenv.py`, `tools/toolchain.py` | write `.cmd` scripts run with `cmd /d /c`; the portable toolchain is llvm-mingw / CMake / Ninja / Python **Windows** zips; clang path `clang.exe` | done: Linux pins in `toolchain.py` (zig, CMake, Ninja, python-build-standalone; `toolchain/bin/zig-cc` etc. wrappers with `-target x86_64-linux-gnu.2.35`); `buildenv.build_env()` / `build_commands()` instead of `.cmd`; toolchains `bundled` (zig) and `system` (PATH clang) | none |
-| `tools/run_game.py` | builds through `cmd`, runs `build\CrashOTTRecomp.exe`, `--dist` uses `dist\CrashOTTRecomp.exe` | done: `build()` through `buildenv.build_commands`, `run.toml`'s `build/CrashOTTRecomp.exe` read as `build/CrashOTTRecomp`. `vila_sem_cena` and `menu` pass | none |
+| `tools/run_game.py` | builds through `cmd`, runs `build\CrashOTTRecomp.exe`, `--dist` uses `dist\CrashOTTRecomp.exe` | done: `build()` through `buildenv.build_commands`, `run.toml`'s `build/CrashOTTRecomp.exe` read as `build/CrashOTTRecomp`. `village_no_cutscene` and `menu` pass | none |
 | `tools/assets.py`, `tools/assettool/` (asset export for modding: `audio.py export` / `videos`) | `build_assettool()` runs `build.cmd` with `cmd /d /c`; `crash_assettool.exe` has `wmain` + `<windows.h>`, loads `avcodec-62.dll` with `LoadLibraryExW`, writes MP4 with `_wfopen` / `_fseeki64`, links with MSVC's `/ENTRY:wmainCRTStartup` | done: `build_assettool()` through `buildenv.build_commands`; `crash_assettool` (no `.exe`) with `main()`, `dlopen` of `thirdparty/ffmpeg/lib` in the order libavutil → libswresample → libavcodec (`RTLD_GLOBAL`, so each library's SONAME dependencies are already loaded), `fopen` / `fseeko`; `audio.py export` converts all 41,550 sounds | S: `bik2mp4` (videos) and the Windows build after the change not checked yet |
 | `tools/make_dist.py`, `make_release.py`, `check_game_files.py`, `perf/*` | `CrashOTTRecomp.exe` and `.dll` lists (FFmpeg, DXC, FSR, DLSS, vulkan_layers), `perf/bench.py` uses Win32 APIs | `make_dist.py` done (exe without `.exe`, the `.so` files next to it, `CrashOTTDE` with `--installed`, a Linux LEIA.txt, `/proc` for the running check); `make_release.py`, `perf/*` not yet | S each |
 | Backslash paths | many tools print or join `\` paths; most go through `pathlib` and are fine | fix as found | S |
@@ -110,7 +110,7 @@ work left for Linux, not what was moved already.
 ## Build status
 
 **Windows (llvm-mingw):** builds `CrashOTTRecomp`, `CrashLauncher` and `CrashSetup`.
-`python tools/run_game.py vila_sem_cena` and `menu` pass.
+`python tools/run_game.py village_no_cutscene` and `menu` pass.
 
 **Linux, cross-compiled with zig (verified):**
 
@@ -203,7 +203,7 @@ system's libstdc++.so.6 and only its C interface is crossed. Traps found on the 
   isn't ASCII, `libnvidia-ngx-dlss.so.*` is copied (when changed) to `~/.cache/crashottrecomp-ngx` (or
   `$XDG_RUNTIME_DIR` / `/tmp`, the first ASCII one) and that folder is NGX's. The data folder may have
   any name.
-Checked on an RTX 5080 (driver 615.78): `vila_sem_cena` with DLSS Quality (854x480 -> 1280x720), 21,393
+Checked on an RTX 5080 (driver 615.78): `village_no_cutscene` with DLSS Quality (854x480 -> 1280x720), 21,393
 frames upscaled, 0 failed, ~490 fps; the launcher's probe says available and offers DLSS; the AppImage
 installer's GPU check installs the two files.
 

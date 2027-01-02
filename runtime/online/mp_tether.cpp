@@ -6,6 +6,7 @@
 #include "../settings/menu_art.h"
 #include "../settings/settings.h"
 #include "../settings/skip_cinematics.h"
+#include "../settings/ui_text.h"
 
 #include <atomic>
 #include <cmath>
@@ -26,7 +27,7 @@ namespace mp::tether
         constexpr float TELEPORT_OFFSET = 2.0f;  // units: where the client's player lands, beside the host's
 
         // Language: 0 English, 1 Portuguese, 2 Spanish (the game's own languages, settings.h).
-        std::atomic<int> g_lang{ 0 };
+        std::atomic<settings::UiLanguage> g_lang{ settings::UiLanguage::English };  // the texts (settings::Tr)
         // What the render thread draws: 0 nothing, 1 the client's VUELVE, 2 the host's notice.
         std::atomic<int> g_mode{ 0 };
         std::atomic<uint32_t> g_remainingMs{ 0 };  // client: the countdown left, in game ms
@@ -45,24 +46,10 @@ namespace mp::tether
 
         void SetLanguage()
         {
-            std::string lang = settings::Get().language;
-            int value = 0;
-            if (lang.rfind("pt", 0) == 0 || lang.rfind("portug", 0) == 0)
-                value = 1;
-            else if (lang.rfind("es", 0) == 0 || lang.rfind("spanish", 0) == 0)
-                value = 2;
-            g_lang.store(value);
+            g_lang.store(settings::UiLanguageOf(settings::Get().language));
         }
 
-        const char* T3(const char* en, const char* pt, const char* es)
-        {
-            switch (g_lang.load())
-            {
-            case 1: return pt;
-            case 2: return es;
-            default: return en;
-            }
-        }
+        const char* UiTr(const settings::UiText& text) { return settings::Tr(text, g_lang.load()); }
 
         void Send(uint8_t state)
         {
@@ -220,11 +207,11 @@ namespace mp::tether
         unsigned seconds = unsigned((left + 999) / 1000);
 
         std::string title = mode == 1
-            ? T3("COME BACK", "VOLTA", "VUELVE")
-            : T3("YOUR PARTNER IS FAR AWAY", "SEU COMPANHEIRO ESTA LONGE", "TU COMPAÑERO ESTA LEJOS");
+            ? UiTr({ "COME BACK", "VOLTA", "REVIENS", "ZURÜCK ZU DIR", "VUELVE", "TORNA", "KOM TERUG" })
+            : UiTr({ "YOUR PARTNER IS FAR AWAY", "SEU COMPANHEIRO ESTA LONGE", "TON PARTENAIRE EST LOIN", "DEIN PARTNER IST WEIT WEG", "TU COMPAÑERO ESTA LEJOS", "IL TUO COMPAGNO È LONTANO", "JE MAATJE IS VER WEG" });
         std::string hint = mode == 1
-            ? T3("Go back to your partner", "Volte para o seu companheiro", "Vuelve junto a tu compañero")
-            : T3("Brought back to you in", "Trazido de volta para perto de você em", "Lo llevamos de vuelta a tu lado en");
+            ? UiTr({ "Go back to your partner", "Volte para o seu companheiro", "Retourne auprès de ton partenaire", "Geh zurück zu deinem Partner", "Vuelve junto a tu compañero", "Torna dal tuo compagno", "Ga terug naar je maatje" })
+            : UiTr({ "Brought back to you in", "Trazido de volta para perto de você em", "Ramené vers toi dans", "Zu dir zurückgebracht in", "Te lo llevamos de vuelta en", "Ti riportiamo da te tra", "We brengen je terug bij je maatje over" });
         std::string count = std::to_string(seconds) + " s";
 
         float scale = std::fmin(float(width) / 1280.0f, float(height) / 720.0f);

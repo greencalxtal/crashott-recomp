@@ -18,7 +18,7 @@
   `_CxxThrowException` come from ucrtbase (`api-ms-win-crt-private`). No Streamline needed.
 - XenonRecomp under llvm-mingw needs `-include cstdlib` (its `fmt` uses `malloc` without the header) and
   emits a byte-identical `generated/ppc`. FSR (DLLs loaded at run time) and FFmpeg (DLLs) needed nothing.
-- Measured 2026-10-23 (5700X): clean build 46 s (mingw) vs 50 s (clang-cl); `desempenho_vila_direto`
+- Measured 2026-10-23 (5700X): clean build 46 s (mingw) vs 50 s (clang-cl); `performance_village_direct`
   ~190-200 fps vs ~177-180 fps.
 
 ## XenonRecomp config (`config/Crash.toml`)

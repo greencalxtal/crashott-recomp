@@ -1,4 +1,4 @@
--- Profile barra_de_luz (config/run.toml, kernel/pad_lights.h): Crash is knocked out (the light bar blinks
+-- Profile light_bar (config/run.toml, kernel/pad_lights.h): Crash is knocked out (the light bar blinks
 -- red) and comes back; then a Spike is spawned (NIS_20, its L1_E1 spot; the level pre-spawns its
 -- template) and put in front of Crash; the profile's X stuns it (CRASH_DEV_ONE_HIT_TITANS) and B jacks it
 -- (the titan's colour), START pauses (breathing).

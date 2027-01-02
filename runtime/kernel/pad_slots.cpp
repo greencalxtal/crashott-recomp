@@ -633,7 +633,7 @@ namespace input::slots
     {
         int failures = 0;
         auto check = [&](const char* what, bool ok) {
-            printf("%-64s %s\n", what, ok ? "ok" : "FALHOU");
+            printf("%-64s %s\n", what, ok ? "ok" : "FAILED");
             failures += !ok;
         };
         auto pad = [](uint16_t buttons) {
@@ -771,7 +771,7 @@ namespace input::slots
             step(b, now, &idle, nullptr, autoChoices, &idle);
             check("back to auto: the keyboard returns to P1", b.KeyboardPlayer() == 0 && b.KeyboardOnly() < 0);
         }
-        printf("%s\n", failures ? "FALHOU" : "tudo ok");
+        printf("%s\n", failures ? "FAILED" : "all ok");
         return failures != 0;
     }
 }

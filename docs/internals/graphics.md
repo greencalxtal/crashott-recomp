@@ -1,7 +1,7 @@
 # Graphics
 
-Test profiles: `iluminacao`, `iluminacao_tela`,
-`configuracoes_resolucao`, plus `CRASH_SETTINGS` overrides on `primeiro_slot_load` / `fase_direta`.
+Test profiles: `lighting`, `lighting_screen`,
+`settings_resolution`, plus `CRASH_SETTINGS` overrides on `first_slot_load` / `direct_level`.
 
 ## Renderer facts (`runtime/gpu/`)
 

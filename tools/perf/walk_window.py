@@ -1,9 +1,9 @@
-"""FPS of the gameplay part of a desempenho_vila run: by default the first 20 s after the village
+"""FPS of the gameplay part of a performance_village run: by default the first 20 s after the village
 becomes playable (frontend node 638 in the log, + 2 s), where every version is at the same place;
 --fim: the last 15 s (the walk drifts a little with the frame rate, since the game moves Crash by
 real time, so the end of the walk can look at a different part of the village in a slower build).
 
-    python tools/perf/walk_window.py [--fim] <nome> [<nome> ...]   (build/desempenho/<nome>.json)
+    python tools/perf/walk_window.py [--fim] <nome> [<nome> ...]   (build/performance/<nome>.json)
 """
 import csv
 import json
@@ -25,7 +25,7 @@ def gameplay_start(run):
 
 
 def walk(name, end_part=False, seconds=None):
-    result = json.load(open(ROOT / "build" / "desempenho" / f"{name}.json", encoding="utf-8"))
+    result = json.load(open(ROOT / "build" / "performance" / f"{name}.json", encoding="utf-8"))
     run = Path(result["run_dir"])
     rows = [(float(r["ms"]), float(r["input_s"])) for r in csv.DictReader(open(run / "frametimes.csv"))]
     end = rows[-1][1]

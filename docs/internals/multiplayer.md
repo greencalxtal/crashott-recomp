@@ -34,10 +34,10 @@ opened from the main menu's MULTIPLAYER** ("Lobby" below); with it off no hook c
 | `CRASH_MP_TEST=<file>` | the in-game test director (`online-testing.md`) |
 
 Profiles (`test = false`): `mp_stream_vanilla`, `mp_stream_union`, `mp_stream_all`, `mp_host` + `mp_client`
-(run together; windows side by side through `CRASH_RESTART_WINDOW`), `mp_tres_crash`, `mp_m2_host` + `mp_m2_client`,
+(run together; windows side by side through `CRASH_RESTART_WINDOW`), `mp_three_crash`, `mp_m2_host` + `mp_m2_client`,
 `mp_m3_host` + `mp_m3_client` (both players in the first fight, client with its own AI and objectives),
-`mp4_host` + `mp4_c1` + `mp4_c2` + `mp4_c3` (4 machines, windows in the screen's quadrants), `mp_tres_crash` (4 players
-on one machine, controllers 0-3), `mp_oito_crash` (8 players on one machine, P5-P8 on our controllers 4-7), `mp_marionete`, `mp_lobby_host` + `mp_lobby_c1` + `mp_lobby_c2` (the lobby through
+`mp4_host` + `mp4_c1` + `mp4_c2` + `mp4_c3` (4 machines, windows in the screen's quadrants), `mp_three_crash` (4 players
+on one machine, controllers 0-3), `mp_eight_crash` (8 players on one machine, P5-P8 on our controllers 4-7), `mp_puppet`, `mp_lobby_host` + `mp_lobby_c1` + `mp_lobby_c2` (the lobby through
 the menus: host, a client from the LAN list, one by code), `mp_lobby_host_new` (the host's NEW GAME to the HUB).
 
 ## Level streaming (the user's must-have question)
@@ -210,7 +210,7 @@ spawned and every native player path (camera, backpack, damage, triggers) alread
   Up to 5 colours = more palettes (recoloured at load, as `settings/snipe_colors.cpp` does) chosen the same way.
 - Tried and dropped: a non-player Crash puppet through the `Cheerleader` class (what the cinematics use for
   Cortex / Tiny / N. Gin): its bank only has the Cortex / NGin / Tiny subtypes, so subtype `Crash` crashes in
-  `sub_82389720` (`mp_marionete`). A real puppet needs a new actor template (M3).
+  `sub_82389720` (`mp_puppet`). A real puppet needs a new actor template (M3).
 - Limits of the first route: 2 players; the third and fourth are native Crashes too ("4 players" below).
 
 ## 4 players
@@ -240,14 +240,14 @@ arrays). So up to 4 players, all native Crashes, no puppets:
   through the binding) was theirs: on the other machines they walked but never jumped nor attacked (no hits, no
   mojo plants broken), while their own machine (where they are player 1) showed it all. Now each is registered
   with its own device (2 / 3, or ours for 5-8); the actor is the Crash - 0x40 (its +156 is set after vf06).
-  `mp_p3_botoes` (local, 3 players): P3 attacks and jumps on its own buttons; `mp_p3_ataque`: P3 breaks the
+  `mp_p3_buttons` (local, 3 players): P3 attacks and jumps on its own buttons; `mp_p3_attack`: P3 breaks the
   village's mojo plants (`CRASH_DEV_DAMAGE_DEBUG` names each damage's attacker).
-- **Breakables** (`mp_planta_host` + `mp_planta_c`): a mojo plant's hitpoints go 1 -> 0 -> 1 (broken, then its
+- **Breakables** (`mp_plant_host` + `mp_plant_c`): a mojo plant's hitpoints go 1 -> 0 -> 1 (broken, then its
   stump) within a frame, so the host's 30 Hz records never carried the 0, and a client drops its own hits on what
   the host mirrors: the plants a client hit broke on the host only. The host keeps a broken actor's record at 0
   for 1.5 s (`brokenUntil`, set in the AdjustHitpoints hook when the hitpoints reach 0); a client applies that 0
   once per break (`brokenAt`), so the stump is not broken again.
-- **Hits count where the attacker plays** (lobby version 9, `mp_planta3_host` + `mp_planta3_c`): a client's hits used
+- **Hits count where the attacker plays** (lobby version 9, `mp_plant3_host` + `mp_plant3_c`): a client's hits used
   to be made again by its copy on the host, where its pad and steering put it, a little off: the copy hit what the
   player missed there or missed what it hit (the host saw a plant break and the client neither the break nor the
   mojo; players 3+ never broke the big mojo plant by the ice). Now a client's own player's damage to an actor the
@@ -256,8 +256,8 @@ arrays). So up to 4 players, all native Crashes, no puppets:
   `ApplyHits`, dealt by that player's copy); on the host a remote player's copy deals no damage to non-players. The
   client keeps the hitpoints it took for 0.7 s (`predictedUntil`) and a break it made is its `brokenAt`; the host's
   0 finds an actor's damageable through its behaviour controller (`FindDamageable`), not only one the client hit.
-- **Breakables' stages** (lobby version 10; `dev_planta_grande`, `mp_plantagrande_host` + `_c`,
-  `mp_plantagrande3_host` + `_p2` + `_p3`, `mp_plantagrande3_salva`): a mojo plant goes 1 -> 0 -> 1 on every hit
+- **Breakables' stages** (lobby version 10; `dev_plant_big`, `mp_bigplant_host` + `_c`,
+  `mp_bigplant3_host` + `_p2` + `_p3`, `mp_bigplant3_save`): a mojo plant goes 1 -> 0 -> 1 on every hit
   that lands, big or small (`CRASH_DEV_DAMAGE_DEBUG` logs each change): at 0 the hit handler (`sub_82113470`)
   sends the damage result (type 8, kind 4: `sub_82093BE0`, `sub_82090268`) and the plant's `BreakableBase` takes
   its next stage (`sub_8214FF10`: the hitpoints back at 1, mojo spawned; a small plant's stump). Each stage sets
@@ -271,7 +271,7 @@ arrays). So up to 4 players, all native Crashes, no puppets:
   STAGE came for `ZERO_WAIT_MS`, and after a landed stage the records wait `PREDICTED_MS` (their 1, written first,
   left a plant a stage behind).
 - **Characters through their physics, nothing else by transform** (lobby version 11; `mp_m3_host` + `mp_m3_client`,
-  `mp_pula_host` + `mp_pula_c`): writing the host's matrix only moved an enemy's picture: its physics keeps its own
+  `mp_jump_host` + `mp_jump_c`): writing the host's matrix only moved an enemy's picture: its physics keeps its own
   position and puts it back every frame, so on a client the AI, its hits, the hits on it and its accessories stayed
   where the local AI had taken it (up to 15 units off before the write in `mp_m3_client`). A character more than
   0.75 (`CRASH_MP_CHARACTER_SNAP`) off the host's record now goes there through its physics (`TeleportPhysics`: a
@@ -328,7 +328,7 @@ arrays). So up to 4 players, all native Crashes, no puppets:
   `WhumpaE1ResetVolumeN` -> `WhumpaE1ResetLocatorN`; current action at 0x824A7DC8, its 4x4 matrix from
   `sub_8220F1A0`, position at +48; `sub_8220D6F8` is the game's reset of a lone player there). Before the first
   one, behind the on-foot teammate with the lowest slot. Behind the teammate always, the host came back at the
-  level's start beside a player who had stayed there (`mp_ponto_volta`: dies in volume 3, back at locator 3).
+  level's start beside a player who had stayed there (`mp_turn_point`: dies in volume 3, back at locator 3).
 - **Players' hitpoints are the host's**: player records carry hitpoints as a fraction of the maximum (P1/P2
   start at the game's 30, P3/P4 at the template's 90: they get P1's maximum; machines may differ with the
   upgrades); the client drops its own hits on players and applies the host's fraction through
@@ -346,7 +346,7 @@ arrays). So up to 4 players, all native Crashes, no puppets:
   `CCameraManager`, manager 4, `sub_821B2830`, and removes it, `sub_821B2950`; +0x3C bit 0x40 = registered,
   +0x38 its id). Every Crash has one, so all 4 machines showed the same view framing the whole group (the
   shared co-op camera). Online the remote players' interests are taken out every frame (a show turns them
-  back on): each window follows its own player. Local co-op (`mp_tres_crash`) keeps the shared camera.
+  back on): each window follows its own player. Local co-op (`mp_three_crash`) keeps the shared camera.
 - **Fewer corrections**: player 1 is in play 500 ms after the level shows it and P2-P4 300 ms after being
   shown (their transform holds the parking place, 57.4 45.5 -52.1, until then; a client snapped its P2 there
   and back); no correction for a knocked-out player or one just back; moving within 1.6 of another player
@@ -407,7 +407,7 @@ sized by them (pads, positions, snaps, hitpoints, camera interests, knock-outs),
 - Knock-out / revive, hitpoints (players 3-8 get player 1's maximum), leash, `CorrectRemotePlayers`, `Gather`
   after a cutscene, `RemovePlayer` and the camera interests loop over the 8.
 - **Colours**: slots 5-8 come from `mp-colors` (its own branch); here they are orange like slot 1.
-- Seen: `mp_oito_crash` (one machine): the 8 Crashes on foot next to P1, P5-P8 each walking its own way on
+- Seen: `mp_eight_crash` (one machine): the 8 Crashes on foot next to P1, P5-P8 each walking its own way on
   controllers 4-7, no crash in 30 s, AI targets turning (player 5 in, then 6, 7...). Five machines (`mp4_host` +
   `mp4_c1..c3` + a fourth client, `--set env={..., CRASH_MP_PLAYERS = "5", CRASH_MP_SLOT = "4" ...}`, windows 3 + 2):
   every machine with the 5 Crashes, slot 5 walking on its machine and in the same place on the host and client 1
@@ -549,7 +549,7 @@ PURPLE, BLUE, CYAN, GREEN, YELLOW, BROWN, WHITE (the jacked palette, P2's pale f
   jeans and the shoes are outside it) go to the colour's hue (their spread around 25 degrees scaled), saturation times a factor, and value through `vMin + (vMax - vMin) * v^gamma`. Black (value
   0.03-0.30, a little blue, saturation 0.22), gray (saturation 0.08) and brown (value up to 0.56) come from the
   value curve, not the hue; the curve keeps the light-to-dark order of the palette, so the fur keeps its
-  volume. The recipes are a table at the top of `mp_colors.cpp`. Seen (`mp_cores`): all 12 on 4 players at the
+  volume. The recipes are a table at the top of `mp_colors.cpp`. Seen (`mp_colors`): all 12 on 4 players at the
   village, skin, jeans and shoes untouched; WHITE is P2's whole look (pale fur, green shorts). Left: the tufts on
   top of the head stay dark brown (outside the hue / saturation test). `FixLooks` (`mp_net.cpp`) paints once per
   drawable and again when its slot's colour changes; the original jacked pointer goes back before the
@@ -589,7 +589,7 @@ PURPLE, BLUE, CYAN, GREEN, YELLOW, BROWN, WHITE (the jacked palette, P2's pale f
   client: from the roster), so every machine paints every slot the same; 12 colours >= 8 slots
   (`colors::MAX_SLOTS`), so there is always a free one.
 - **Tests**: `CRASH_MP_COLORS=<id>,...` gives the slots their colours without a lobby, `CRASH_MP_COLORS_EVERY=<ms>`
-  moves them along the list (profile `mp_cores`: the 12 colours on 4 local players, 3 screenshots).
+  moves them along the list (profile `mp_colors`: the 12 colours on 4 local players, 3 screenshots).
 
 - **Each player's skin** (`online/mp_skins.cpp`, lobby protocol 7): the game has one skin, the current
   template hash (0x824A8270): a level load loads its template, every `CActionSpawnPlayer` keeps it (+8, set by
@@ -616,7 +616,7 @@ PURPLE, BLUE, CYAN, GREEN, YELLOW, BROWN, WHITE (the jacked palette, P2's pale f
   ExitConfirmed / ExitBack go to its HUB as usual and the lobby opens again; a client's go to the wait instead
   (exit 91 with the SETTINGS marker), wearing the skin through the frontend's `SelectSkin` (the menus' scene
   loads as a level, so `dev::skins::Select` is told to). The skin then goes to the others in PING / ROSTER.
-  `mp_skin_cor` (host), `mp_skin_cor_c` (a client, with `mp_lobby_host_new`), `mp_skin_toque_c` (the same by clicks).
+  `mp_skin_color` (host), `mp_skin_color_c` (a client, with `mp_lobby_host_new`), `mp_skin_touch_c` (the same by clicks).
 
 ## Internet (no server of ours)
 
@@ -720,10 +720,10 @@ PURPLE, BLUE, CYAN, GREEN, YELLOW, BROWN, WHITE (the jacked palette, P2's pale f
   late) and GameRunning's exits to the cutscenes (657-748, the conditions give 638 the exit to the cutscene
   itself, e.g. "node 638 exit 657"; not the jacking one). A client says where it waits in its PING, the host
   lets everybody go with the roster (`go`), at most 45 s at a level's start and 10 s in it; a member quiet for
-  3 s is not waited for. Seen (`mp_cine_host` + `mp_cine_c1` + `mp_cine_c2`): the host waits 1.8 s at 630 for
+  3 s is not waited for. Seen (`mp_cinematic_host` + `mp_cinematic_c1` + `mp_cinematic_c2`): the host waits 1.8 s at 630 for
   the two clients, then the three start NIS01 together and stand at the same places after the host's skip.
 - Test: `mp_quit_host` + `mp_quit_c` + `mp_quit_c2` (three windows, the code client quits by its menu, the host
-  leaves, then closes the session); `mp_tres_sair` (local, 3 players, EXIT LEVEL to the HUB).
+  leaves, then closes the session); `mp_three_exit` (local, 3 players, EXIT LEVEL to the HUB).
 
 ## Characters driven by another machine
 
@@ -881,8 +881,8 @@ difference. Checked on one PC with scripted pads, 60-90 ms and 2 % loss each way
   copies, and restore only bit 6 after the cull pass so the camera-dependent cull flag does not leak into sim state.
   Verified with `sim_a`/`sim_b` (per-player views) + `tools/sim_compare.py`: 39917 steps (~665 s), no rand/actor-set
   diff, no actor ever differed.
-- **Fixed (2026-12-29): desync intermitente por loader hold.** Causa: el wait de GPU (`sub_8226D968`/`sub_8226C958`) giraba sin `StepBlocked` mientras los loaders estaban bloqueados; el timeout de 2 s (reloj de pared) los soltaba dentro del step. Fix: `StepBlocked("d3d fence/stall")` en esos hooks; además checksum lockstep reforzado a 64-bit (`CLS2`) para detectar desync real. Verificado `net_host/net_join` local: 10428 pasos (174 s), 0 stalls, 0 diffs, checksums iguales.
-- Also open: solo 2 copias en 1 PC con pads scriptados; no menú/lobby, no HUD por jugador, pausa/cutscenes no revisadas; no resync tras diferencia; cualquier otro spin sin `StepBlocked` caería al fallback de 2 s.
+- **Fixed (2026-12-29): intermittent desync from loader hold.** Cause: the GPU wait (`sub_8226D968`/`sub_8226C958`) spun without `StepBlocked` while the loaders were blocked; the 2 s timeout (wall clock) released them inside the step. Fix: `StepBlocked("d3d fence/stall")` in those hooks; also the lockstep checksum was raised to 64-bit (`CLS2`) to detect real desync. Verified `net_host/net_join` locally: 10428 steps (174 s), 0 stalls, 0 diffs, equal checksums.
+- Also open: only 2 copies on 1 PC with scripted pads; no menu/lobby, no per-player HUD, pause/cutscenes not reviewed; no resync after a difference; any other spin without `StepBlocked` would fall back to the 2 s timeout.
 
 **Own game camera per player** (wanted: what the port did before; not built):
 - `CCameraManager` (manager 4) keeps camera actors in four fixed slots (+420, end pointer +436); a level has one:

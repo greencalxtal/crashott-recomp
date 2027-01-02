@@ -108,7 +108,7 @@ def toolchain_kind():
     """"bundled" (toolchain\\, the default) or "msvc": CRASH_TOOLCHAIN, else [build] toolchain."""
     kind = os.environ.get("CRASH_TOOLCHAIN") or local().get("build", {}).get("toolchain") or "bundled"
     if kind not in TOOLCHAINS:
-        raise SystemExit(f"toolchain desconhecida: {kind} (use {' ou '.join(TOOLCHAINS)})")
+        raise SystemExit(f"unknown toolchain: {kind} (use {' ou '.join(TOOLCHAINS)})")
     return kind
 
 

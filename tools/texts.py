@@ -282,7 +282,7 @@ def cmd_build(args):
         target.write_bytes(bytes(data))
         print(f"  -> {target}")
     if not changed_files:
-        print("nenhum texto mudou; nada foi gerado")
+        print("no text changed; nothing generated")
     else:
         print(f"mod '{args.mod}' ready: {len(edits)} package(s) in {out_root}")
     return 0
@@ -368,7 +368,7 @@ def cmd_lang_init(args):
     for bible, variants in sorted(base_texts(found, args.base).items()):
         path = out / f"{bible}.txt"
         if path.exists():
-            print(f"{path} já existe; mantido")
+            print(f"{path} already exists; kept")
             continue
         order, common, sections = pack_layout(variants, parsed)
         lines = [f"# {bible}: texts of language pack '{args.id}' (base {args.base}, {LANGUAGE_NAMES.get(args.base, '?')}).",
@@ -470,11 +470,11 @@ def cmd_lang_check(args):
                     long_lines.append((len(text) / max(1, len(english)), f"{where}: {len(english)} -> {len(text)} caracteres"))
 
     for p in problems:
-        print("ERRO  " + p)
+        print("ERROR  " + p)
     for w in warnings[:args.max_warnings]:
-        print("aviso " + w)
+        print("warning " + w)
     if len(warnings) > args.max_warnings:
-        print(f"aviso ... e mais {len(warnings) - args.max_warnings} aviso(s)")
+        print(f"warning ... and {len(warnings) - args.max_warnings} more warning(s)")
     if args.long:
         print("Short texts that got much longer (check on screen):")
         for _ratio, line in sorted(long_lines, reverse=True)[:args.long]:

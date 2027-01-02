@@ -190,7 +190,7 @@ def main():
     ghz = None
     lines = []
     total_cycles = sum(totals.values()) or sum(t["cycles"] for t in per_thread.values())
-    lines.append(f"duração {duration:.1f} s, {sum(t['samples'] for t in per_thread.values())} amostras, "
+    lines.append(f"duration {duration:.1f} s, {sum(t['samples'] for t in per_thread.values())} samples, "
                  f"{len(per_thread)} threads with samples" if duration else "")
     order = sorted(per_thread.items(), key=lambda kv: -totals.get(kv[0], kv[1]["cycles"]))
     # Approximate cores: cycles / (duration * nominal clock). The 5700X here runs ~4.4-4.6 GHz.

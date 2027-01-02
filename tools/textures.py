@@ -308,7 +308,7 @@ def package_items(key, data):
         try:
             img = open_stored(base, base_row["kind"])
         except Exception as e:  # noqa: BLE001
-            print(f"AVISO: {key} {owner.name()}: {e}")
+            print(f"WARNING: {key} {owner.name()}: {e}")
             continue
         use = {"package": key, "name": owner.name(), "owner": "texture", "images": [r for r, _p in rows]}
         yield "image:" + pixel_key(img), "textura", owner.name(), use, img
@@ -452,7 +452,7 @@ def assign_paths(contents):
 def write_index_csv(table):
     with open(INDEX_CSV, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow(["arquivo", "tipo", "largura", "altura", "mips", "formato", "usos", "versoes", "nomes", "pacotes"])
+        w.writerow(["file", "kind", "width", "height", "mips", "format", "uses", "versions", "names", "packages"])
         for rel, e in sorted(table["files"].items()):
             names = sorted({u["name"] for u in e["uses"]}, key=str.lower)
             packages = sorted({assets.readable(*u["package"].split("/", 1)) for u in e["uses"]}, key=str.lower)
@@ -513,7 +513,7 @@ def cmd_export(_args):
     print(f"{images} textures/sprites in {len(by_package)} packages ({levels} images counting mips and tiles) -> "
           f"{len(table['files'])} files ({', '.join(f'{n} {k}' for k, n in sorted(kinds.items()))}; "
           f"{variants} copies of the same image in another format merged); {written} written; "
-          f"índice: {INDEX_CSV.relative_to(ROOT)}")
+          f"index: {INDEX_CSV.relative_to(ROOT)}")
     if extra:
         print(f"WARNING: {len(extra)} PNG in {TEXTURES.relative_to(ROOT)} not in the index (from an export "
               f"anterior?), ex.: {extra[0].relative_to(TEXTURES)}")
@@ -851,7 +851,7 @@ def collect_edits(table):
         if e["type"] == "sprite":
             new = img.convert("RGBA")
             if new.size != (e["width"], e["height"]):
-                print(f"AVISO: {rel}: {new.size[0]}x{new.size[1]}, o sprite é {e['width']}x{e['height']}; "
+                print(f"WARNING: {rel}: {new.size[0]}x{new.size[1]}, the sprite is {e['width']}x{e['height']}; "
                       "redimensionando")
                 new = new.resize((e["width"], e["height"]), Image.Resampling.LANCZOS)
             for use in e["uses"]:
@@ -896,7 +896,7 @@ def cmd_build(args):
         return 1
     mod = Path(args.mods_dir) / args.mod
     SOURCES[:] = [Path(x) for x in (args.src or [])] + [mod / "textures"]
-    print("procurando imagens editadas em: " + ", ".join(str(x) for x in SOURCES))
+    print("looking for edited images in: " + ", ".join(str(x) for x in SOURCES))
     edits, palettes, files = collect_edits(table)
     if not edits:
         print("no edited image (copy from private/assets/textures, same path, and edit)")

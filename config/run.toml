@@ -1,7 +1,7 @@
 # Run and test control of CrashOTT Recomp.
-# Lido por tools/run_game.py:
+# Read by tools/run_game.py:
 #
-#  python tools\run_game.py jogar          (builds and opens the game with your saves, dist\userdata)
+#  python tools\run_game.py play          (builds and opens the game with your saves, dist\userdata)
 #   python tools\run_game.py boot           (runs a profile and checks the result)
 #  python tools\run_game.py boot --dist    (the same with dist\CrashOTTRecomp.exe, as the player opens it)
 #  python tools\run_game.py --all          (runs every profile with test = true; takes long)
@@ -10,19 +10,19 @@
 #
 # Relative paths are relative to the project folder (CrashOTTRecomp).
 # Every test runs on a copy of tests/userdata_base (fixed saves and settings.toml); only the
-# jogar profile uses your real userdata (dist/userdata).
+# play profile uses your real userdata (dist/userdata).
 #
-# Profiles recorded while playing (F5 in any run, or the gravar profile) go to
+# Profiles recorded while playing (F5 in any run, or the record profile) go to
 # config/recorded/<name>.toml, one per file, and are listed here like the others (--list).
 #
 # Tests no longer depend on the clock to get past intros and menus: boot = "..." goes straight
 # into the level or save through the game's own code, and buttons are anchored to events (["@gameplay_ready"]).
 
 [paths]
-exe = "build/CrashOTTRecomp.exe"             # o exe compilado (--dist usa dist/CrashOTTRecomp.exe)
+exe = "build/CrashOTTRecomp.exe"             # the compiled exe (--dist uses dist/CrashOTTRecomp.exe)
 game = ""                                 # your copy of the game (read only); empty = config/local.toml or [paths] game from dist/userdata/settings.toml (tools/buildenv.py)
 mods = "dist/mods"                        # the game's mods (the same folder dist\CrashOTTRecomp.exe uses)
-userdata = "dist/userdata"                # your real saves and options: only the jogar profile (userdata_mode = "shared") uses them
+userdata = "dist/userdata"                # your real saves and options: only the play profile (userdata_mode = "shared") uses them
 test_userdata = "tests/userdata_base"     # fixed test base (saves + settings.toml); each run uses a copy of it
 test_shadercache = "tests/shadercache"    # the tests' shader cache (new shaders from each run go in here)
 languages = "languages"                   # language packs (source; make_dist copies them to dist\languages)
@@ -43,12 +43,15 @@ target = "CrashOTTRecomp"
 timeout = 0            # seconds until the watchdog ends the game (0 = no limit)
 audio = true           # false = no audio device is opened (CRASH_NOAUDIO)
 render = true          # false = no window/rendering (CRASH_NO_RENDER)
+# Linux: "offscreen" = rendered but with no window, no focus, no real gamepads and no audio output;
+# "window" = on the desktop (or --show). Ignored on Windows and tools/proton_game.py.
+display = "offscreen"
 symbols = true         # function names (RTTI) in crash messages
 # fps_limit = 60 (per profile): the run's FPS limit; the test base runs unlimited, and menu
 # tests lock to 60 because at hundreds of fps the menus drop the script's button presses.
 # "copy" (the default): the run folder gets a copy of tests/userdata_base (saves and
 # settings.toml) and of the tests' shader cache; the test may overwrite slots and options without
-# touching the base or your saves. "shared": your real userdata (only the jogar profile).
+# touching the base or your saves. "shared": your real userdata (only the play profile).
 userdata_mode = "copy"
 screenshots = []       # frame numbers (VdSwap) at which to save a screenshot
 audio_dump = false     # records the mix into audio.wav in the run folder
@@ -78,21 +81,23 @@ input = []
 env = {}               # extra variables, e.g. { CRASH_GPU_TRACE = "1" }
 # Performance overlay: true = full (frame, input clock, FPS, frame time, resolution,
 # profile and last button), false = the mode in settings.toml, or "off" | "fps" | "frametime" | "full".
-# F1 troca o modo, F2 marca o quadro (marks.txt), F12 tira um print.
+# F1 switches the mode, F2 marks the frame (marks.txt), F12 takes a screenshot.
 overlay = true
 screenshot_overlay = false   # true = the overlay also shows in screenshots
 record_input = false   # true = starts recording (as F5) at boot; the profile goes to config/recorded
 perf_from_frame = 0    # frame time statistics (summary/result.json/expect) from this frame on
 # Optional performance checks in expect: min_fps, max_frame_ms_p99, max_hitches (> 50 ms).
 
-[profiles.jogar]
+[profiles.play]
 description = "Opens the game to play, with no time limit and with your saves"
+display = "window"
 test = false
 userdata_mode = "shared"   # the only profile that uses your real userdata
 expect = { exit = ["ok"] }
 
-[profiles.gravar]
+[profiles.record]
 description = "Play on a copy of the saves, recording the controller from boot (F5 or closing the window saves the profile to config/recorded)"
+display = "window"
 test = false
 userdata_mode = "copy"
 record_input = true
@@ -152,7 +157,7 @@ boot = "load:1:hub"
 input = [["@hub"], [3, "SHOT"]]
 expect = { exit = ["timeout"], events = ["main_menu", "hub", "boot_done"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['XamContentCreateEx\(.*\(opened\)'] }
 
-[profiles.load_pelos_menus]
+[profiles.load_via_menus]
 description = "End to end through the interface: LOAD GAME with buttons only (DOWN, A, slot 1, CONTINUE, Y) up to the level, each button anchored to the screen it lands on"
 fps_limit = 60
 test = true
@@ -171,7 +176,7 @@ input = [
 ]
 expect = { exit = ["timeout"], events = ["main_menu", "save_slots", "load_complete", "hub", "level_start", "gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['XamContentCreateEx\(.*\(opened\)'] }
 
-[profiles.primeira_fase]
+[profiles.first_level]
 description = "End to end through the interface: NEW GAME (name, NORMAL, slot 1 overwritten) by the menu autopilot, opening cutscene and the village"
 fps_limit = 60
 test = true
@@ -186,7 +191,7 @@ env = { CRASH_MENU_AUTOPILOT = "newgame" }
 input = [["@cinematic"], [5, "SHOT"], ["@gameplay_ready"], [1, "SHOT"], [2, "LS", 0, 1, 2], [4.5, "SHOT"]]
 expect = { exit = ["timeout"], events = ["main_menu", "level_start", "cinematic", "gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['menu autopilot: last step pressed', 'level_start .*: L1_E1'] }
 
-[profiles.primeiro_slot_load]
+[profiles.first_slot_load]
 description = "LOAD GAME on the first slot and CONTINUE STORY up to the level (episode 2) through boot load:1"
 test = true
 timeout = 90
@@ -196,7 +201,7 @@ boot = "load:1"
 input = [["@gameplay_ready"], [1, "SHOT"]]
 expect = { exit = ["timeout"], events = ["hub", "level_start", "gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['level_start .*: L1_E2'] }
 
-[profiles.fase_direta]
+[profiles.direct_level]
 description = "Direct boot into a level with no save (level:L1_E3, the level with an opening cutscene): the developers' SkipToLevel path; walks after the cutscene and pauses"
 test = true
 timeout = 90
@@ -206,7 +211,7 @@ boot = "level:L1_E3"
 input = [["@cinematic"], [2, "SHOT"], ["@gameplay_ready"], [0.5, "SHOT"], [1, "LS", 0, 1, 2.5], [4, "SHOT"], [6, "START"], [7.5, "SHOT"], [9, "START"]]
 expect = { exit = ["timeout"], events = ["level_start", "level_ready", "cinematic", "gameplay_ready", "pause"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['SkipToLevel, StartLevel 2 L1_E3'] }
 
-[profiles.vila_sem_cena]
+[profiles.village_no_cutscene]
 description = "Direct boot into L1_E1 with no save, skipping the opening cutscene (skip_cinematics): the playable village, walks and pauses"
 test = true
 timeout = 45
@@ -231,7 +236,7 @@ input = [["@gameplay_ready"], [1, "SHOT"], [3, "P2_B"], [5, "SHOT"], [8, "P2_Y"]
          [13.2, "P2_A"], [13.5, "SHOT"], [14.5, "P2_LS", -1, 0, 1.5], [16.5, "SHOT"], [17.5, "P2_START"], [18.5, "SHOT"], [19.5, "P2_START"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready", "pause"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['the game took controller 0 as player 1'] }
 
-[profiles.coop_jogadores]
+[profiles.coop_players]
 description = "Local co-op with two real controllers connected (does not run without them): SETTINGS > CONTROLS, PLAYER 1 = the second controller and PLAYER 2 = the first, with the arrows; the log shows the players swapping"
 fps_limit = 60
 test = false
@@ -248,6 +253,7 @@ expect = { exit = ["timeout"], events = ["main_menu"], log_absent = ['\[fatal\]'
 
 [profiles.coop_manual]
 description = "Co-op with real controllers, played by a person: direct boot into the L1_E1 village without the cutscene, 90 s, a screenshot every 6 s; on the second controller B joins (JOIN GAME), Y gets off the back; the log shows the players and the other controllers' buttons"
+display = "window"
 test = false
 timeout = 90
 audio = false
@@ -257,7 +263,7 @@ skip_cinematics = true
 input = [["@gameplay_ready"], [3, "SHOT"], [9, "SHOT"], [15, "SHOT"], [21, "SHOT"], [27, "SHOT"], [33, "SHOT"], [39, "SHOT"], [45, "SHOT"], [51, "SHOT"], [57, "SHOT"], [63, "SHOT"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }
 
-[profiles.iluminacao]
+[profiles.lighting]
 description = "Lighting (remaster, gpu/lighting.*): direct boot into the L1_E1 village without the cutscene, screenshots standing and walking in the same positions every run; compare with --set 'env={ CRASH_SETTINGS = \"lighting.ssao=high;lighting.gi=true;lighting.contact_shadows=true;lighting.soft_shadows=true\" }' (+ CRASH_LIGHTING_SHOW = \"split\" | \"ao\" | \"gi\" | \"shadow\")"
 test = false
 timeout = 48
@@ -268,7 +274,7 @@ skip_cinematics = true
 input = [["@gameplay_ready"], [5, "SHOT"], [5.5, "LS", 0, 1, 2], [6.5, "SHOT"], [8.5, "SHOT"], [9, "LS", 1, 0, 1.5], [11, "SHOT"], [11.5, "RS", 1, 0, 0.8], [13, "SHOT"], [13.5, "LS", 0, 1, 3], [15, "SHOT"], [17.5, "SHOT"], [18, "LS", -1, 0.3, 2.5], [21, "SHOT"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }
 
-[profiles.iluminacao_tela]
+[profiles.lighting_screen]
 description = "SETTINGS > DEFINITIVE EDITION > LIGHTING (REMASTER): turns on SSAO HIGH, indirect light 110%, contact and soft shadows with the controller, saves, does LOAD GAME, continues the story (Y in the HUB) and checks the lighting in the level"
 fps_limit = 60
 test = true
@@ -295,7 +301,7 @@ input = [
 ]
 expect = { exit = ["timeout"], events = ["main_menu", "save_slots", "hub", "gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[settings\] tab -> definitive', 'lighting\.ssao -> HIGH', 'lighting\.gi -> ON', 'lighting\.gi_intensity -> 110%', 'lighting\.contact_shadows -> ON', 'lighting\.soft_shadows -> ON', '\[settings\] saved', '\[lighting\] targets'] }
 
-[profiles.pular_cena]
+[profiles.skip_cutscene]
 description = "Skip cutscene button: boot into L1_E1, the prompt appears in the corner, goes away, comes back with B, and holding B skips the opening cutscene; the playable village and pause"
 test = true
 timeout = 45
@@ -307,7 +313,7 @@ env = { CRASH_SETTINGS = "controls.prompts=xbox", CRASH_SUBTITLE_TRACE = "1" }
 input = [["@skip_prompt"], [1, "SHOT"], [5.5, "SHOT"], [7, "B", 1.5], [7.45, "SHOT"], ["@gameplay_ready"], [0.5, "SHOT"], [1, "LS", 0, 1, 2], [4, "START"], [5.5, "SHOT"], [7, "START"]]
 expect = { exit = ["timeout"], events = ["level_start", "cinematic", "skip_prompt", "cinematic_skipped", "cinematic_done", "gameplay_ready", "pause"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['cinematic_skipped .*held, cutscene', 'subtitles\] cutscene skipped'] }
 
-[profiles.pular_cena_teclado]
+[profiles.skip_cutscene_keyboard]
 description = "Skipping a cutscene by keyboard in PT-BR: ESC icon, holding Esc skips the L1_E1 opening cutscene"
 test = true
 timeout = 45
@@ -318,7 +324,7 @@ env = { CRASH_SETTINGS = "game.language=pt-br;controls.prompts=keyboard" }
 input = [["@skip_prompt"], [1, "SHOT"], [2, "KEY_ESCAPE", 1.5], [2.45, "SHOT"], ["@gameplay_ready"], [0.5, "SHOT"], [4, "KEY_ESCAPE"], [5.5, "SHOT"], [7, "KEY_ESCAPE"]]
 expect = { exit = ["timeout"], events = ["skip_prompt", "cinematic_skipped", "cinematic_done", "gameplay_ready", "pause"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['cinematic_skipped .*held, cutscene'] }
 
-[profiles.pular_cena_ps]
+[profiles.skip_cutscene_ps]
 description = "Skipping a cutscene with PlayStation icons (the circle) and in English: L1_E3, the level's opening cutscene"
 test = true
 timeout = 90
@@ -329,7 +335,7 @@ env = { CRASH_SETTINGS = "controls.prompts=playstation" }
 input = [["@skip_prompt"], [1, "SHOT"], [2, "B", 1.5], [2.45, "SHOT"], ["@gameplay_ready"], [0.5, "SHOT"], [1, "LS", 0, 1, 2], [4, "SHOT"]]
 expect = { exit = ["timeout"], events = ["skip_prompt", "cinematic_skipped", "cinematic_done", "gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['cinematic_skipped .*held, cutscene'] }
 
-[profiles.pular_cena_fim]
+[profiles.skip_cutscene_end]
 description = "Skipping a cutscene in the last world (L5_E1, episode 18: the opening cutscene, node 1017) holding B; then, in the level, the camera sequences the game repeats (CMasterCinematicAction with the frontend at 638) get no prompt and no skip"
 test = true
 timeout = 50
@@ -340,7 +346,7 @@ env = { CRASH_SETTINGS = "controls.prompts=xbox" }
 input = [["@skip_prompt"], [1, "SHOT"], [1.5, "B", 1.2], ["@gameplay_ready"], [1, "SHOT"], [1.5, "LS", 0, 1, 2], [4, "SHOT"], [8, "B", 1.5], [9, "SHOT"]]
 expect = { exit = ["timeout"], events = ["skip_prompt", "cinematic_skipped", "cinematic_done", "gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }
 
-[profiles.pular_videos]
+[profiles.skip_videos]
 description = "Skipping the opening videos (Bink) holding B: the logos and the shadow theatre, up to the title"
 fps_limit = 60
 test = true
@@ -351,7 +357,7 @@ env = { CRASH_SETTINGS = "controls.prompts=xbox" }
 input = [["@skip_prompt#1"], [1, "SHOT"], [1.5, "B", 1.2], ["@skip_prompt#2"], [1, "SHOT"], [1.5, "B", 1.2], ["@skip_prompt#3"], [1, "SHOT"], [1.5, "B", 1.2], ["@title"], [1, "SHOT"]]
 expect = { exit = ["timeout"], events = ["skip_prompt", "video_skipped", "title"], log_absent = ['\[fatal\]', '\[crash\]'] }
 
-[profiles.video_demo_clique]
+[profiles.video_demo_click]
 description = "The demo video (title idle ~45 s) ends with a click or a touch (phones have no button): logos skipped holding B, title idle until video 4, one click"
 fps_limit = 60
 test = true
@@ -362,7 +368,7 @@ input = [["@skip_prompt#1"], [1.5, "B", 1.2], ["@skip_prompt#2"], [1.5, "B", 1.2
          ["@title"], [50, "SHOT"], [52, "CLICK", 640, 360], [56, "SHOT"]]
 expect = { exit = ["timeout"], events = ["title", "video_skipped"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['video 4 starts', 'attract video, click or tap', 'the frontend moved on|video 4 ends'] }
 
-[profiles.configuracoes]
+[profiles.settings]
 description = "SETTINGS (formerly CALIBRATION) in the menu: changes volume and anti-aliasing, goes through every tab (LB/RB), closes and does LOAD GAME"
 fps_limit = 60
 test = true
@@ -372,12 +378,12 @@ userdata_mode = "copy"
 skip_intros = true
 # Times from the main menu (@main_menu). DOWN x3, A = SETTINGS (opens the screen on the GAME tab);
 # tabs: GAME, AUDIO, VIDEO, GRAPHICS, CONTROLS, DEFINITIVE EDITION.
-# RB = ÁUDIO; LEFT x2 = volume geral 90%; RB = VÍDEO; DOWN x4 = ANTI-ALIASING; A = FXAA;
+# RB = AUDIO; LEFT x2 = general volume 90%; RB = VIDEO; DOWN x4 = ANTI-ALIASING; A = FXAA;
 # RB x3 = GRAPHICS, CONTROLS, DEFINITIVE EDITION; RB x2 = back to GAME and AUDIO;
 # B = saves and returns to the menu; DOWN, A = LOAD GAME; A on slot 1 and A on "load complete" (each on its screen).
 # Screenshots: screen open (GAME), AUDIO at 90% (and subtitles), VIDEO after FXAA, GRAPHICS,
 # CONTROLS, DEFINITIVE EDITION, AUDIO again, menu after closing and the episode menu.
-# Em PT-BR: --set 'env={CRASH_SETTINGS="game.language=pt-br"}'
+# In PT-BR: --set 'env={CRASH_SETTINGS="game.language=pt-br"}'
 input = [
     ["@main_menu"],
     [2, "DOWN"], [3, "DOWN"], [4, "DOWN"], [5, "A"],
@@ -392,7 +398,7 @@ input = [
 ]
 expect = { exit = ["timeout"], events = ["main_menu", "save_slots", "hub"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[settings\] screen opened', 'audio\.master -> 90%', 'video\.antialiasing -> FXAA', '\[settings\] tab -> controls', '\[settings\] tab -> definitive', '\[settings\] saved', 'XamContentCreateEx\(.*\(opened\)'] }
 
-[profiles.compilacao_shaders_tela]
+[profiles.shader_compile_screen]
 description = "SETTINGS > GRAPHICS > SHADER COMPILATION: from ASYNC to SYNC with the controller (applies at once: the renderer switches mode), saves and does LOAD GAME up to the HUB"
 fps_limit = 60
 test = true
@@ -415,7 +421,7 @@ input = [
 ]
 expect = { exit = ["timeout"], events = ["main_menu", "save_slots", "hub"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[vulkan\] shader compilation: async;', 'graphics\.shader_compilation -> SYNCHRONOUS', '\[vulkan\] shader compilation: sync$', '\[settings\] saved'] }
 
-[profiles.configuracoes_reinicio]
+[profiles.settings_restart]
 description = "SETTINGS: switches the language to PT-BR, leaves, accepts the restart (A); the runner reopens the game, which skips the intros itself, and does LOAD GAME"
 fps_limit = 60
 test = true
@@ -441,7 +447,7 @@ restart_input = [
 restart_timeout = 30
 expect = { exit = ["timeout"], restarts = 1, events = ["main_menu#2", "hub"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['game\.language -> PORTUGU', 'restart needed for', 'restart accepted', 'exiting with code 4', 'restarted from the settings screen', 'language pt-br', 'boot: skipping the intros to the main menu \(restarted', 'XamContentCreateEx\(.*\(opened\)'] }
 
-[profiles.configuracoes_resolucao]
+[profiles.settings_resolution]
 description = "SETTINGS: 1920x1080 resolution and DLSS Quality applied when the screen closes, without restarting; then LOAD GAME up to the level"
 fps_limit = 60
 test = true
@@ -468,7 +474,7 @@ input = [
 ]
 expect = { exit = ["timeout"], restarts = 0, events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]', 'restart needed'], log_contains = ['video\.resolution -> 1920x1080', 'graphics\.upscaler -> DLSS', 'renderer options changed', 'reconfigured: internal resolution 1920x1080 \(1\.50x\), DLSS', 'DLSS feature created', 'XamContentCreateEx\(.*\(opened\)'] }
 
-[profiles.sair_do_jogo]
+[profiles.quit_game]
 description = "EXIT GAME (5th item of the main menu): closes the game with code 0"
 fps_limit = 60
 test = true
@@ -483,7 +489,7 @@ audio_dump_seconds = 25
 input = [["@main_menu"], [1.5, "SHOT"], [2, "DOWN"], [3, "DOWN"], [4, "DOWN"], [5, "DOWN"], [6.5, "Y"], [8, "SHOT"], [8.5, "A"]]
 expect = { exit = ["ok"], log_absent = ['\[fatal\]', '\[crash\]', 'XamShowDeviceSelectorUI'], log_contains = ['EXIT GAME added to the main menu', 'Y \(storage device\) ignored \(exit 94\)', 'EXIT GAME chosen on the main menu \(exit 86\)', '\[quit\] EXIT GAME chosen', '\[quit\] exiting with code 0'] }
 
-[profiles.configuracoes_jogo]
+[profiles.settings_game]
 description = "Main menu: SETTINGS > GAME, CO-OP = PIGGYBACK and INVERT AXIS on before entering; LOAD GAME up to the level (the save brings its own values and the runtime applies the screen's again)"
 fps_limit = 60
 test = true
@@ -492,7 +498,7 @@ audio = false
 userdata_mode = "copy"
 skip_intros = true
 # From the menu: DOWN x3, A = SETTINGS (opens on the GAME tab); DOWN = CO-OP, RIGHT = PIGGYBACK;
-# DOWN, RIGHT = INVERTER EIXO ligado; B = fecha; DOWN, A = LOAD GAME; slot 1, CONTINUE e Y nas
+# DOWN, RIGHT = INVERT AXIS on; B = closes; DOWN, A = LOAD GAME; slot 1, CONTINUE and Y in
 # their screens. Screenshots: GAME tab in the main menu, level.
 input = [
     ["@main_menu"], [2, "DOWN"], [3, "DOWN"], [4, "DOWN"], [5, "A"],
@@ -505,7 +511,7 @@ input = [
 ]
 expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['game\.coop_mode -> PIGGYBACK', 'game option: co-op mode piggyback \(was 1\)', 'game option: invert axis on', 'XamContentCreateEx\(.*\(opened\)'] }
 
-[profiles.configuracoes_pausa]
+[profiles.settings_pause]
 description = "In game: pause > OPTIONS opens the screen (the original stays hidden); MUSIC live, CO-OP / INVERT AXIS / AUTOSAVE on the GAME tab, 1600x900 resolution on closing; B returns to the pause, which reopens the screen; START resumes"
 fps_limit = 60
 test = true
@@ -518,7 +524,7 @@ audio_dump_seconds = 65
 boot = "load:1"
 # Boot on slot 1 up to the level; from @gameplay_ready: START = pause; DOWN, A = OPTIONS (opens the
 # screen, GAME tab); DOWN = CO-OP, RIGHT = PIGGYBACK; DOWN, RIGHT = INVERT AXIS on; DOWN,
-# RIGHT = SALVAMENTO AUTOMÁTICO desligado; RB = ÁUDIO; DOWN, LEFT segurado = MÚSICA 70%;
+# RIGHT = AUTO SAVE off; RB = AUDIO; DOWN, LEFT held = MUSIC 70%;
 # RB = VIDEO; DOWN, RIGHT = RESOLUTION 1600x900; B = closes (the pause becomes the "no save" one, with
 # EXIT LEVEL); DOWN, A = OPTIONS again (opens the screen); B; START = resumes.
 # Screenshots: screen opened from the pause (GAME), GAME with the three options changed, AUDIO with music,
@@ -533,7 +539,7 @@ input = [
 ]
 expect = { exit = ["timeout"], events = ["gameplay_ready", "pause"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['in-game options screen is frontend node 1154', 'pause menu OPTIONS selected', 'screen opened \(pause menu', 'audio\.music -> 70%', 'game option: co-op mode piggyback', 'game option: invert axis on', 'game option: autosave off', 'video\.resolution -> 1600x900', 'reconfigured: internal resolution 1600x900', 'XamContentCreateEx\(.*\(opened\)'] }
 
-[profiles.teclado]
+[profiles.keyboard]
 description = "Keyboard and mouse only: LOAD GAME through the menus (arrows, Enter, Tab) and in the level walks (WASD), jumps, attacks (mouse), spins (R), spin + attack (Q + mouse), action (E), block (Shift) and pause (Esc)"
 fps_limit = 60
 test = true
@@ -546,7 +552,7 @@ skip_intros = true
 # Menu: down arrow, Enter = LOAD GAME; Enter on slot 1 and on "load complete"; Tab (Y) = starts.
 # In the level: W walking, Alt+W walking slowly, Space jumps, mouse 1/2 attacks, R = spin attack,
 # Q + repeated mouse 1 = rotate the stick + light attack (Old Skool), E action, Shift block, Esc
-# pausa e Esc volta.
+# pause and Esc goes back.
 input = [
     ["@main_menu"], [2.5, "KEY_DOWN"], [3.5, "KEY_ENTER"], [4.5, "SHOT"],
     ["@save_slots"], [1.5, "KEY_ENTER"],
@@ -563,7 +569,7 @@ input = [
 env = { CRASH_FRONTEND_TRACE = "1" }
 expect = { exit = ["timeout"], events = ["gameplay_ready", "pause"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['keyboard: walking \(left stick at 40%\)', 'keyboard: rotating the left stick \(spin attack\)', 'game: left stick rotation detected', 'XamContentCreateEx\(.*\(opened\)'] }
 
-[profiles.camera_livre]
+[profiles.free_camera]
 description = "Free camera (experimental): boot on slot 1 (episode 2) with camera.free_camera on; turns with the right stick, walks (camera relative), jumps, holding R3 recentres, looks up and back, zoom with R3 and the wheel"
 test = true
 timeout = 55
@@ -584,7 +590,7 @@ input = [
 env = { CRASH_SETTINGS = "camera.free_camera=true", CRASH_CAMERA_PROBE = "1" }
 expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['free camera: active', 'free camera: recenter behind the player', 'free camera: R3 zoom 160%', 'free camera: zoom 200%', 'free camera: R3 zoom 60%'] }
 
-[profiles.camera_livre_abertura]
+[profiles.free_camera_intro]
 description = "Free camera: NEW GAME (overwrites slot 1 of the copy, autopilot) with camera.free_camera on; the opening cutscene keeps the game's camera and the free camera takes over in the village (turns, walks, R3)"
 test = false
 timeout = 165
@@ -599,7 +605,7 @@ input = [
 env = { CRASH_MENU_AUTOPILOT = "newgame", CRASH_SETTINGS = "camera.free_camera=true", CRASH_CAMERA_PROBE = "1" }
 expect = { exit = ["timeout"], events = ["cinematic", "gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['free camera: game camera \(cinematic\)', 'free camera: active'] }
 
-[profiles.icones]
+[profiles.icons]
 description = "Button icons following the last device used: keyboard, PlayStation and Xbox (DEVICE_*), in the main menu, saves, episode and pause"
 fps_limit = 60
 test = true
@@ -608,9 +614,9 @@ audio = false
 userdata_mode = "copy"
 skip_intros = true
 # DEVICE_PLAYSTATION / DEVICE_XBOX / DEVICE_KEYBOARD pretend that device was the last one
-# usado; as teclas KEY_* contam como teclado. Caminho: LOAD GAME, slot 1, CONTINUE, Y inicia.
+# used; the KEY_* keys count as keyboard. Path: LOAD GAME, slot 1, CONTINUE, Y starts.
 # Screenshots: menu (keyboard, PlayStation, Xbox), saves (PlayStation, keyboard), episode (keyboard,
-# PlayStation), pausa (teclado, PlayStation).
+# PlayStation), pause (keyboard, PlayStation).
 input = [
     ["@main_menu"], [1.5, "DEVICE_KEYBOARD"], [2, "SHOT"], [2.2, "DEVICE_PLAYSTATION"], [2.5, "SHOT"], [2.7, "DEVICE_XBOX"], [2.9, "SHOT"],
     [3.2, "KEY_DOWN"], [4.2, "KEY_ENTER"],
@@ -621,7 +627,7 @@ input = [
 ]
 expect = { exit = ["timeout"], events = ["gameplay_ready", "pause"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['button icon 00B1', 'last device used: playstation', 'last device used: keyboard'] }
 
-[profiles.controles_tela]
+[profiles.controls_screen]
 description = "CONTROLS tab of the SETTINGS screen by keyboard only: changes JUMP to K (key capture), closes, does LOAD GAME and jumps with K in the level"
 fps_limit = 60
 test = true
@@ -631,7 +637,7 @@ userdata_mode = "copy"
 skip_intros = true
 # Menu: down arrow x3 + Enter = SETTINGS; E x4 = CONTROLS tab (RB); down arrow x14 =
 # JUMP; Enter = pick the key; K = the new key; Esc closes (saves). Then LOAD GAME as in
-# teclado and, in the level, K jumps (the jump shows in the last screenshot).
+# keyboard and, in the level, K jumps (the jump shows in the last screenshot).
 input = [
     ["@main_menu"], [2.5, "KEY_DOWN"], [3.1, "KEY_DOWN"], [3.7, "KEY_DOWN"], [4.5, "KEY_ENTER"],
     [6.5, "KEY_E"], [6.9, "KEY_E"], [7.3, "KEY_E"], [7.7, "KEY_E"], [8.8, "SHOT"],
@@ -646,7 +652,7 @@ input = [
 ]
 expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['tab -> controls', 'jump -> K / SPACE', '\[settings\] saved', 'XamContentCreateEx\(.*\(opened\)'] }
 
-[profiles.mapeamento_controle]
+[profiles.controller_mapping]
 description = "CONTROLLER LAYOUT (CONTROLS tab, 4th row): XBOX 360 -> PS2 with the right arrow, Esc saves; LOAD GAME and, in the level, the PS2 layout applies (log) and X / A keep responding"
 fps_limit = 60
 test = true
@@ -654,7 +660,7 @@ timeout = 60
 audio = false
 userdata_mode = "copy"
 skip_intros = true
-# Menu as in controles_tela: down arrow x3 + Enter = SETTINGS; E x4 = CONTROLS tab; down
+# Menu as in controls_screen: down arrow x3 + Enter = SETTINGS; E x4 = CONTROLS tab; down
 # arrow x3 = CONTROLLER LAYOUT (after PLAYER 1, PLAYER 2, BUTTON ICONS); right
 # arrow = PS2; Esc closes and saves. In the level: X and A with screenshots 0.35 / 0.25 s later.
 input = [
@@ -669,7 +675,7 @@ input = [
 ]
 expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['tab -> controls', 'controls.pad_layout -> PS2', '\[settings\] saved', 'controller mapping: ps2'] }
 
-[profiles.barra_de_luz]
+[profiles.light_bar]
 description = "PlayStation controller light bar (kernel/pad_lights.cpp): in L1_E1 Crash is knocked out (flashing red) and returns, a Spike spawns in front (tools/dev_lua/lightbar_jack.lua), X stuns it (1-hit titan), B jacks it (Spike's colour), START pauses (breathing); the log says each controller's state. A connected DualSense/DualShock 4 shows the colours"
 test = true
 timeout = 50
@@ -693,7 +699,7 @@ skip_intros = true
 env = { CRASH_MOUSE_TRACE = "1" }
 # MOUSE / CLICK / RCLICK: the cursor at (x, y) of the game's 1280x720 image, with a click; LDOWN / LUP
 # press / release the left button there (drag); WHEEL n = n wheel notches (+ = up).
-# Menu principal (centro dos itens, x 640): NEW GAME 235, LOAD GAME 303, CREDITS 371, SETTINGS 451,
+# Main menu (centre of the items, x 640): NEW GAME 235, LOAD GAME 303, CREDITS 371, SETTINGS 451,
 # EXIT GAME 520; saves at y 330, x 220 / 434 / 644...; pause: RESUME 271, OPTIONS 337.
 # SETTINGS (720p): tabs at y 97 (GAME 180, AUDIO 296, VIDEO 417, GRAPHICS 565, CONTROLS 745), RB at
 # 1210,92; AUDIO: rows at y 156/200/244/288 (volumes), 376 subtitles; VIDEO (9 rows of 40): FPS LIMIT at y 230; stars from x 680 to 948 (the 5th
@@ -714,13 +720,14 @@ input = [
 ]
 expect = { exit = ["timeout"], events = ["main_menu#2", "save_slots", "hub", "gameplay_ready", "pause"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['hover menu 0x[0-9A-F]+ item 3 -> selected \(was 0\)', 'selection 0 -> 3', 'wheel -1 on menu 0x[0-9A-F]+: item 3 -> 4', 'click menu 0x[0-9A-F]+ item 3 -> accept', '\[settings\] screen opened', 'tab -> audio \(mouse\)', 'audio\.effects -> 50% \(mouse\)', 'audio\.voice -> [0-9]+% \(mouse\)', 'game\.subtitles -> ', 'tab -> video', 'video\.fps_limit -> ', 'tab -> controls \(mouse\)', '\[settings\] screen closed', 'click menu 0x[0-9A-F]+ item 1 -> accept', 'XamContentCreateEx\(.*\(opened\)'] }
 
-[profiles.desempenho]
+[profiles.performance]
 description = "CPU/GPU benchmark: LOAD GAME on the first slot (episode 2) and ~48 s walking, turning the camera and attacking in the level (replay on the game clock; tools/perf/bench.py)"
+display = "window"
 test = false
 timeout = 220
 audio = false
 userdata_mode = "copy"
-# The start of gravado_20261020_221744 (intros, LOAD GAME, slot 1, CONTINUE, Y), the first 11 s
+# The start of recorded_20261020_221744 (intros, LOAD GAME, slot 1, CONTINUE, Y), the first 11 s
 # of its walk and then a fixed stretch of camera, attacks and walking until t = 100 s.
 replay = [
     [10.90, "SYNC", "0x4C800#1"],
@@ -749,8 +756,9 @@ replay = [
 ]
 expect = { exit = ["ok"], log_absent = ['\[fatal\]', '\[crash\]', 'replay sync .* timed out'], log_contains = ['\[input\] replay finished'] }
 
-[profiles.desempenho_vila]
+[profiles.performance_village]
 description = "Benchmark (the heaviest scene): NEW GAME by the menu autopilot, opening cutscene (30 fps) and the village: ~3 s idle and ~30 s walking, turning the camera and attacking, with bench.py's FPS limit. tools/perf/bench.py + walk_window.py"
+display = "window"
 test = false
 timeout = 230
 audio = false
@@ -760,7 +768,7 @@ userdata_mode = "copy"
 # per frame and is not skipped, so it runs at 30 fps; the replay waits (WAIT, up to 60 s each) for node 756 (start
 # of the load, where 638 flashes first) and then Frontend.bfig's 638, gameplay
 # (CRASH_FRONTEND_TRACE logs the nodes), and bench.py changes the FPS limit at t = 110.5 (CRASH_FPS_LIMIT_AT). The walk is the one
-# recorded on 2026-10-21 (build/desempenho/gravacao) with primeira_fase's buttons.
+# recorded on 2026-10-21 (build/performance/recording) with first_level's buttons.
 env = { CRASH_MENU_AUTOPILOT = "newgame", CRASH_FRONTEND_TRACE = "1" }
 replay = [
     [30.00, "WAIT", "frontend node 756 (input"],
@@ -773,8 +781,9 @@ replay = [
 ]
 expect = { exit = ["ok"], log_absent = ['\[fatal\]', '\[crash\]', 'replay sync .* timed out', 'replay wait .* timed out'], log_contains = ['\[input\] replay finished', 'menu autopilot: last step pressed'] }
 
-[profiles.desempenho_vila_direto]
-description = "Quick benchmark (the heaviest scene): direct boot into L1_E1 skipping the opening cutscene and 22 s idle in the village as soon as the player gets control; tools/perf/bench.py --profile desempenho_vila_direto measures from gameplay_ready + 1 s to + 21 s"
+[profiles.performance_village_direct]
+description = "Quick benchmark (the heaviest scene): direct boot into L1_E1 skipping the opening cutscene and 22 s idle in the village as soon as the player gets control; tools/perf/bench.py --profile performance_village_direct measures from gameplay_ready + 1 s to + 21 s"
+display = "window"
 test = false
 timeout = 50
 audio = false
@@ -788,9 +797,9 @@ expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fat
 # Name screen keyboard (1280x720 of the game image): 50x46 keys every 56 x 52, first row
 # at y 296; centres: 1-0 at x 388 + 56 i (y 319), Q-P at x 388 + 56 i (y 371), A-L at x 416 + 56 i
 # (y 423), Z-M at x 472 + 56 i (y 475); DELETE (510, 527) and DONE (770, 527).
-# Em PT-BR: --set 'env={ CRASH_SETTINGS = "game.language=pt-br" }'.
+# In PT-BR: --set 'env={ CRASH_SETTINGS = "game.language=pt-br" }'.
 
-[profiles.nome_teclado_controle]
+[profiles.name_keyboard_pad]
 description = "NEW GAME: name AQ1Z typed on the on-screen keyboard with the controller (D-pad, A, X deletes, Y done), NORMAL, overwrites slot 3; checks the name in the save"
 fps_limit = 60
 test = true
@@ -806,7 +815,7 @@ input = [
 ]
 expect = { exit = ["timeout"], events = ["name_entry", "save_slots"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[saves\] name: DONE -> "AQ1Z"', 'XamContentCreateEx.*GameSlot 3.*Name: AQ1Z'] }
 
-[profiles.nome_teclado_fisico]
+[profiles.name_keyboard_physical]
 description = "NEW GAME: name CRASH typed on the physical keyboard (letters, one extra with the name full, Backspace, Enter = done) and the rest by keyboard (Enter, arrows); overwrites slot 4"
 fps_limit = 60
 test = true
@@ -822,7 +831,7 @@ input = [
 ]
 expect = { exit = ["timeout"], events = ["name_entry", "save_slots"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['name is full', '\[saves\] name: DONE -> "CRASH"', 'XamContentCreateEx.*GameSlot 4.*Name: CRASH'] }
 
-[profiles.nome_teclado_mouse]
+[profiles.name_keyboard_mouse]
 description = "NEW GAME: name MOUSE by clicking the keys (hovering highlights the key), DELETE and DONE clicked; overwrites slot 5"
 fps_limit = 60
 test = true
@@ -839,7 +848,7 @@ input = [
 ]
 expect = { exit = ["timeout"], events = ["name_entry", "save_slots"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[saves\] name: erase -> "MOUS"', '\[saves\] name: DONE -> "MOUSE"', 'XamContentCreateEx.*GameSlot 5.*Name: MOUSE'] }
 
-[profiles.apagar_save]
+[profiles.delete_save]
 description = "LOAD GAME: X on slot 2 opens the question; B cancels, NO cancels (the slot stays); X, YES deletes: the list is read again with slot 2 empty and the others in place; LOAD of slot 1 keeps working"
 fps_limit = 60
 test = true
@@ -857,7 +866,7 @@ input = [
 ]
 expect = { exit = ["timeout"], events = ["save_deleted", "save_slots#2", "load_complete"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['delete slot 2: cancelled \(B\)', 'delete slot 2: cancelled \(NO\)', 'XenonSaveDrive::vf19\(.*GameSlot 2"\) -> deleted', 'selection back on slot 2', 'XamContentCreateEnumerator.* 4 package'] }
 
-[profiles.apagar_save_mouse]
+[profiles.delete_save_mouse]
 description = "LOAD GAME by mouse and keyboard: Delete on slot 3 and right click cancels; click X DELETE on slot 4 and clicking YES deletes"
 fps_limit = 60
 test = true
@@ -886,7 +895,7 @@ skip_cinematics = true
 dev_lua_file = "tools/dev_lua/dump_globals.lua"
 expect = { exit = ["timeout"], events = ["gameplay_ready", "dev_lua_1"], log_absent = ['\[fatal\]', '\[crash\]', 'lua error'], log_contains = ['\[lua\] API Managers.StatsManager object', '\[lua\] API done: \d+ entries'] }
 
-[profiles.dev_invencivel]
+[profiles.dev_invincible]
 description = "DEV: dev_invincible; Lua deals 1000 damage to Crash (TakeDamage) and Crash stays alive"
 test = true
 timeout = 25
@@ -912,7 +921,7 @@ dev_mojo = 500
 input = [["@gameplay_ready"], [0.3, "SHOT"], [2, "SHOT"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready", "dev_lua_1"], log_absent = ['\[fatal\]', '\[crash\]', 'lua error'], log_contains = ['\[lua\] dev.mojo 500'] }
 
-[profiles.dev_teleporte]
+[profiles.dev_teleport]
 description = "DEV: dev_teleport takes Crash from the village entrance to near Coco's house (position read back with dev.pos)"
 test = true
 timeout = 25
@@ -925,7 +934,7 @@ dev_teleport = [-43.0, 1.5, 55.0]
 input = [["@gameplay_ready"], [0.5, "SHOT"], [3, "SHOT"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready", "dev_lua_1"], log_absent = ['\[fatal\]', '\[crash\]', 'lua error'], log_contains = ['\[lua\] dev.pos -43 1.5 55'] }
 
-[profiles.dev_sombra]
+[profiles.dev_shadow]
 description = "DEV: dev_shadow turns on the game's Shadow Crash cheat (SettingsDatabase m_CheatShadowCrash)"
 test = true
 timeout = 25
@@ -937,7 +946,7 @@ dev_shadow = true
 input = [["@gameplay_ready"], [1, "LS", 0, 1, 1.5], [3, "SHOT"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready", "dev_lua_1"], log_absent = ['\[fatal\]', '\[crash\]', 'lua error'], log_contains = ['dev.setting m_CheatShadowCrash = true'] }
 
-[profiles.dev_cheat_cabecao]
+[profiles.dev_cheat_bighead]
 description = "DEV: the original X360 cheat code (pause, hold RT, X X Y A) turns on Big Head Crash, with nothing from the runtime"
 test = true
 timeout = 25
@@ -948,7 +957,7 @@ skip_cinematics = true
 input = [["@gameplay_ready"], [0.5, "SHOT"], [1, "START"], [2.5, "RT", 1, 3], [3, "X", 0.15], [3.5, "X", 0.15], [4, "Y", 0.15], [4.5, "A", 0.15], [6, "SHOT"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }
 
-[profiles.dev_desbloquear]
+[profiles.dev_unlock]
 description = "DEV: unlocks the unused skin Crash_Hulk (22) and then everything the game unlocks (dev.unlock_all: 20 skins, levels, moves...); the game's skin list has 20 slots"
 test = true
 timeout = 25
@@ -1015,7 +1024,7 @@ dev_console = [
 input = [["@gameplay_ready"], [5.2, "SHOT"], [7.4, "SHOT"], ["@gameplay_ready#2"], [1, "SHOT"], [3.8, "SHOT"], [5, "SHOT"], ["@gameplay_ready#3"], [2, "SHOT"], [8, "SHOT"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready", "console_open", "console_cmd"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[console\] > unlock all', 'dev.unlock_all queued', 'dev.mojo 500', 'invincible on', 'skin 22 \(Crash_Hulk \(unused\)\) applied', 'Crash_Hulk: physics ellipsoid', 'skin 9 \(Ratcicle\) applied', 'level L1_E2: UberManager SetLevelIndex\(1\) \+ ForceReload', 'event level_start .*L1_E2'] }
 
-[profiles.conquistas]
+[profiles.achievements]
 description = "Xbox 360 achievements in L1_E1 without the cutscene: 'achievement 31' in the console grants it through the game's own path (CObjectiveManager queue -> XUserWriteAchievements, XMsg 0xFB/0xB0008): popup with sound; the pause shows the hint, BACK opens the screen (31 in colour, with date), navigates and B closes; writes achievements.toml to the run's userdata"
 test = true
 timeout = 50
@@ -1032,7 +1041,7 @@ dev_console = [
 input = [["@gameplay_ready"], [2.6, "SHOT"], [4, "SHOT"], [9, "START"], [10.5, "SHOT"], [11, "BACK"], [12, "SHOT"], [12.5, "RIGHT"], [13, "RIGHT"], [13.5, "DOWN"], [14, "SHOT"], [14.5, "LEFT"], [15, "UP"], [15.5, "SHOT"], [16, "B"], [17, "SHOT"], [17.5, "START"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready", "pause", "achievement_unlocked", "achievements_screen"], log_absent = ['\[fatal\]', '\[crash\]', 'unknown achievement'], log_contains = ['XUserWriteAchievements: user 0, achievement 31', 'unlocked 31 ', 'screen opened \(BACK\)', 'screen closed \(B\)'] }
 
-[profiles.conquistas_menu]
+[profiles.achievements_menu]
 description = "Achievements in the main menu: the (BACK) ACHIEVEMENTS hint at the bottom, BACK opens the screen (all locked in a new userdata), walks the grid, BACK closes; then a click on the hint opens it again and B closes"
 test = true
 timeout = 90
@@ -1044,7 +1053,7 @@ skip_intros = true
 input = [["@main_menu"], [3, "SHOT"], [3.5, "BACK"], [4.5, "SHOT"], [5, "LEFT"], [5.5, "UP"], [6, "SHOT"], [6.5, "BACK"], [7.5, "SHOT"], [8.5, "CLICK", 640, 643], [9.5, "SHOT"], [10, "B"], [11, "SHOT"]]
 expect = { exit = ["timeout"], events = ["main_menu", "achievements_screen#2"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['screen opened \(BACK\)', 'screen opened \(click on the hint\)', 'achievements\] 47 achievements, 1000 gamerscore'] }
 
-[profiles.conquistas_hub]
+[profiles.achievements_hub]
 description = "Achievements in the HUB (LOAD GAME of slot 1, stops at the episode menu): BACK opens the screen, B closes and the HUB goes on with Y (CONTINUE STORY)"
 test = true
 timeout = 45
@@ -1115,7 +1124,7 @@ dev_console = [
 input = [["@hub"], [2.8, "SHOT"], ["@gameplay_ready"], [2, "SHOT"]]
 expect = { exit = ["timeout"], events = ["hub", "level_ready", "gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['StartLevel \+ SkipToLevel from node 575', 'event level_start .*L1_E3'] }
 
-[profiles.contador_desafios]
+[profiles.challenge_counter]
 description = "Counter on the skin challenges (settings/challenge_counters.cpp): LOAD GAME up to the HUB (slot 1), down to the row of dolls and walk right; locked dolls show \"DEFEAT 37/200 RATNICIANS\" etc. In PT-BR: --set 'env={ CRASH_SETTINGS = \"game.language=pt-br\" }'"
 fps_limit = 60
 test = true
@@ -1128,7 +1137,7 @@ input = [["@hub"], [2, "DOWN"], [3, "SHOT"], [3.5, "RIGHT"], [4.5, "SHOT"], [5, 
          [17, "RIGHT"], [18, "SHOT"], [18.5, "RIGHT"], [19.5, "SHOT"], [20, "RIGHT"], [21, "SHOT"]]
 expect = { exit = ["timeout"], events = ["hub"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[challenges\] key 0x'] }
 
-[profiles.contador_fase]
+[profiles.level_counter]
 description = "Skin counter in the level (settings/challenge_counters.cpp): L1_E1 village without the cutscene; the console adds 1 Ratnician (the game's counter appears with ours below), another Ratnician 1 s later (the same line updates), a jacked Spike and a Voodoo Bunny (new lines below); then the lines go away and the ones below move up"
 fps_limit = 60
 test = true
@@ -1152,7 +1161,7 @@ dev_console = [
 input = [["@gameplay_ready"], [2.4, "SHOT"], [4.4, "SHOT"], [6.6, "SHOT"], [8.6, "SHOT"], [10.5, "SHOT"], [13, "SHOT"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready", "console_cmd"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['challenge texts kept for the levels', 'in level: Ratnicians defeated \(Chiratta\) 2/200', 'in level: Spikes jacked 1/50', 'in level: Voodoo Bunnies defeated \(Rabbit\) 1/200'] }
 
-[profiles.snipe_azul]
+[profiles.snipe_blue]
 description = "Blue Snipe shooting blue (runtime/settings/snipe_colors.cpp): in L1_E2 Crash goes to the first fight with Snipes (tools/dev_lua/snipe_azul.lua); CRASH_FORCE_SKIN_VARIANT=1 makes every Snipe spawn blue; the blue shots must hit Crash (blocked damage in the log)"
 test = true
 timeout = 45
@@ -1236,7 +1245,7 @@ env = { CRASH_MP = "1", CRASH_MP_ROLE = "client", CRASH_MP_SUPPRESS = "ai,object
 input = [["@gameplay_ready"], [7.5, "SHOT"], [11, "SHOT"], [15, "SHOT"], [18, "SHOT"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[mp\] net: client', '\[mp\] client: '] }
 
-[profiles.mp_tres_crash]
+[profiles.mp_three_crash]
 description = "Multiplayer (prototype): 4 players in the L1_E1 village, P2 to P4 appear on foot next to P1 (P3/P4 via DO_SpawnPlayer, tools/dev_lua/mp_three.lua); each walks on their own controller (P2_, P3_, P4_)"
 test = false
 timeout = 30
@@ -1250,7 +1259,7 @@ env = { CRASH_MP = "1", CRASH_MP_TRACE = "1", CRASH_MP_PLAYERS = "4" }
 input = [["@gameplay_ready"], [3, "SHOT"], [5, "P3_LS", 1, 0, 2.0], [5, "P2_LS", -1, 0, 2.0], [6, "SHOT"], [7, "P4_LS", 0, -1, 2.0], [8, "LS", 0, 1, 1.5], [9, "SHOT"], [10, "P3_A"], [10.2, "SHOT"], [13, "SHOT"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[mp\] prototype on'] }
 
-[profiles.mp_oito_crash]
+[profiles.mp_eight_crash]
 description = "Multiplayer with 8 players (experimental): 8 local Crashes in the L1_E1 village; P5-P8 on our controllers 4-7 (P5_ to P8_), each walks a different way at 6-8 s and P6 jumps (tools/dev_lua/mp_eight.lua shows where they are)"
 test = false
 timeout = 30
@@ -1264,7 +1273,7 @@ env = { CRASH_MP = "1", CRASH_MP_TRACE = "1", CRASH_MP_PLAYERS = "8" }
 input = [["@gameplay_ready"], [4, "SHOT"], [6, "P5_LS", 1, 0, 2.0], [6, "P6_LS", -1, 0, 2.0], [6.5, "P7_LS", 0, 1, 2.0], [6.5, "P8_LS", 0, -1, 2.0], [7.5, "SHOT"], [9, "P6_A"], [9.2, "SHOT"], [10, "P8_X"], [10.3, "SHOT"], [14, "SHOT"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['spawning players 3-8: ok', 'player 8 \(Crash \w+\) on foot'] }
 
-[profiles.mp_cores]
+[profiles.mp_colors]
 description = "Multiplayer: Crash's 12 colours (mp_colors.cpp) on 4 local players in the L1_E1 village, 4 colours at a time (CRASH_MP_COLORS, changes every 8 s); screenshots of each group"
 test = false
 timeout = 32
@@ -1290,7 +1299,7 @@ env = { CRASH_MP = "1", CRASH_MP_TRACE = "1", CRASH_MP_PLAYERS = "4" }
 input = [["@gameplay_ready"], [5, "SHOT"], [8, "SHOT"], [11, "SHOT"], [14, "SHOT"], [18, "SHOT"], [24, "SHOT"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['player 3 \(Crash \w+\) knocked out', 'player 3 back at', 'player 2 back at'] }
 
-[profiles.mp_marionete]
+[profiles.mp_puppet]
 description = "Multiplayer M2 (prototype): puppets looking like Crash that are not players (Cheerleader class, like Cortex in cutscenes) next to P1 in the village (tools/dev_lua/mp_puppet.lua). Result: it crashes, the Cheerleader bank only has Cortex/NGin/Tiny"
 test = false
 timeout = 25
@@ -1549,7 +1558,7 @@ input = [
 ]
 expect = { exit = ["timeout"], events = ["main_menu", "hub", "gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[lobby\] hosting on', '\[lobby\] level .* started with 3 player', '\[mp\] net: host'] }
 
-[profiles.mp_tres_sair]
+[profiles.mp_three_exit]
 description = "Leaving a level with 3 Crashes (CRASH_MP_PLAYERS=3, no network): pause > EXIT LEVEL > CONTINUE up to the HUB; unloading the level with the third Crash must not crash"
 test = false
 timeout = 90
@@ -1675,8 +1684,8 @@ input = [
 ]
 expect = { exit = ["timeout"], events = ["main_menu", "hub"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[lobby\] hosting on', 'hosted new game: to the HUB', '\[mp\] lobby opened over the options screen'] }
 
-[profiles.mp_cine_host]
-description = "Opening cutscene online: CREATE GAME > NEW GAME up to the HUB, waits for mp_cine_c1 and mp_cine_c2 (code), CONTINUE STORY (Y) takes all 3 into L1_E1 with the opening cutscene; the host holds B and skips: the clients skip too and everyone appears next to the host. Windows in quadrants"
+[profiles.mp_cinematic_host]
+description = "Opening cutscene online: CREATE GAME > NEW GAME up to the HUB, waits for mp_cinematic_c1 and mp_cinematic_c2 (code), CONTINUE STORY (Y) takes all 3 into L1_E1 with the opening cutscene; the host holds B and skips: the clients skip too and everyone appears next to the host. Windows in quadrants"
 test = false
 timeout = 130
 fps_limit = 60
@@ -1693,7 +1702,7 @@ input = [
 expect = { exit = ["timeout"], events = ["hub", "cinematic", "cinematic_skipped"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[lobby\] level .* started with 3 player', 'player 2 \(Crash \w+\) on foot'] }
 
 [profiles.mp_pause_host]
-description = "Pause in a lobby session, with mp_cine_c1 and mp_cine_c2: after the opening cutscene the host pauses and picks RESUME GAME twice; it must be playing again at once, never waiting for the others at node 630"
+description = "Pause in a lobby session, with mp_cinematic_c1 and mp_cinematic_c2: after the opening cutscene the host pauses and picks RESUME GAME twice; it must be playing again at once, never waiting for the others at node 630"
 test = false
 timeout = 150
 fps_limit = 60
@@ -1709,8 +1718,8 @@ input = [
 ]
 expect = { exit = ["timeout"], events = ["hub", "cinematic", "cinematic_skipped"], log_absent = ['\[fatal\]', '\[crash\]', 'cutscene 630: not everybody came'], log_contains = ['\[lobby\] level .* started with 3 player', 'player 2 \(Crash \w+\) on foot'] }
 
-[profiles.mp_sair_host]
-description = "Host through the lobby with mp_cine_c1 and mp_cine_c2 (like mp_cine_host): after the cutscene, pause > leave the level saving, and the mojo tally's CONTINUE is clicked on the hint (like a touch): the host used to crash there"
+[profiles.mp_exit_host]
+description = "Host through the lobby with mp_cinematic_c1 and mp_cinematic_c2 (like mp_cinematic_host): after the cutscene, pause > leave the level saving, and the mojo tally's CONTINUE is clicked on the hint (like a touch): the host used to crash there"
 test = false
 timeout = 190
 fps_limit = 60
@@ -1726,8 +1735,8 @@ input = [
 ]
 expect = { exit = ["timeout"], events = ["hub", "cinematic", "cinematic_skipped"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[lobby\] level .* started with 3 player'] }
 
-[profiles.mp_sair_host_pt]
-description = "Like mp_sair_host, with the settings of the player's dist (Portuguese, subtitles, cutscene skip, 4K)"
+[profiles.mp_exit_host_pt]
+description = "Like mp_exit_host, with the settings of the player's dist (Portuguese, subtitles, cutscene skip, 4K)"
 test = false
 timeout = 190
 fps_limit = 60
@@ -1743,8 +1752,8 @@ input = [
 ]
 expect = { exit = ["timeout"], events = ["hub", "cinematic", "cinematic_skipped"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[lobby\] level .* started with 3 player'] }
 
-[profiles.mp_sair_host_a]
-description = "Like mp_sair_host, but the mojo tally's CONTINUE is A (to compare with the click)"
+[profiles.mp_exit_host_a]
+description = "Like mp_exit_host, but the mojo tally's CONTINUE is A (to compare with the click)"
 test = false
 timeout = 160
 fps_limit = 60
@@ -1760,8 +1769,8 @@ input = [
 ]
 expect = { exit = ["timeout"], events = ["hub", "cinematic", "cinematic_skipped"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['\[lobby\] level .* started with 3 player'] }
 
-[profiles.sair_salvando]
-description = "Single player (no multiplayer): from save 1 in L1_E1, pause > SAVE AND EXIT > YES, mojo tally CONTINUE: compare with mp_sair_host (the host stayed on Saving...)"
+[profiles.exit_saving]
+description = "Single player (no multiplayer): from save 1 in L1_E1, pause > SAVE AND EXIT > YES, mojo tally CONTINUE: compare with mp_exit_host (the host stayed on Saving...)"
 test = false
 timeout = 75
 fps_limit = 60
@@ -1773,7 +1782,7 @@ env = { CRASH_FRONTEND_TRACE = "1", CRASH_SCREENSHOT_OVERLAY = "1" }
 input = [["@gameplay_ready"], [2, "SHOT"], [4, "START"], [5, "DOWN"], [5.5, "DOWN"], [6, "SHOT"], [6.5, "A"], [7.5, "LEFT"], [8, "SHOT"], [8.5, "A"], [10, "SHOT"], [12, "SHOT"], [14, "SHOT"], [16, "SHOT"], [18, "SHOT"], [20, "SHOT"], [25, "SHOT"], [26, "A"], [27, "SHOT"], [30, "SHOT"], [34, "SHOT"], [40, "SHOT"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready", "hub#2"], log_absent = ['\[fatal\]', '\[crash\]'] }
 
-[profiles.mp_ponto_volta]
+[profiles.mp_turn_point]
 description = "L1_E1 host with 3 players (the remote ones idle at the start, no network): P1 is taken to the area of the 3rd respawn point (WhumpaE1ResetVolume3) and then dies (dev.damage): must return to WhumpaE1ResetLocator3 (93.7, 17.2, 18.0), not to the start"
 test = false
 timeout = 90
@@ -1793,8 +1802,8 @@ dev_console = [
 input = [["@gameplay_ready"], [3, "SHOT"], [5, "SHOT"], [9, "SHOT"], [14, "SHOT"], [18, "SHOT"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }
 
-[profiles.mp_cine_c1]
-description = "mp_cine_host's client by CODE (127.0.0.1): holds B in the opening cutscene (the client can't skip: the cutscene only ends when the host skips)"
+[profiles.mp_cinematic_c1]
+description = "mp_cinematic_host's client by CODE (127.0.0.1): holds B in the opening cutscene (the client can't skip: the cutscene only ends when the host skips)"
 test = false
 timeout = 130
 fps_limit = 60
@@ -1809,8 +1818,8 @@ input = [
 ]
 expect = { exit = ["timeout"], events = ["cinematic", "cinematic_done"], log_absent = ['\[fatal\]', '\[crash\]', 'event cinematic_skipped .*held'], log_contains = ['the host skipped the cutscene of node', 'event cinematic_skipped .*by the host', 'after the cutscene: player'] }
 
-[profiles.mp_cine_c2]
-description = "Second client of mp_cine_host by CODE: the 3rd player (blue), who used to spawn during the cutscene and stay where they were parked"
+[profiles.mp_cinematic_c2]
+description = "Second client of mp_cinematic_host by CODE: the 3rd player (blue), who used to spawn during the cutscene and stay where they were parked"
 test = false
 timeout = 130
 fps_limit = 60
@@ -1824,7 +1833,7 @@ input = [
 ]
 expect = { exit = ["timeout"], events = ["cinematic", "cinematic_done"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['the host skipped the cutscene of node', 'after the cutscene: player'] }
 
-[profiles.mp_p3_ataque]
+[profiles.mp_p3_attack]
 description = "Local multiplayer, 3 Crashes in the village: P3 walks right to the mojo plants hitting (P3_X), then P2 does the same; CRASH_DEV_DAMAGE_DEBUG shows the damage on each plant (P3 didn't break the plants)"
 test = false
 timeout = 34
@@ -1837,7 +1846,7 @@ env = { CRASH_MP = "1", CRASH_MP_PLAYERS = "3", CRASH_MP_TRACE = "1", CRASH_DEV_
 input = [["@gameplay_ready"], [3, "SHOT"], [4, "P3_LS", 1, 0, 2.5], [6.6, "P3_X"], [7.0, "P3_X"], [7.4, "P3_X"], [7.8, "P3_X"], [8.2, "P3_X"], [8.6, "SHOT"], [9.0, "P3_X"], [9.4, "P3_X"], [10, "SHOT"], [13, "P2_LS", 1, 0, 2.5], [15.6, "P2_X"], [16.0, "P2_X"], [16.4, "P2_X"], [16.8, "P2_X"], [17.2, "P2_X"], [17.6, "SHOT"], [18.0, "P2_X"], [18.4, "P2_X"], [19, "SHOT"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }
 
-[profiles.mp_p3_botoes]
+[profiles.mp_p3_buttons]
 description = "Local multiplayer, 3 Crashes in the village (everyone's camera): screenshot bursts right after P2's X, P3's X and P3's A (P3 neither jumped nor hit: input registered on P2's controller)"
 test = false
 timeout = 24
@@ -1850,7 +1859,7 @@ env = { CRASH_MP = "1", CRASH_MP_PLAYERS = "3" }
 input = [["@gameplay_ready"], [5, "P2_X"], [5.1, "SHOT"], [5.25, "SHOT"], [5.4, "SHOT"], [8, "P3_X"], [8.1, "SHOT"], [8.25, "SHOT"], [8.4, "SHOT"], [11, "P3_A"], [11.1, "SHOT"], [11.25, "SHOT"], [11.4, "SHOT"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['player 3.s input registered'] }
 
-[profiles.mp_skin_cor]
+[profiles.mp_skin_color]
 description = "Host's SKIN AND COLOUR: NEW GAME up to the HUB, the lobby opens by itself, SKIN AND COLOUR opens the game's skin screen (3D preview) with the colour box; right changes the skin, down changes the colour, A confirms and the lobby returns"
 test = false
 timeout = 75
@@ -1865,7 +1874,7 @@ input = [
 ]
 expect = { exit = ["timeout"], events = ["hub"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['SKIN AND COLOR: the skin screen', 'lobby opened over the options screen'] }
 
-[profiles.mp_skin_cor_c]
+[profiles.mp_skin_color_c]
 description = "Client's SKIN AND COLOUR (with mp_lobby_host_new): joins by code, Y while waiting opens the game's skin screen, right changes the skin, down the colour, YES confirms and returns to the lobby wait"
 test = false
 timeout = 80
@@ -1879,7 +1888,7 @@ input = [
 ]
 expect = { exit = ["timeout"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['SKIN AND COLOR: the skin screen', 'SKIN AND COLOR: back to the wait', 'menu opened at the lobby'] }
 
-[profiles.mp_skin_toque_c]
+[profiles.mp_skin_touch_c]
 description = "Client's SKIN AND COLOUR by mouse/touch (with mp_lobby_host_new): on the skin screen, clicks near the game's right and left arrows (change the skin; the touch area goes beyond the drawing), a click outside them (nothing), A (WEAR SKIN) and a click on the question's YES"
 test = false
 timeout = 80
@@ -1895,7 +1904,7 @@ input = [
 ]
 expect = { exit = ["timeout"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['SKIN AND COLOR: the skin screen', 'SKIN AND COLOR: back to the wait'] }
 
-[profiles.mp_skin_toque_largo_c]
+[profiles.mp_skin_touch_long_c]
 description = "Client's SKIN AND COLOUR by mouse/touch on a 21:9 screen (phones are wider than 16:9) (with mp_lobby_host_new): on the skin screen, clicks near the game's right and left arrows (change the skin; the touch area goes beyond the drawing), a click outside them (nothing), A (WEAR SKIN) and a click on the question's YES"
 test = false
 timeout = 80
@@ -1911,7 +1920,7 @@ input = [
 ]
 expect = { exit = ["timeout"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['SKIN AND COLOR: the skin screen', 'SKIN AND COLOR: back to the wait'] }
 
-[profiles.nome_entrada]
+[profiles.name_entry]
 description = "NEW GAME: screenshot burst on entering the name screen (the keyboard used to appear before the rest of the screen) and the still screen"
 test = false
 fps_limit = 60
@@ -1925,7 +1934,7 @@ input = [
 ]
 expect = { exit = ["timeout"], events = ["name_entry"] }
 
-[profiles.coop_teclado_p2]
+[profiles.coop_keyboard_p2]
 description = "Local co-op with the keyboard as player 2 only ([controls] player2 = keyboard): in the L1_E1 village the keyboard joins with E (B, JOIN GAME) and pauses with Esc (START): P2 PAUSED; player 1 (no controller here) stays idle"
 test = true
 timeout = 34
@@ -1937,7 +1946,7 @@ env = { CRASH_SETTINGS = "controls.player2=keyboard" }
 input = [["@gameplay_ready"], [1, "SHOT"], [3, "KEY_E"], [5, "SHOT"], [8, "KEY_ESCAPE"], [9.5, "SHOT"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready", "pause"], log_absent = ['\[fatal\]', '\[crash\]'], log_contains = ['P2 = keyboard'] }
 
-[profiles.dev_planta_grande]
+[profiles.dev_plant_big]
 description = "DEV: Crash is taken to the big plant L1_E1_testbreakable3 (near the start of the village) and hits (X); CRASH_DEV_DAMAGE_DEBUG shows each hit (a normal hit only drops mojo, the titan breaks it)"
 test = false
 timeout = 30
@@ -1952,8 +1961,8 @@ env = { CRASH_DEV_DAMAGE_DEBUG = "1" }
 input = [["@gameplay_ready"], [1.5, "SHOT"], [2.5, "X"], [2.9, "X"], [3.3, "X"], [3.7, "X"], [4.4, "SHOT"], [5.0, "X"], [5.4, "X"], [5.8, "X"], [6.5, "SHOT"], [7.0, "X"], [7.4, "X"], [8.5, "SHOT"], [9.5, "X"], [9.9, "X"], [10.3, "X"], [11, "SHOT"], [12, "Y"], [13, "Y"], [14, "SHOT"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }
 
-[profiles.dev_planta_pequena]
-description = "DEV: Crash is taken to the small plant L1_E1_testbreakable10 and hits (X); CRASH_DEV_DAMAGE_DEBUG shows each hit (compare with dev_planta_grande)"
+[profiles.dev_plant_small]
+description = "DEV: Crash is taken to the small plant L1_E1_testbreakable10 and hits (X); CRASH_DEV_DAMAGE_DEBUG shows each hit (compare with dev_plant_big)"
 test = false
 timeout = 30
 audio = false
@@ -1967,8 +1976,8 @@ env = { CRASH_DEV_DAMAGE_DEBUG = "1" }
 input = [["@gameplay_ready"], [1.5, "SHOT"], [2.5, "X"], [3.0, "X"], [3.5, "X"], [4.0, "SHOT"], [6.6, "X"], [7.0, "X"], [7.4, "X"], [7.8, "X"], [8.2, "X"], [8.6, "SHOT"], [9.0, "X"], [9.4, "X"], [10, "SHOT"], [12, "SHOT"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }
 
-[profiles.mp_planta_host]
-description = "Idle L1_E1 host; run together with mp_planta_c: the client walks right to the mojo plants and hits (plants the client broke only broke on the host)"
+[profiles.mp_plant_host]
+description = "Idle L1_E1 host; run together with mp_plant_c: the client walks right to the mojo plants and hits (plants the client broke only broke on the host)"
 test = false
 timeout = 90
 audio = false
@@ -1980,8 +1989,8 @@ env = { CRASH_MP = "1", CRASH_MP_ROLE = "host", CRASH_MP_TRACE = "1", CRASH_DEV_
 input = [["@gameplay_ready"], [3, "SHOT"], [10, "SHOT"], [12, "SHOT"], [14, "SHOT"], [18, "SHOT"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }
 
-[profiles.mp_planta_c]
-description = "mp_planta_host's client: walks right to the mojo plants and hits (X); the plants must break in both windows"
+[profiles.mp_plant_c]
+description = "mp_plant_host's client: walks right to the mojo plants and hits (X); the plants must break in both windows"
 test = false
 timeout = 90
 audio = false
@@ -2021,8 +2030,8 @@ env = { CRASH_MP = "1", CRASH_MP_ROLE = "client", CRASH_MP_SUPPRESS = "none", CR
 input = [["@gameplay_ready"], [3, "SHOT"], [8, "SHOT"], [15, "SHOT"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }
 
-[profiles.mp_plantagrande_host]
-description = "Idle L1_E1 host; run together with mp_plantagrande_c (the client goes to the big plant L1_E1_testbreakable3 and hits: a normal hit only drops mojo, in both windows)"
+[profiles.mp_bigplant_host]
+description = "Idle L1_E1 host; run together with mp_bigplant_c (the client goes to the big plant L1_E1_testbreakable3 and hits: a normal hit only drops mojo, in both windows)"
 test = false
 timeout = 90
 audio = false
@@ -2034,8 +2043,8 @@ env = { CRASH_MP = "1", CRASH_MP_ROLE = "host", CRASH_MP_TRACE = "1", CRASH_DEV_
 input = [["@gameplay_ready"], [3, "SHOT"], [6, "SHOT"], [8, "SHOT"], [11, "SHOT"], [16, "SHOT"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }
 
-[profiles.mp_plantagrande_c]
-description = "mp_plantagrande_host's client: taken to the big plant, hits (X); then to the small ones left of it and hits"
+[profiles.mp_bigplant_c]
+description = "mp_bigplant_host's client: taken to the big plant, hits (X); then to the small ones left of it and hits"
 test = false
 timeout = 90
 audio = false
@@ -2049,8 +2058,8 @@ env = { CRASH_MP = "1", CRASH_MP_ROLE = "client", CRASH_MP_SUPPRESS = "none", CR
 input = [["@gameplay_ready"], [1.5, "SHOT"], [2.5, "X"], [2.9, "X"], [3.3, "X"], [3.7, "X"], [4.4, "SHOT"], [5.0, "X"], [5.4, "X"], [5.8, "X"], [6.5, "SHOT"], [7.0, "X"], [7.4, "X"], [8.5, "SHOT"], [11, "SHOT"], [16, "SHOT"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }
 
-[profiles.mp_plantagrande3_host]
-description = "Idle L1_E1 host; 3 players; run together with mp_plantagrande3_p2 and mp_plantagrande3_p3 (P3 goes to the big plant L1_E1_testbreakable3 and hits: a normal hit only drops mojo, in all three windows, P2 sees each hit)"
+[profiles.mp_bigplant3_host]
+description = "Idle L1_E1 host; 3 players; run together with mp_bigplant3_p2 and mp_bigplant3_p3 (P3 goes to the big plant L1_E1_testbreakable3 and hits: a normal hit only drops mojo, in all three windows, P2 sees each hit)"
 test = false
 timeout = 90
 audio = false
@@ -2062,8 +2071,8 @@ env = { CRASH_MP = "1", CRASH_MP_ROLE = "host", CRASH_MP_PLAYERS = "3", CRASH_MP
 input = [["@gameplay_ready"], [3, "SHOT"], [6, "SHOT"], [8, "SHOT"], [11, "SHOT"], [16, "SHOT"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }
 
-[profiles.mp_plantagrande3_salva]
-description = "L1_E1 host (from save 1), 3 players, idle; run together with mp_plantagrande3_p2 and mp_plantagrande3_p3 (P3 hits the big plant); then leaves the level saving (pause > EXIT LEVEL > YES): saving used to crash after the big plant was destroyed"
+[profiles.mp_bigplant3_save]
+description = "L1_E1 host (from save 1), 3 players, idle; run together with mp_bigplant3_p2 and mp_bigplant3_p3 (P3 hits the big plant); then leaves the level saving (pause > EXIT LEVEL > YES): saving used to crash after the big plant was destroyed"
 test = false
 timeout = 80
 audio = false
@@ -2075,8 +2084,8 @@ env = { CRASH_MP = "1", CRASH_MP_ROLE = "host", CRASH_MP_PLAYERS = "3", CRASH_MP
 input = [["@gameplay_ready"], [3, "SHOT"], [8, "SHOT"], [31, "SHOT"], [35, "START"], [36, "SHOT"], [36.5, "DOWN"], [37, "DOWN"], [37.5, "SHOT"], [38, "A"], [39, "SHOT"], [39.5, "LEFT"], [40, "A"], [41, "SHOT"], [44, "SHOT"], [46, "A"], [49, "SHOT"], [51, "A"], [54, "SHOT"], [60, "SHOT"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }
 
-[profiles.mp_plantagrande3_p2]
-description = "Client P2 of mp_plantagrande3_host: the big plant must drop mojo on each of P3's hits (the host's STAGE), without breaking; then P2 goes to it and hits (in the last stage only the titan breaks it: P2's hit must not break it)"
+[profiles.mp_bigplant3_p2]
+description = "Client P2 of mp_bigplant3_host: the big plant must drop mojo on each of P3's hits (the host's STAGE), without breaking; then P2 goes to it and hits (in the last stage only the titan breaks it: P2's hit must not break it)"
 test = false
 timeout = 90
 audio = false
@@ -2090,8 +2099,8 @@ env = { CRASH_MP = "1", CRASH_MP_ROLE = "client", CRASH_MP_SLOT = "1", CRASH_MP_
 input = [["@gameplay_ready"], [3, "SHOT"], [6, "SHOT"], [8, "SHOT"], [10.5, "X"], [10.9, "X"], [11.3, "X"], [11.7, "X"], [12.5, "SHOT"], [13, "X"], [13.4, "X"], [14, "SHOT"], [16, "SHOT"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }
 
-[profiles.mp_plantagrande3_p3]
-description = "Client P3 of mp_plantagrande3_host: taken to the big plant, hits (X); then to the small ones left of it and hits"
+[profiles.mp_bigplant3_p3]
+description = "Client P3 of mp_bigplant3_host: taken to the big plant, hits (X); then to the small ones left of it and hits"
 test = false
 timeout = 90
 audio = false
@@ -2105,8 +2114,8 @@ env = { CRASH_MP = "1", CRASH_MP_ROLE = "client", CRASH_MP_SLOT = "2", CRASH_MP_
 input = [["@gameplay_ready"], [1.5, "SHOT"], [2.5, "X"], [2.9, "X"], [3.3, "X"], [3.7, "X"], [4.4, "SHOT"], [5.0, "X"], [5.4, "X"], [5.8, "X"], [6.5, "SHOT"], [7.0, "X"], [7.4, "X"], [8.5, "SHOT"], [11, "SHOT"], [16, "SHOT"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }
 
-[profiles.mp_pula_host]
-description = "L1_E1 host idle at the start; run together with mp_pula_c (the client lands on mushroom BouncePad5, far from the host: it must bounce high). With --set env and CRASH_MP_MIRROR = \"all\" on both: the old mirror (every actor), where the mushroom didn't bounce"
+[profiles.mp_jump_host]
+description = "L1_E1 host idle at the start; run together with mp_jump_c (the client lands on mushroom BouncePad5, far from the host: it must bounce high). With --set env and CRASH_MP_MIRROR = \"all\" on both: the old mirror (every actor), where the mushroom didn't bounce"
 test = false
 timeout = 90
 audio = false
@@ -2118,8 +2127,8 @@ env = { CRASH_MP = "1", CRASH_MP_ROLE = "host", CRASH_MP_STREAM = "union", CRASH
 input = [["@gameplay_ready"], [3, "SHOT"], [10, "SHOT"], [16, "SHOT"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }
 
-[profiles.mp_pula_c]
-description = "mp_pula_host's client: taken on top of mushroom BouncePad5 (280.9, 36.5, 97.0), far from the host; lands on it and jumps on it (A): the [mp] anim trace shows P1's height"
+[profiles.mp_jump_c]
+description = "mp_jump_host's client: taken on top of mushroom BouncePad5 (280.9, 36.5, 97.0), far from the host; lands on it and jumps on it (A): the [mp] anim trace shows P1's height"
 test = false
 timeout = 90
 audio = false
@@ -2133,8 +2142,8 @@ env = { CRASH_MP = "1", CRASH_MP_ROLE = "client", CRASH_MP_SLOT = "1", CRASH_MP_
 input = [["@gameplay_ready"], [3.6, "SHOT"], [4.2, "SHOT"], [4.8, "SHOT"], [5.4, "SHOT"], [8, "A"], [8.6, "SHOT"], [9.2, "SHOT"], [12, "A"], [12.6, "SHOT"], [13.2, "SHOT"], [16, "SHOT"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }
 
-[profiles.mp_planta3_host]
-description = "L1_E1 host with 3 players, idle; run together with mp_planta3_c (P3 walks to the mojo plants and hits: P3+ broke nothing)"
+[profiles.mp_plant3_host]
+description = "L1_E1 host with 3 players, idle; run together with mp_plant3_c (P3 walks to the mojo plants and hits: P3+ broke nothing)"
 test = false
 timeout = 90
 audio = false
@@ -2146,8 +2155,8 @@ env = { CRASH_MP = "1", CRASH_MP_ROLE = "host", CRASH_MP_PLAYERS = "3", CRASH_MP
 input = [["@gameplay_ready"], [3, "SHOT"], [10, "SHOT"], [12, "SHOT"], [14, "SHOT"], [18, "SHOT"]]
 expect = { exit = ["timeout"], events = ["gameplay_ready"], log_absent = ['\[fatal\]', '\[crash\]'] }
 
-[profiles.mp_planta3_c]
-description = "Client P3 of mp_planta3_host: walks right to the mojo plants and hits (X); the plants must break in both windows"
+[profiles.mp_plant3_c]
+description = "Client P3 of mp_plant3_host: walks right to the mojo plants and hits (X); the plants must break in both windows"
 test = false
 timeout = 90
 audio = false

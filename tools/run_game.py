@@ -1,8 +1,13 @@
 """Runs CrashOTTRecomp.exe with a profile from config/run.toml and checks the result.
 
-    python tools/run_game.py <profile> [--set key=value ...] [--no-build]
+    python tools/run_game.py <profile> [--set key=value ...] [--no-build] [--show]
     python tools/run_game.py --all          # every profile with test = true
     python tools/run_game.py --list
+
+Display (Linux): `display = "offscreen"` (the default) opens no window, takes neither focus nor
+the real gamepads and plays no audio, so the PC stays usable during tests; `display = "window"`
+(play, record, coop_manual, performance*) or --show opens the window as a player sees it. The
+setting is ignored on Windows and with --exe tools/proton_game.py: those always open windows.
 
 Each run gets its own folder under [paths].runs with run.log, the screenshots,
 audio.wav (if enabled), build.log, frametimes.csv (one line per frame), marks.txt
@@ -13,10 +18,10 @@ Restarts: the game is started with CRASH_RESTART=exit, so a restart from the set
 screen ends the process with code 4 instead of relaunching it out of the runner's sight;
 the runner then starts it again itself (same arguments plus --restarted, same userdata)
 and keeps tracking it: run.log goes on, the screenshots and frame times of launch N go to
-reinicio_N/. The profile's restart_input / restart_env / restart_timeout drive the new
+restart_N/. The profile's restart_input / restart_env / restart_timeout drive the new
 launch (by default: no input, the same timeout); max_restarts (default 3) caps the loop.
 
-Profiles recorded while playing (F5, or the `gravar` profile) are written by the
+Profiles recorded while playing (F5, or the `record` profile) are written by the
 runtime to config/recorded/<name>.toml and are listed and run like the others.
 
 Boot and events (runtime/settings/direct_boot.h): `boot = "menu" | "level:L1_E2" |
@@ -41,7 +46,7 @@ lists events that must happen (`expect.events_absent` ones that must not; boot_f
 The summary prints when each event happened.
 
 Userdata: every test (userdata_mode = "copy", the default) runs on a fresh copy of the fixed test
-base, tests/userdata_base ([paths].test_userdata); only `jogar` ("shared") uses the player's
+base, tests/userdata_base ([paths].test_userdata); only `play` ("shared") uses the player's
 userdata (dist/userdata). --dist runs dist/CrashOTTRecomp.exe (tools/make_dist.py) with only
 --userdata, so the exe finds the game, mods, languages and data by itself, as when the player
 double-clicks it.
@@ -71,7 +76,7 @@ EXE = ".exe" if WINDOWS else ""
 RECORDED = ROOT / "config" / "recorded"
 
 # Process exit codes set by runtime/main.cpp and runtime/diagnostics.cpp.
-EXIT_NAMES = {0: "ok", 1: "fatal", 2: "timeout", 3: "crash", 4: "reinicio"}
+EXIT_NAMES = {0: "ok", 1: "fatal", 2: "timeout", 3: "crash", 4: "restart"}
 # Exit code of a restart from the settings screen under CRASH_RESTART=exit (runtime/settings/settings.h).
 RESTART_EXIT_CODE = 4
 DIGITAL = {"A", "B", "X", "Y", "START", "BACK", "UP", "DOWN", "LEFT", "RIGHT", "LB", "RB", "L3", "R3"}
@@ -91,6 +96,19 @@ KILL_GRACE = 90
 # A frame longer than this counts as a hitch (same threshold as the runtime's pacing log).
 HITCH_MS = 50.0
 REPLAY_FILE = "replay.txt"
+DISPLAYS = ("offscreen", "window")
+# The offscreen video driver's display is 1024x768; this is the size of a run that gives none.
+OFFSCREEN_WINDOW_SIZE = "1280x720"
+OFFSCREEN_ENV = {
+    "SDL_VIDEO_DRIVER": "offscreen",
+    "SDL_AUDIO_DRIVER": "dummy",
+    # The offscreen window reports itself focused: without this it would read the real gamepads.
+    "SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT": "0x0000/0x0000",
+    # The runtime's error dialogs are zenity / kdialog processes, which would find the desktop's
+    # Wayland socket without WAYLAND_DISPLAY: pinned to X11 with no DISPLAY they fail at once.
+    "GDK_BACKEND": "x11",
+    "QT_QPA_PLATFORM": "xcb",
+}
 
 
 def load_config(path):
@@ -104,7 +122,7 @@ def load_config(path):
             with open(file, "rb") as f:
                 recorded = tomllib.load(f).get("profiles", {})
         except (OSError, tomllib.TOMLDecodeError) as error:
-            print(f"aviso: {file} ignorado ({error})")
+            print(f"warning: {file} ignored ({error})")
             continue
         for name, profile in recorded.items():
             if name in profiles:
@@ -175,9 +193,9 @@ def input_script(presses):
     """`input` (wall-clock seconds) -> CRASH_INPUT_SCRIPT ("ms:NAME[:ms_held]", comma-separated);
     after an ["@event"] entry the times are seconds after that event ("event+ms:NAME")."""
     parts = []
-    usage = ('(use [segundos, "BOTÃO"], [segundos, "BOTÃO", segundos_apertado], '
-             '[segundos, "LS"/"RS", x, y, (segundos)], [segundos, "LT"/"RT", v, (segundos)], [segundos, "SHOT"] '
-             'ou ["@evento"])')
+    usage = ('(use [seconds, "BUTTON"], [seconds, "BUTTON", seconds_held], '
+             '[seconds, "LS"/"RS", x, y, (seconds)], [seconds, "LT"/"RT", v, (seconds)], [seconds, "SHOT"] '
+             'or ["@event"])')
     anchor = ""
     for entry in presses:
         name = anchor_name(entry)
@@ -322,7 +340,7 @@ def prepare_userdata(config, settings, run_dir):
     """The userdata folder of a run. "copy" (the default, every test): a fresh copy of the fixed
     test base ([paths].test_userdata: saves in content/ and settings.toml) in the run folder, with
     the shader cache of the tests ([paths].test_shadercache), so runs never change the base nor the
-    player's userdata. "shared" (only `jogar`): the player's own userdata ([paths].userdata)."""
+    player's userdata. "shared" (only `play`): the player's own userdata ([paths].userdata)."""
     paths = config["paths"]
     player = resolve(paths["userdata"]).resolve()
     mode = settings.get("userdata_mode", "copy")
@@ -378,9 +396,30 @@ OVERLAY_MODES = {"off": "off", "desligado": "off", "fps": "fps", "frametime": "f
                  "fps_frametime": "frametime", "full": "full", "completo": "full"}
 
 
-def environment(settings, run_dir, profile=None):
+def display_ignored(exe):
+    """Windows builds (native or under Proton) always open windows."""
+    return WINDOWS or bool(exe) and Path(exe).name == "proton_game.py"
+
+
+def apply_display(env, settings, exe=None):
+    display = settings.get("display", DISPLAYS[0])
+    if display not in DISPLAYS:
+        raise SystemExit(f"invalid display: {display} (use {' or '.join(repr(d) for d in DISPLAYS)})")
+    if display == "window" or display_ignored(exe):
+        return
+    # SDL2's names too, which SDL3 still reads.
+    for key in ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "SDL_VIDEODRIVER", "SDL_AUDIODRIVER"):
+        env.pop(key, None)
+    env.update(OFFSCREEN_ENV)
+    env.setdefault("CRASH_WINDOW_SIZE", OFFSCREEN_WINDOW_SIZE)
+
+
+def environment(settings, run_dir, profile=None, exe=None):
     # Start from the user's environment minus any CRASH_* left over from manual runs.
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("CRASH_")}
+    if not WINDOWS:  # libSDL3.so.0 and the other libraries of dist/
+        old = env.get("LD_LIBRARY_PATH")
+        env["LD_LIBRARY_PATH"] = str(ROOT / "dist") + (os.pathsep + old if old else "")
     if settings.get("timeout", 0):
         env["CRASH_TIMEOUT"] = str(settings["timeout"])
     if not settings.get("audio", True):
@@ -445,13 +484,13 @@ def environment(settings, run_dir, profile=None):
     elif isinstance(overlay, str):
         mode = OVERLAY_MODES.get(overlay.lower())
         if not mode:
-            raise SystemExit(f"overlay = {overlay!r}: use true/false ou {', '.join(sorted(OVERLAY_MODES))}")
+            raise SystemExit(f"overlay = {overlay!r}: use true/false or {', '.join(sorted(OVERLAY_MODES))}")
         env["CRASH_OVERLAY"] = mode
     if profile:
         env["CRASH_PROFILE"] = profile  # the full overlay shows the profile and the last button
     if settings.get("screenshot_overlay"):
         env["CRASH_SCREENSHOT_OVERLAY"] = "1"
-    # F5 records in any run; record_input = true starts recording at boot (the gravar profile).
+    # F5 records in any run; record_input = true starts recording at boot (the record profile).
     env["CRASH_RECORD_DIR"] = str(RECORDED)
     if settings.get("record_input"):
         env["CRASH_RECORD_INPUT"] = "1"
@@ -474,17 +513,19 @@ def environment(settings, run_dir, profile=None):
     # A restart from the settings screen exits with code 4 and the runner starts the game again
     # (run_profile), instead of the game relaunching itself out of the runner's sight.
     env.setdefault("CRASH_RESTART", "exit")
+    # Last, so that neither the shell nor a profile's env can open a window in an offscreen run.
+    apply_display(env, settings, exe)
     return env
 
 
 def restart_environment(env, settings, run_dir, launch):
     """The environment of launch number `launch` (1 = the first restart): the per-run overrides of
     the first launch (CRASH_SETTINGS is already in its settings.toml; input, replay and recording
-    would start over) are dropped, and screenshots / frame times go to reinicio_<launch>/."""
+    would start over) are dropped, and screenshots / frame times go to restart_<launch>/."""
     env = {k: v for k, v in env.items()
            if k not in ("CRASH_SETTINGS", "CRASH_INPUT_SCRIPT", "CRASH_REPLAY", "CRASH_RECORD_INPUT",
                         "CRASH_SCREENSHOTS", "CRASH_SCREENSHOT_TIMES", "CRASH_AUDIO_DUMP", "CRASH_BOOT")}
-    folder = run_dir / f"reinicio_{launch}"
+    folder = run_dir / f"restart_{launch}"
     folder.mkdir(exist_ok=True)
     env["CRASH_SCREENSHOT_DIR"] = str(folder)
     env["CRASH_FRAME_STATS"] = str(folder / "frametimes.csv")
@@ -631,7 +672,9 @@ def run_profile(config, name, overrides, do_build, dist=False):
                 "--userdata", str(userdata),
                 "--languages", str(resolve(paths.get("languages", "languages"))),
                 "--data", str(resolve(paths.get("data", "private")))]
-    env = environment(settings, run_dir, name)
+    env = environment(settings, run_dir, name, exe)
+    if settings.get("display", DISPLAYS[0]) == "offscreen" and display_ignored(exe):
+        print("   display = offscreen is ignored here: the game opens a window")
     (run_dir / "settings.json").write_text(json.dumps(
         {"profile": name, "settings": {k: v for k, v in settings.items() if not k.startswith("_")}, "args": args,
          "env": {k: v for k, v in env.items() if k.startswith("CRASH_")}}, indent=2, ensure_ascii=False),
@@ -737,6 +780,8 @@ def main():
                         help="override a profile option (e.g. timeout=60, audio=false)")
     parser.add_argument("--no-build", action="store_true", help="do not build before running")
     parser.add_argument("--config", default=str(CONFIG), help="configuration file")
+    parser.add_argument("--show", action="store_true", help="open the game's window (Linux; by default only the "
+                        "profiles with display = \"window\" do)")
     parser.add_argument("--exe", help="run another executable instead of paths.exe (e.g. one linked aside "
                                       "while build\\CrashOTTRecomp.exe is running); implies --no-build")
     parser.add_argument("--dist", action="store_true", help="run dist\\CrashOTTRecomp.exe as the player does (only --userdata; "
@@ -756,11 +801,13 @@ def main():
     profiles = config.get("profiles", {})
     if args.list or not (args.profile or args.all):
         for name, p in profiles.items():
-            tag = "teste" if p.get("test") else "grav." if p.get("_file") else "     "
+            tag = "test" if p.get("test") else "rec." if p.get("_file") else "     "
             print(f"{name:24} {tag}  {p.get('description', '')}")
         return 0
 
     overrides = dict(parse_override(s) for s in args.set)
+    if args.show:
+        overrides["display"] = "window"
     names = [n for n, p in profiles.items() if p.get("test")] if args.all else [args.profile]
     do_build = config.get("build", {}).get("auto", True) and not args.no_build
 

@@ -5,15 +5,19 @@
 import contextlib
 import io
 import json
+import os
 import sys
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
 import mp_test  # noqa: E402
+import run_game  # noqa: E402
 
 TITAN, FODDER, ACCESSORY, PROJECTILE = "82017B8C", "82017D5C", "8201662C", "82018434"
 A, B, C = "00000000000000AA", "00000000000000BB", "00000000000000CC"
@@ -285,7 +289,7 @@ while folder.exists():  # a later run of the same profile gets its own folder, a
     n += 1
 folder.mkdir(parents=True)
 role = profile.rsplit("_", 1)[1]
-(folder / "args").write_text("\\n".join(sys.argv[1:]) + "\\n" + os.environ.get("LD_LIBRARY_PATH", ""))
+(folder / "args").write_text("\\n".join(sys.argv[1:]))
 (folder / "run.log").write_text("[mp][test] begin role=%s scenario=fight\\n[mp][test] done steps=0 failed=0\\n" % role)
 extra = float(os.environ.get("FAKE_LIFT", 0)) if role == "client" else 0
 with open(folder / ("state_%s.tsv" % role), "w") as out:
@@ -340,8 +344,6 @@ class Launch(unittest.TestCase):
                              "env.CRASH_MP_OBJECTIVE_PROBE=1", "env.CRASH_MP_LAG=80", "env.CRASH_MP_LOSS=2"):
                 self.assertIn(expected, args)
             self.assertIn("env.CRASH_MP_JITTER=20", args)  # not given: the default still applies
-            if sys.platform.startswith("linux"):
-                self.assertTrue(args[-1].startswith(str(mp_test.ROOT / "dist")))
 
     def run_one(self, *arguments, header=""):
         if header:
@@ -351,6 +353,26 @@ class Launch(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()), mock.patch("signal.signal"):
             code = mp_test.main(["fight", "--out", str(out), *arguments])
         return code, json.loads((out / "report.json").read_text())["scenarios"][0]
+
+    def last_host_args(self):
+        runs = sorted(self.runs.glob("20260101-000000_mp_test_host*"), key=lambda p: len(p.name))  # ..._host, ..._host_1
+        return (runs[-1] / "args").read_text().splitlines()
+
+    def test_offscreen_by_default_and_windows_with_show(self):
+        stacked = {"host": "1,2,300,400", "client": "1,402,300,400"}
+        with mock.patch.object(mp_test, "stacked_windows", return_value=stacked), mock.patch.object(mp_test.sys, "platform", "linux"):
+            self.run_one()
+            args = self.last_host_args()
+            self.assertNotIn("--show", args)
+            self.assertFalse(any(a.startswith("env.SDL_VIDEO_DRIVER") for a in args))
+            self.assertIn("env.CRASH_WINDOW_SIZE=1080x923", args)
+            self.assertIn("env.CRASH_RESTART_WINDOW=0,0,1080,923", args)
+            self.run_one("--show")
+            args = self.last_host_args()
+            self.assertIn("--show", args)
+            self.assertIn("env.SDL_VIDEO_DRIVER=x11", args)
+            self.assertIn("env.CRASH_RESTART_WINDOW=1,2,300,400", args)
+            self.assertFalse(any(a.startswith("env.CRASH_WINDOW_SIZE") for a in args))
 
     def test_state_fails_the_run(self):
         with mock.patch.dict("os.environ", FAKE_LIFT="1.5"):
@@ -537,6 +559,47 @@ class Network(unittest.TestCase):
             self.assertIn("not known", (folder / "out" / "report.md").read_text())
 
 
+class Display(unittest.TestCase):
+    """The environment run_game.py gives the game."""
+    DESKTOP = {"DISPLAY": ":0", "WAYLAND_DISPLAY": "wayland-0", "SDL_VIDEODRIVER": "wayland", "LD_LIBRARY_PATH": "/own"}
+
+    def environment(self, windows=False, exe=None, **settings):
+        with mock.patch.dict("os.environ", self.DESKTOP, clear=True), mock.patch.object(run_game, "WINDOWS", windows):
+            return run_game.environment(settings, Path("run"), None, exe)
+
+    def test_offscreen_is_the_default(self):
+        env = self.environment(env={"SDL_VIDEO_DRIVER": "x11", "DISPLAY": ":1"})
+        for gone in ("DISPLAY", "WAYLAND_DISPLAY", "SDL_VIDEODRIVER"):
+            self.assertNotIn(gone, env)
+        self.assertEqual((env["SDL_VIDEO_DRIVER"], env["SDL_AUDIO_DRIVER"]), ("offscreen", "dummy"))
+        self.assertEqual(env["SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT"], "0x0000/0x0000")
+        self.assertEqual(env["CRASH_WINDOW_SIZE"], "1280x720")
+
+    def test_profile_window_size_is_kept(self):
+        self.assertEqual(self.environment(env={"CRASH_WINDOW_SIZE": "800x600"})["CRASH_WINDOW_SIZE"], "800x600")
+
+    def test_window_windows_and_proton_keep_the_desktop(self):
+        for arguments in ({"display": "window"}, {"windows": True}, {"exe": ROOT / "tools" / "proton_game.py"}):
+            env = self.environment(**arguments)
+            self.assertEqual((env["DISPLAY"], env["WAYLAND_DISPLAY"]), (":0", "wayland-0"), arguments)
+            for absent in ("SDL_VIDEO_DRIVER", "SDL_AUDIO_DRIVER", "CRASH_WINDOW_SIZE"):
+                self.assertNotIn(absent, env, arguments)
+
+    def test_invalid_display(self):
+        with self.assertRaises(SystemExit):
+            self.environment(display="hidden")
+
+    def test_dist_libraries(self):
+        self.assertEqual(self.environment()["LD_LIBRARY_PATH"], str(run_game.ROOT / "dist") + os.pathsep + "/own")
+        self.assertEqual(self.environment(windows=True)["LD_LIBRARY_PATH"], "/own")
+
+    def test_profiles_played_by_a_person_or_measured_have_a_window(self):
+        config = tomllib.loads((ROOT / "config" / "run.toml").read_text(encoding="utf-8"))
+        self.assertEqual(config["defaults"]["display"], "offscreen")
+        windowed = {name for name, p in config["profiles"].items() if p.get("display") == "window"}
+        self.assertEqual(windowed, {"play", "record", "coop_manual", "performance", "performance_village", "performance_village_direct"})
+
+
 class Levels(unittest.TestCase):
     def result(self, host=None, client=None, fatal=(0, 0), fails=()):
         levels = {side: list(names) for side, names in (("host", host), ("client", client)) if names is not None}
@@ -572,6 +635,191 @@ class Screenshots(unittest.TestCase):
             self.assertEqual(pictures(passed), [False, False])
             self.assertEqual([pictures(runs) for runs in failed], [[False, False], [True, True], [True, True]])
             self.assertTrue(all((run / "run.log").exists() for runs in [passed, *failed] for run in runs))
+
+
+HP_LINE = "hp x1: 820168AC AC68C6125E67254D: hp differs for 4.2 s"
+HP_SIG = "hp: 820168AC AC68C6125E67254D: hp differs for N s"
+ACCESSORY_LINE = ("accessory x3: accessory F2E8E509F1FB44EA: on the client up to 0.51 off its place on its owner "
+                  "6F9FC74986764ED6 for 0.9 s")
+ACCESSORY_SIG = ("accessory: accessory F2E8E509F1FB44EA: on the client up to N off its place on its owner "
+                 "6F9FC74986764ED6 for N s")
+APART_LINE = "apart x4: fodder F70900394EF669CC: on the host: its position is not a number"
+
+
+class KnownFailure(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.dir = Path(temp.name)
+
+    def verdict(self, errors, declared):
+        known = {"reason": "R", "signatures": declared}
+        return mp_test.analyse("x", None, None, errors=errors, options={"known": known})
+
+    def test_the_scenario_declares_the_roadmap_failures(self):
+        known = mp_test.read_scenario(mp_test.SCENARIOS / "load_L4_E4.mpt")["known"]
+        self.assertIn("roadmap item 2", known["reason"])
+        self.assertEqual(known["signatures"], [ACCESSORY_SIG, HP_SIG])
+
+    def test_declared_signatures_match_the_saved_report_lines(self):
+        self.assertEqual(mp_test.signature(ACCESSORY_LINE), ACCESSORY_SIG)
+        self.assertEqual(mp_test.signature(HP_LINE), HP_SIG)
+        # Not declared: another failure of the same scenario stays a FAIL.
+        self.assertNotIn(mp_test.signature(APART_LINE), [ACCESSORY_SIG, HP_SIG])
+
+    def test_signature_keeps_object_ids_and_names(self):
+        self.assertEqual(mp_test.signature("crash P0: up to 2.47 from where it is for 1.4 s"),
+                         "crash P0: up to N from where it is for N s")
+        self.assertEqual(mp_test.signature("x x12: 820168AC and 0.5"), "x: 820168AC and N")
+
+    def test_header_needs_the_reason_and_a_signature(self):
+        for text in ("# known_fail: only a reason\n", "# known_fail_on: hp: 820168AC: x\n"):
+            path = self.dir / "bad.mpt"
+            path.write_text(text + "wait client timeout 90\n")
+            with self.assertRaises(SystemExit):
+                mp_test.read_scenario(path)
+
+    def test_declared_failures_only_is_known_fail(self):
+        result = self.verdict([HP_LINE, ACCESSORY_LINE], [HP_SIG, ACCESSORY_SIG, "host: no log", "client: no log"])
+        self.assertEqual(result["status"], mp_test.KNOWN_FAIL)
+        self.assertEqual(result["known"], "R")
+        self.assertFalse(result["passed"])
+        self.assertTrue(mp_test.accepted(result))
+
+    def test_a_different_failure_stays_a_fail(self):
+        result = self.verdict([HP_LINE, APART_LINE], [HP_SIG, "host: no log", "client: no log"])
+        self.assertEqual(result["status"], "FAIL")
+        self.assertIsNone(result["known"])
+        self.assertFalse(mp_test.accepted(result))
+
+    def test_a_declared_failure_that_no_longer_shows_is_a_fail(self):
+        result = self.verdict([HP_LINE, "host: no log", "client: no log"],
+                              [HP_SIG, "host: no log", "client: no log", ACCESSORY_SIG])
+        self.assertEqual(result["status"], "FAIL")
+        self.assertIsNone(result["known"])
+        self.assertTrue(any("known failure no longer shows" in f and ACCESSORY_SIG in f for f in result["fails"]))
+
+    def test_unexpected_pass_is_a_fail(self):
+        for name in ("host", "client"):
+            (self.dir / f"{name}.log").write_text(log(name))
+        known = {"reason": "R", "signatures": [HP_SIG]}
+        result = mp_test.analyse("x", self.dir / "host.log", self.dir / "client.log", options={"known": known})
+        self.assertEqual(result["status"], "FAIL")
+        self.assertTrue(any("no longer shows" in f for f in result["fails"]))
+
+    def test_without_a_declaration_the_same_failure_is_a_plain_fail(self):
+        result = mp_test.analyse("x", None, None, errors=[HP_LINE, "host: no log", "client: no log"])
+        self.assertEqual(result["status"], "FAIL")
+        self.assertIsNone(result["known"])
+
+
+class Pruning(unittest.TestCase):
+    """build/runs and build/mp_tests, in temporary folders (the real ones are only planned, by --prune --dry-run)."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.runs, self.output = self.root / "runs", self.root / "mp_tests"
+        self.runs.mkdir()
+        self.output.mkdir()
+        for name, value in (("RUNS", self.runs), ("OUTPUT", self.output)):
+            patch = mock.patch.object(mp_test, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def run_folder(self, name, passed=None, mark=None, worktree=False):
+        run = self.runs / name
+        run.mkdir()
+        (run / "screenshot_00001.png").write_bytes(b"x" * 10)
+        (run / "restart_1").mkdir()
+        (run / "restart_1" / "screenshot_00002.png").write_bytes(b"x" * 10)
+        (run / "run.log").write_text("log")
+        if passed is not None:
+            (run / "result.json").write_text(json.dumps({"passed": passed}))
+        if mark:
+            (run / mp_test.FAILED_MARK).write_text(mark)
+        if worktree:
+            (run / ".git").write_text("gitdir: elsewhere")
+        return run
+
+    def report_folder(self, name, passed, age):
+        folder = self.output / name
+        folder.mkdir()
+        (folder / "report.json").write_text(json.dumps({"passed": passed}))
+        (folder / "report.md").write_text("report")
+        (folder / "pair_a.png").write_bytes(b"x" * 10)
+        (folder / "sub").mkdir()
+        (folder / "sub" / "host_a.png").write_bytes(b"x" * 10)
+        os.utime(folder, (age, age))
+        return folder
+
+    def test_runs_keep_the_newest_passed_and_the_recent_failures(self):
+        with mock.patch.object(mp_test, "KEEP_PASSED_RUNS", 2), mock.patch.object(mp_test, "FAILED_RUNS_WITH_PICTURES", 1):
+            plain = [self.run_folder(f"20270101_plain_{n}", passed=True) for n in range(1, 5)]
+            old_failure = self.run_folder("20270100_old_fail", passed=False, mark="20270100_old_fail")
+            new_failure = self.run_folder("20270105_new_fail", passed=False, mark="20270105_new_fail")
+            running = self.run_folder("20270106_running")
+            worktree = self.run_folder("20270107_worktree", passed=True, worktree=True)
+            doomed = mp_test.plan_runs()
+            self.assertTrue(all(path.exists() for path in plain[0].rglob("*.png")))  # planning removes nothing
+            mp_test.remove_all(doomed)
+            kept = {run.name: [p.name for p in run.rglob("*.png")] != [] for run in [*plain, old_failure, new_failure, running, worktree]}
+            self.assertEqual(kept, {"20270101_plain_1": False, "20270101_plain_2": False, "20270101_plain_3": True,
+                                    "20270101_plain_4": True, "20270100_old_fail": False, "20270105_new_fail": True,
+                                    "20270106_running": True, "20270107_worktree": True})
+            self.assertTrue((running / "run.log").exists())  # logs are never touched
+
+    def test_reports_keep_the_newest_ten_and_their_pictures(self):
+        with mock.patch.object(mp_test, "KEEP_REPORTS", 4), mock.patch.object(mp_test, "KEEP_REPORT_PICTURES", 2), \
+                mock.patch.object(mp_test, "FAILED_RUNS_WITH_PICTURES", 1):
+            oldest = self.report_folder("r1", True, 1000)
+            r2 = self.report_folder("r2", False, 2000)
+            r3 = self.report_folder("r3", True, 3000)
+            r4 = self.report_folder("r4", False, 4000)
+            r5 = self.report_folder("r5", True, 5000)
+            worktree = self.output / "wt"
+            worktree.mkdir()
+            (worktree / ".git").write_text("gitdir: elsewhere")
+            os.utime(worktree, (1, 1))
+            whole, pictures = mp_test.plan_reports()
+            self.assertEqual(whole, [oldest])
+            self.assertEqual(sorted({p.parent.parent if p.parent.name == "sub" else p.parent for p in pictures}), sorted([r2, r3]))
+            self.assertTrue(oldest.exists() and any(r3.rglob("*.png")))  # planning removes nothing
+            mp_test.remove_all(whole + pictures)
+            self.assertFalse(oldest.exists())
+            self.assertFalse(any(r2.rglob("*.png")) or any(r3.rglob("*.png")))
+            self.assertTrue(any(r4.rglob("*.png")) and any(r5.rglob("*.png")))
+            self.assertTrue((r3 / "report.md").exists() and worktree.exists())
+
+    def test_dry_run_reports_and_removes_nothing(self):
+        self.run_folder("20270101_plain", passed=True)
+        for n in range(3):
+            self.report_folder(f"r{n}", True, 1000 + n)
+        with mock.patch.object(mp_test, "KEEP_PASSED_RUNS", 0), mock.patch.object(mp_test, "KEEP_REPORTS", 1):
+            planned = mp_test.cleanup(dry_run=True)
+            self.assertEqual(len(planned["runs"]), 2)
+            self.assertEqual(len(planned["reports"]), 2)
+            self.assertTrue(all(p.exists() for p in planned["reports"]))
+            self.assertTrue(any((self.runs / "20270101_plain").rglob("*.png")))
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(mp_test.main(["--prune", "--dry-run"]), 0)
+            self.assertIn("would free", out.getvalue())
+            self.assertTrue(all(p.exists() for p in planned["reports"]))
+            removed = mp_test.cleanup()
+            self.assertEqual(removed["reports"], planned["reports"])
+            self.assertFalse(any(p.exists() for p in planned["reports"]))
+
+    def test_dry_run_needs_prune(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            mp_test.main(["--dry-run"])
+
+    def test_nothing_outside_the_two_folders_is_touched(self):
+        outside = self.root / "outside.png"
+        outside.write_bytes(b"x")
+        mp_test.remove_all(mp_test.plan_runs())
+        mp_test.remove_all(mp_test.plan_reports()[0])
+        self.assertTrue(outside.exists())
 
 
 if __name__ == "__main__":

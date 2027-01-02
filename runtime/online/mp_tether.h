@@ -1,6 +1,6 @@
 #pragma once
 
-// Phase 2 of docs/internals/online-roadmap.md: the maximum distance between online players ("the tether").
+// Phase 2 of ROADMAP.md (Online multiplayer): the maximum distance between online players ("the tether").
 // When the client's player is farther than the limit from the host's player, the client sees "VUELVE"
 // (come back) with a countdown, and the host sees a notice. If the client gets back (with a margin, so it does
 // not flicker) the countdown is cancelled. At zero the client's player is put next to the host's.

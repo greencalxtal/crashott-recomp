@@ -41,18 +41,18 @@ namespace
     // coral red, salmon pink, violet, indigo blue, leaf green, golden yellow, nothing neon, the fur's
     // shading kept. In the order the menus go through them.
     const Recipe RECIPES[] = {
-        { { "orange", "ORANGE", "LARANJA" }, Kind::Normal },
-        { { "red", "RED", "VERMELHO" }, Kind::Tint, 4, 0.4f, 0.9f, 0.0f, 0.92f, 1.05f },
-        { { "pink", "PINK", "ROSA" }, Kind::Tint, 350, 0.35f, 0.56f, 0.12f, 1.0f, 0.95f },
-        { { "purple", "PURPLE", "ROXO" }, Kind::Tint, 276, 0.4f, 0.62f, 0.02f, 0.82f, 1.0f },
-        { { "blue", "BLUE", "AZUL" }, Kind::Tint, 240, 0.4f, 0.62f, 0.02f, 0.86f, 1.0f },
-        { { "cyan", "CYAN", "CIANO" }, Kind::Tint, 186, 0.4f, 0.6f, 0.04f, 0.9f, 1.0f },
-        { { "green", "GREEN", "VERDE" }, Kind::Tint, 118, 0.45f, 0.7f, 0.0f, 0.82f, 1.0f },
-        { { "yellow", "YELLOW", "AMARELO" }, Kind::Tint, 47, 0.3f, 0.84f, 0.10f, 1.0f, 0.9f },
-        { { "brown", "BROWN", "MARROM" }, Kind::Tint, 24, 0.3f, 0.72f, 0.02f, 0.56f, 1.1f },
-        { { "white", "WHITE", "BRANCO" }, Kind::Jacked },
-        { { "gray", "GRAY", "CINZA" }, Kind::Tint, 30, 0.0f, 0.08f, 0.10f, 0.74f, 1.0f },
-        { { "black", "BLACK", "PRETO" }, Kind::Tint, 228, 0.0f, 0.22f, 0.03f, 0.30f, 1.15f },
+        { { "orange", { "ORANGE", "LARANJA", "ORANGE", "ORANGE", "NARANJA", "ARANCIONE", "ORANJE" } }, Kind::Normal },
+        { { "red", { "RED", "VERMELHO", "ROUGE", "ROT", "ROJO", "ROSSO", "ROOD" } }, Kind::Tint, 4, 0.4f, 0.9f, 0.0f, 0.92f, 1.05f },
+        { { "pink", { "PINK", "ROSA", "ROSE", "ROSA", "ROSA", "ROSA", "ROZE" } }, Kind::Tint, 350, 0.35f, 0.56f, 0.12f, 1.0f, 0.95f },
+        { { "purple", { "PURPLE", "ROXO", "VIOLET", "LILA", "MORADO", "VIOLA", "PAARS" } }, Kind::Tint, 276, 0.4f, 0.62f, 0.02f, 0.82f, 1.0f },
+        { { "blue", { "BLUE", "AZUL", "BLEU", "BLAU", "AZUL", "BLU", "BLAUW" } }, Kind::Tint, 240, 0.4f, 0.62f, 0.02f, 0.86f, 1.0f },
+        { { "cyan", { "CYAN", "CIANO", "CYAN", "CYAN", "CIAN", "CIANO", "CYAAN" } }, Kind::Tint, 186, 0.4f, 0.6f, 0.04f, 0.9f, 1.0f },
+        { { "green", { "GREEN", "VERDE", "VERT", "GRÜN", "VERDE", "VERDE", "GROEN" } }, Kind::Tint, 118, 0.45f, 0.7f, 0.0f, 0.82f, 1.0f },
+        { { "yellow", { "YELLOW", "AMARELO", "JAUNE", "GELB", "AMARILLO", "GIALLO", "GEEL" } }, Kind::Tint, 47, 0.3f, 0.84f, 0.10f, 1.0f, 0.9f },
+        { { "brown", { "BROWN", "MARROM", "MARRON", "BRAUN", "MARRÓN", "MARRONE", "BRUIN" } }, Kind::Tint, 24, 0.3f, 0.72f, 0.02f, 0.56f, 1.1f },
+        { { "white", { "WHITE", "BRANCO", "BLANC", "WEISS", "BLANCO", "BIANCO", "WIT" } }, Kind::Jacked },
+        { { "gray", { "GRAY", "CINZA", "GRIS", "GRAU", "GRIS", "GRIGIO", "GRIJS" } }, Kind::Tint, 30, 0.0f, 0.08f, 0.10f, 0.74f, 1.0f },
+        { { "black", { "BLACK", "PRETO", "NOIR", "SCHWARZ", "NEGRO", "NERO", "ZWART" } }, Kind::Tint, 228, 0.0f, 0.22f, 0.03f, 0.30f, 1.15f },
     };
     constexpr uint32_t COUNT = sizeof(RECIPES) / sizeof(RECIPES[0]);
     static_assert(COUNT >= mp::colors::MAX_SLOTS, "every slot needs a colour of its own");

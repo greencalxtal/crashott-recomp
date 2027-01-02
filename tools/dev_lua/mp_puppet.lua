@@ -1,4 +1,4 @@
--- Profile mp_marionete (config/run.toml, docs/internals/multiplayer.md): Crash-looking actors that
+-- Profile mp_puppet (config/run.toml, docs/internals/multiplayer.md): Crash-looking actors that
 -- are not players (class Cheerleader: dialogue + fight tree + render, as Cortex / Tiny / N.Gin in
 -- the cutscenes) next to player 1 in the village.
 @gameplay_ready+1

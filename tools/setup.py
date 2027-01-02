@@ -252,7 +252,7 @@ def download_with_windows(url, part):
                          capture_output=True, text=True, encoding="utf-8", errors="replace")
     if out.returncode != 0:
         part.unlink(missing_ok=True)
-        say(f"curl.exe falhou: {(out.stderr or out.stdout).strip()[-300:]}")
+        say(f"curl.exe failed: {(out.stderr or out.stdout).strip()[-300:]}")
         return False
     return True
 
@@ -447,7 +447,7 @@ def check_game(game, allow_other_xex=False):
         message = f"unexpected default.xex (SHA-256 {digest[:16]}...): this version is not supported"
         if not allow_other_xex:
             fail(message)
-        say("aviso: " + message)
+        say("warning: " + message)
     PRIVATE.mkdir(exist_ok=True)
     target = PRIVATE / "default.xex"
     if not target.is_file() or sha256(target) != digest:

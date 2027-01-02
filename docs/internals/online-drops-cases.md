@@ -1,60 +1,60 @@
-# Objetos soltados: casos límite y plan
+# Dropped items: edge cases and plan
 
-Análisis del 30 de diciembre sobre `049a3bc` (solo el host crea los objetos soltados; ver
-[multiplayer.md](multiplayer.md#dropped-items)), hecho leyendo el código y los registros de las pruebas. La tabla de
-estado es posterior, ya con las fases 1 y 2.
+Analysis from 30 December on `049a3bc` (only the host creates dropped items; see
+[multiplayer.md](multiplayer.md#dropped-items)), done by reading the code and the test logs. The status table comes
+later, with phases 1 and 2 already done.
 
-En 26 parejas de registros (unos 950 objetos) el cliente creó todos los que dijo el host. Uno desapareció en el
-cliente y se rehízo unos 3 s después. No se ha visto ningún cierre ni un bloqueo de la historia.
+In 26 pairs of logs (about 950 items) the client created every one the host reported. One disappeared on the client
+and was rebuilt about 3 s later. No crash or story lock-up was seen.
 
-## Estado tras las fases 1 y 2 (30 de diciembre)
+## Status after phases 1 and 2 (30 December)
 
-Hechas las dos, probadas en un solo PC. Cómo funciona: [multiplayer.md](multiplayer.md#dropped-items).
+Both done, tested on a single PC. How it works: [multiplayer.md](multiplayer.md#dropped-items).
 
-| # | Caso | Estado |
+| # | Case | Status |
 |---|---|---|
-| 1 | Lo que recogía otro jugador no contaba en el cliente | Arreglado (`drops_shared.mpt`) |
-| 2 | Versión anterior, o `CRASH_MP_DROPS=0` solo en el host | Arreglado: versión 16 y anuncio del host |
-| 3 | El cliente vuelve de otro nivel | Arreglado en el código; la prueba no comprueba el caso |
-| 5, 6 | Fantasmas y borrados atrasados al reiniciar | Arreglado (`drops_restart.mpt`; sin ver que fallara antes) |
-| 7 | Otro jugador montado en un titán | Arreglado en el código, sin prueba |
-| 8, 10 | El objeto de otro desaparecía sin volar hacia él | Arreglado: se lleva a la copia del ganador |
-| 9 | Dos cogían la misma máscara o vida | Arreglado para los **soltados** (`drops_race.mpt`, probado con mojo). Los de nivel los siguen recibiendo los dos |
-| 11, 12 | Recogida sin completar o cliente que se va | La reserva caduca a los 6 s; sin prueba |
-| 4, 13 | Objeto de nivel que falta; golpe a rompible perdido | Sin hacer (fase 4) |
-| 14-18, 25 | Ver «No compensa» | Sin hacer |
+| 1 | What another player picked up did not count on the client | Fixed (`drops_shared.mpt`) |
+| 2 | Older version, or `CRASH_MP_DROPS=0` on the host only | Fixed: version 16 and the host's announcement |
+| 3 | The client returns from another level | Fixed in the code; the test does not check this case |
+| 5, 6 | Ghosts and delayed deletions on restart | Fixed (`drops_restart.mpt`; never seen failing before) |
+| 7 | Another player riding a titan | Fixed in the code, no test |
+| 8, 10 | Another player's item disappeared without flying toward them | Fixed: it goes to the winner's copy |
+| 9 | Two players picked up the same mask or life | Fixed for **dropped** items (`drops_race.mpt`, tested with mojo). Level items still go to both players |
+| 11, 12 | Incomplete pickup or client leaving | The reservation expires after 6 s; no test |
+| 4, 13 | Missing level item; lost hit on a breakable | Not done (phase 4) |
+| 14-18, 25 | See "Not worth it" | Not done |
 
-Encontrado al probar, anterior a estos cambios: si el cliente va solo a otro nivel y vuelve con la orden de pruebas
-(`drops_return.mpt`), su Crash queda invisible en su pantalla y el marcador de mojo no coincide. Sale igual con el
-código anterior; no se ha visto si puede pasar jugando.
+Found while testing, predating these changes: if the client goes to another level alone and returns with the test
+command (`drops_return.mpt`), its Crash stays invisible on its screen and the mojo counter does not match. It happens
+with the previous code too; it has not been seen whether it can happen when playing.
 
-## Ya resuelto
+## Already solved
 
-Entrar tarde o volver con objetos en el suelo; aviso de un nivel que aún se está cargando; pérdida o desorden de los
-avisos (van por un canal fiable y ordenado); recoger un objeto en pleno vuelo; más de 4 objetos por fotograma;
-reserva de objetos agotada; jugadores ocultos o que se fueron (no chocan); pausa (el juego no se detiene en línea).
-El reparto de puestos con 3-8 jugadores es correcto en el código, sin ejecutar.
+Joining late or returning with items on the ground; notice of a level still loading; lost or out-of-order notices
+(they travel over a reliable, ordered channel); picking up an item mid-flight; more than 4 items per frame; exhausted
+item reserve; hidden or departed players (they do not collide); pause (the game does not stop online). Slot
+assignment with 3-8 players is correct in the code, not executed.
 
-## Sin saber todavía
+## Still unknown
 
-| Duda | Cómo se comprueba |
+| Question | How to check |
 |---|---|
-| Muerte de todos y recarga de punto de control con objetos en el suelo | Ampliar `fall.mpt`; registrar cuándo cambia el nivel |
-| Parón de 5 s del host o del cliente | Orden nueva del director `stall <quién> <s>` |
-| Jugador KO encima de un objeto; cinemática en pleno vuelo | Escenario sin invencibilidad con el objeto debajo |
-| Objetos que vuelan directos a un jugador (nunca ha pasado en las pruebas) y la ruta `sub_82136DA0` | Registrar quién la llama y jugar L1-L3 |
-| Plantilla sin cargar en el cliente (podría cerrar el juego) | Registrar la carga de cada `Collectables:` en cada nivel |
-| Tres jugadores | `mp_test.py` solo compara dos; hace falta un tercer proceso |
+| Everyone dies and a checkpoint reload with items on the ground | Extend `fall.mpt`; log when the level changes |
+| 5 s stall on the host or the client | New director command `stall <who> <s>` |
+| Downed player on top of an item; cutscene mid-flight | Scenario without invincibility with the item underneath |
+| Items that fly straight to a player (never happened in the tests) and the path `sub_82136DA0` | Log who calls it and play L1-L3 |
+| Template not loaded on the client (could close the game) | Log the load of each `Collectables:` in every level |
+| Three players | `mp_test.py` only compares two; a third process is needed |
 
-## Lo que queda
+## What remains
 
-- **Fase 3:** los experimentos de «Sin saber todavía». Uno ya está respondido: el premio llega al final del vuelo.
-  `sub_82136DA0` es un envoltorio de `sub_821363E8` (lo llaman `sub_82107368` y `sub_821DCF90`), y una plantilla sin
-  cargar podría cerrar el juego (leído en el código, sin ejecutar).
-- **Fase 4:** solo si las pruebas lo piden: volver a crear cualquier objeto que le falte al cliente (4) y enviar los
-  golpes a rompibles por el canal fiable (13).
+- **Phase 3:** the experiments from "Still unknown". One is already answered: the reward arrives at the end of the
+  flight. `sub_82136DA0` is a wrapper of `sub_821363E8` (called by `sub_82107368` and `sub_821DCF90`), and an unloaded
+  template could close the game (read from the code, not executed).
+- **Phase 4:** only if the tests require it: re-create any item the client is missing (4), and send hits on
+  breakables over the reliable channel (13).
 
-## No compensa
+## Not worth it
 
-14 y 15 se arreglan solos; 16 y 25 necesitan demasiadas coincidencias; 18 solo es tráfico de más; el sitio exacto donde
-queda cada objeto ya se corrige.
+14 and 15 fix themselves; 16 and 25 need too many coincidences; 18 is only extra traffic; the exact spot where each
+item ends up is already corrected.

@@ -46,8 +46,8 @@ namespace settings::options
         const char* pt;
     };
 
-    // The tabs, switched with LB / RB; both screens open on the first. The `configuracoes*`,
-    // `controles_tela` and `iluminacao_tela` profiles of config/run.toml rely on the order: GAME
+    // The tabs, switched with LB / RB; both screens open on the first. The `settings*`,
+    // `controls_screen` and `lighting_screen` profiles of config/run.toml rely on the order: GAME
     // (LANGUAGE, CO-OP, ...), AUDIO, VIDEO (RESOLUTION 2nd row, ANTI-ALIASING 5th, ASPECT 7th), GRAPHICS
     // (DLSS / FSR first), CONTROLS, DEFINITIVE EDITION (the port's own extras). DOWN skips the
     // sub-group headings.

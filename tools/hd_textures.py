@@ -112,9 +112,14 @@ def read_exports(textures):
     exports = []
     with open(textures / "indice.csv", newline="", encoding="utf-8") as f:
         for r in csv.DictReader(f):
-            if r["tipo"] != "textura":
+            # Accepts the new English headers and the old Portuguese ones (CSVs already in private/).
+            kind = r.get("kind", r.get("tipo"))
+            if kind not in ("texture", "textura"):
                 continue  # frontend sprites are cut into tiles in the game
-            exports.append(dict(file=r["arquivo"], width=int(r["largura"]), height=int(r["altura"]), format=r["formato"]))
+            exports.append(dict(file=r.get("file", r.get("arquivo")),
+                                width=int(r.get("width", r.get("largura"))),
+                                height=int(r.get("height", r.get("altura"))),
+                                format=r.get("format", r.get("formato"))))
     return exports
 
 
@@ -493,7 +498,7 @@ def cmd_check(args):
             if src is not None:
                 outs = used_outputs(int(m["swizzle"], 16))
                 err = np.abs(visual[..., outs].astype(np.int16) - src[..., outs].astype(np.int16)).mean()
-                print(f"  {key} {m['source']}: erro médio {err:.2f}")
+                print(f"  {key} {m['source']}: mean error {err:.2f}")
         if not ok:
             bad += 1
             print(f"  {key}: file does not match the manifest ({w}x{h}, {mips} mips, format {fmt})")

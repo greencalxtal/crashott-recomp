@@ -198,7 +198,7 @@ namespace mp::menu
         Screen g_screen = Screen::Root;
         int g_row = 0;
         std::vector<int> g_lobbySlots;  // the slots of the lobby's player rows when g_row was last placed
-        bool g_portuguese = false;
+        settings::UiLanguage g_language = settings::UiLanguage::English;  // the game's language (settings::Tr)
         std::string g_field;      // the code, password or name being typed
         size_t g_cursor = 0;
         int g_key = 0;  // the keyboard's highlighted key (settings/keyboard.h)
@@ -295,7 +295,7 @@ namespace mp::menu
         constexpr settings::UiText TXT_CONNECTING = { "Connecting...", "Conectando...", "Connexion...", "Verbinden...", "Conectando...",
                                                       "Connessione...", "Verbinden..." };
 
-        const char* T(const char* en, const char* pt) { return g_portuguese ? pt : en; }
+        const char* T(const settings::UiText& text) { return settings::Tr(text, g_language); }
 
         // ---- drawing -------------------------------------------------------------------------------
 
@@ -319,8 +319,8 @@ namespace mp::menu
         // (x 232-375 and 873-1040 at 720p; Portuguese VOLTAR ends at ~410, SELECIONAR starts at ~786).
         void AddFooterZones()
         {
-            AddZone(222.0f, 610.0f, g_portuguese ? 418.0f : 384.0f, 676.0f, Hit::Back);
-            AddZone(g_portuguese ? 778.0f : 864.0f, 610.0f, 1048.0f, 676.0f, Hit::Accept);
+            AddZone(222.0f, 610.0f, g_language == settings::UiLanguage::Portuguese ? 418.0f : 384.0f, 676.0f, Hit::Back);
+            AddZone(g_language == settings::UiLanguage::Portuguese ? 778.0f : 864.0f, 610.0f, 1048.0f, 676.0f, Hit::Accept);
         }
 
         // Text at most `maxWidth` wide: a little smaller, then cut with "..." (art::FitText).
@@ -431,7 +431,7 @@ namespace mp::menu
         std::string ColourRowText()
         {
             const colors::Colour& c = colors::Get(colors::Mine());
-            return std::string(T("COLOR", "COR")) + ":  \xC2\xBA " + T(c.en, c.pt) + " \xC2\xBB";
+            return std::string(T({ "COLOR", "COR", "COULEUR", "FARBE", "COLOR", "COLORE", "KLEUR" })) + ":  \xC2\xBA " + T(c.name) + " \xC2\xBB";
         }
 
         // A sample of the colour's fur: a square at (x, y) in virtual units, with a dark edge.
@@ -458,10 +458,13 @@ namespace mp::menu
             switch (g_screen)
             {
             case Screen::Root:
-                return { std::string(T("NAME", "NOME")) + ":  " + lobby::LocalName(), T("HOST GAME", "CRIAR PARTIDA"),
-                         T("FIND GAME", "ENCONTRAR PARTIDA"), ColourRowText() };
-            case Screen::HostMode: return { T("NEW GAME", "NOVO JOGO"), T("LOAD GAME", "CARREGAR JOGO") };
-            case Screen::FindMode: return { T("SERVER LIST", "LISTA DE PARTIDAS"), T("ENTER CODE", "DIGITAR CÓDIGO") };
+                return { std::string(T({ "NAME", "NOME", "NOM", "NAME", "NOMBRE", "NOME", "NAAM" })) + ":  " + lobby::LocalName(),
+                         T({ "HOST GAME", "CRIAR PARTIDA", "CRÉER UNE PARTIE", "SPIEL HOSTEN", "CREAR PARTIDA", "CREA PARTITA", "SPEL HOSTEN" }),
+                         T({ "FIND GAME", "ENCONTRAR PARTIDA", "TROUVER UNE PARTIE", "SPIEL SUCHEN", "BUSCAR PARTIDA", "CERCA PARTITA", "SPEL ZOEKEN" }), ColourRowText() };
+            case Screen::HostMode: return { T({ "NEW GAME", "NOVO JOGO", "NOUVELLE PARTIE", "NEUES SPIEL", "NUEVA PARTIDA", "NUOVA PARTITA", "NIEUW SPEL" }),
+                                            T({ "LOAD GAME", "CARREGAR JOGO", "CHARGER UNE PARTIE", "SPIEL LADEN", "CARGAR PARTIDA", "CARICA PARTITA", "SPEL LADEN" }) };
+            case Screen::FindMode: return { T({ "SERVER LIST", "LISTA DE PARTIDAS", "LISTE DES PARTIES", "SERVERLISTE", "LISTA DE PARTIDAS", "LISTA DELLE PARTITE", "SERVERLIJST" }),
+                                            T({ "ENTER CODE", "DIGITAR CÓDIGO", "ENTRER UN CODE", "CODE EINGEBEN", "INTRODUCIR CÓDIGO", "INSERISCI CODICE", "CODE INVOEREN" }) };
             default: return {};
             }
         }
@@ -470,16 +473,16 @@ namespace mp::menu
         {
             switch (g_screen)
             {
-            case Screen::HostMode: return T("HOST GAME", "CRIAR PARTIDA");
-            case Screen::FindMode: return T("FIND GAME", "ENCONTRAR PARTIDA");
-            case Screen::Servers: return T("SERVER LIST", "LISTA DE PARTIDAS");
+            case Screen::HostMode: return T({ "HOST GAME", "CRIAR PARTIDA", "CRÉER UNE PARTIE", "SPIEL HOSTEN", "CREAR PARTIDA", "CREA PARTITA", "SPEL HOSTEN" });
+            case Screen::FindMode: return T({ "FIND GAME", "ENCONTRAR PARTIDA", "TROUVER UNE PARTIE", "SPIEL SUCHEN", "BUSCAR PARTIDA", "CERCA PARTITA", "SPEL ZOEKEN" });
+            case Screen::Servers: return T({ "SERVER LIST", "LISTA DE PARTIDAS", "LISTE DES PARTIES", "SERVERLISTE", "LISTA DE PARTIDAS", "LISTA DELLE PARTITE", "SERVERLIJST" });
             case Screen::Code: return settings::Tr(TXT_JOIN_TITLE);
             case Screen::Password:
-            case Screen::HostPassword: return T("PASSWORD", "SENHA");
-            case Screen::Name: return T("YOUR NAME", "SEU NOME");
+            case Screen::HostPassword: return T({ "PASSWORD", "SENHA", "MOT DE PASSE", "PASSWORT", "CONTRASEÑA", "PASSWORD", "WACHTWOORD" });
+            case Screen::Name: return T({ "YOUR NAME", "SEU NOME", "VOTRE NOM", "DEIN NAME", "TU NOMBRE", "IL TUO NOME", "JE NAAM" });
             case Screen::Waiting:
             case Screen::Lobby: return "LOBBY";
-            default: return "MULTIPLAYER";
+            default: return T({ "MULTIPLAYER", "MULTIPLAYER", "MULTIJOUEUR", "MEHRSPIELER", "MULTIJUGADOR", "MULTIGIOCATORE", "MULTIPLAYER" });
             }
         }
 
@@ -539,7 +542,7 @@ namespace mp::menu
         void DrawKeys(const View& v, float top)
         {
             bool full = g_field.size() >= FieldMaximum(), empty = g_field.empty(), punctuation = Punctuation();
-            keyboard::Draw(g_canvas, v.s, v.ox, v.oy, top, g_key, g_portuguese,
+            keyboard::Draw(g_canvas, v.s, v.ox, v.oy, top, g_key, g_language,
                            [&](char32_t c) {
                                return c == keyboard::ERASE || c == keyboard::DONE ? !empty : !full && FieldChar(c) != 0;
                            },
@@ -555,7 +558,7 @@ namespace mp::menu
         void DrawTypingHints(const View& v, const Palette& pal, bool paste = false)
         {
             constexpr float Y = KEYS_Y, CELL = KEYS_CELL, LEFT = KEYS_LEFT, RIGHT = KEYS_RIGHT;
-            std::string erase = std::string("\xC2\xB3 ") + T("ERASE", "APAGAR"), done = std::string(T("DONE", "PRONTO")) + " \xC2\xB4";
+            std::string erase = std::string("\xC2\xB3 ") + T({ "ERASE", "APAGAR", "EFFACER", "LÖSCHEN", "BORRAR", "CANCELLA", "WISSEN" }), done = std::string(T({ "DONE", "PRONTO", "TERMINÉ", "FERTIG", "LISTO", "FATTO", "KLAAR" })) + " \xC2\xB4";
             float end = Draw(v, FontId::Large, erase, LEFT, Y, CELL, pal.normal);
             AddZone(LEFT - 10.0f, Y - 6.0f, end + 10.0f, Y + CELL + 6.0f, Hit::Erase);
             float start = RIGHT - Width(FontId::Large, done, CELL);
@@ -587,7 +590,7 @@ namespace mp::menu
         {
             std::string right = p.slot == 0 ? std::string("HOST") : std::to_string(p.pingMs) + " ms";
             if (p.me && p.slot != 0)
-                right = std::string(T("YOU", "VOCÊ")) + "  " + right;
+                right = std::string(T({ "YOU", "VOCÊ", "VOUS", "DU", "TÚ", "TU", "JIJ" })) + "  " + right;
             return right;
         }
 
@@ -689,25 +692,25 @@ namespace mp::menu
             lobby::Options o = lobby::GetOptions();
             switch (row)
             {
-            case ROW_STORY: return T("CONTINUE STORY", "CONTINUAR HISTÓRIA");
+            case ROW_STORY: return T({ "CONTINUE STORY", "CONTINUAR HISTÓRIA", "CONTINUER L'HISTOIRE", "STORY FORTSETZEN", "CONTINUAR HISTORIA", "CONTINUA LA STORIA", "VERDER MET HET VERHAAL" });
             case ROW_LEVEL:
             {
                 int level = PickedLevel();
                 if (level < 0)
-                    return T("LEVEL:  NONE DONE YET", "FASE:  NENHUMA FEITA AINDA");
-                return std::string(T("LEVEL", "FASE")) + ":  \xC2\xBA " + EpisodeName(level) + " \xC2\xBB";
+                    return T({ "LEVEL:  NONE DONE YET", "FASE:  NENHUMA FEITA AINDA", "NIVEAU:  AUCUN TERMINÉ", "LEVEL:  NOCH KEINER", "NIVEL:  NINGUNO TERMINADO", "LIVELLO:  NESSUNO ANCORA", "LEVEL:  NOG GEEN GEHAALD" });
+                return std::string(T({ "LEVEL", "FASE", "NIVEAU", "LEVEL", "NIVEL", "LIVELLO", "LEVEL" })) + ":  \xC2\xBA " + EpisodeName(level) + " \xC2\xBB";
             }
-            case ROW_LOOK: return T("SKIN AND COLOR", "SKIN E COR");
+            case ROW_LOOK: return T({ "SKIN AND COLOR", "SKIN E COR", "SKIN ET COULEUR", "SKIN UND FARBE", "SKIN Y COLOR", "SKIN E COLORE", "SKIN EN KLEUR" });
             case ROW_PASSWORD:
-                return std::string(T("PASSWORD", "SENHA")) + ":  " + (lobby::Password().empty() ? T("NONE", "NENHUMA") : lobby::Password());
+                return std::string(T({ "PASSWORD", "SENHA", "MOT DE PASSE", "PASSWORT", "CONTRASEÑA", "PASSWORD", "WACHTWOORD" })) + ":  " + (lobby::Password().empty() ? T({ "NONE", "NENHUMA", "AUCUN", "KEINS", "NINGUNA", "NESSUNA", "GEEN" }) : lobby::Password());
             // \xC2\xBA / \xC2\xBB: the game's < > icons.
             case ROW_MAX_PLAYERS:
                 // Past the game's 4: experimental (mp_players.cpp, players 5-8).
-                return std::string(T("MAX PLAYERS", "MÁXIMO DE JOGADORES")) + ":  \xC2\xBA " + std::to_string(o.maxPlayers) + " \xC2\xBB" +
-                       (o.maxPlayers > lobby::STABLE_PLAYERS ? "  EXPERIMENTAL" : "");
+                return std::string(T({ "MAX PLAYERS", "MÁXIMO DE JOGADORES", "JOUEURS MAX", "MAX. SPIELER", "MÁXIMO DE JUGADORES", "GIOCATORI MAX", "MAX. SPELERS" })) + ":  \xC2\xBA " + std::to_string(o.maxPlayers) + " \xC2\xBB" +
+                       (o.maxPlayers > lobby::STABLE_PLAYERS ? std::string("  ") + T({ "EXPERIMENTAL", "EXPERIMENTAL", "EXPÉRIMENTAL", "EXPERIMENTELL", "EXPERIMENTAL", "SPERIMENTALE", "EXPERIMENTEEL" }) : std::string());
             case ROW_KNOCK_OUT:
-                return std::string(T("KNOCK-OUT TIME", "TEMPO NOCAUTEADO")) + ":  \xC2\xBA " + std::to_string(o.knockOutSeconds) + " s \xC2\xBB";
-            default: return T("CLOSE SESSION", "ENCERRAR SESSÃO");
+                return std::string(T({ "KNOCK-OUT TIME", "TEMPO NOCAUTEADO", "TEMPS K.-O.", "K.-O.-ZEIT", "TIEMPO DE K.O.", "TEMPO K.O.", "K.O.-TIJD" })) + ":  \xC2\xBA " + std::to_string(o.knockOutSeconds) + " s \xC2\xBB";
+            default: return T({ "CLOSE SESSION", "ENCERRAR SESSÃO", "FERMER LA SESSION", "SITZUNG BEENDEN", "CERRAR SESIÓN", "CHIUDI SESSIONE", "SESSIE SLUITEN" });
             }
         }
 
@@ -797,20 +800,15 @@ namespace mp::menu
                         AddZone(left - 20.0f, y - 6.0f, right + 20.0f, y + ROW_CELL + 6.0f, Hit::Row, int(i));
                 }
                 std::string help = g_screen == Screen::Root
-                                       ? g_row == ROOT_NAME ? T("Your name in the games online: A to change it.",
-                                                                "O seu nome nas partidas online: A para mudar.")
-                                         : g_row == ROOT_COLOUR ? T("Your Crash's color: left / right to change it.",
-                                                                    "A cor do seu Crash: esquerda / direita para mudar.")
-                                                            : T("Up to 8 players (5-8 experimental): one hosts, the others find the game in the list (same network) or by its code.",
-                                                                "Até 8 jogadores (5-8 experimental): um cria a partida, os outros a encontram na lista (mesma rede) ou pelo código.")
+                                       ? g_row == ROOT_NAME ? T({ "Your name in the games online: A to change it.", "O seu nome nas partidas online: A para mudar.", "Votre nom dans les parties en ligne: A pour le changer.", "Dein Name in den Online-Spielen: A zum Ändern.", "Tu nombre en las partidas online: A para cambiarlo.", "Il tuo nome nelle partite online: A per cambiarlo.", "Je naam in de online spellen: A om het te wijzigen." })
+                                         : g_row == ROOT_COLOUR ? T({ "Your Crash's color: left / right to change it.", "A cor do seu Crash: esquerda / direita para mudar.", "La couleur de votre Crash: gauche / droite pour la changer.", "Die Farbe deines Crash: links / rechts zum Ändern.", "El color de tu Crash: izquierda / derecha para cambiarlo.", "Il colore del tuo Crash: sinistra / destra per cambiarlo.", "De kleur van je Crash: links / rechts om hem te wijzigen." })
+                                                            : T({ "Up to 8 players (5-8 experimental): one hosts, the others find the game in the list (same network) or by its code.", "Até 8 jogadores (5-8 experimental): um cria a partida, os outros a encontram na lista (mesma rede) ou pelo código.", "Jusqu'à 8 joueurs (5 à 8 expérimental): un crée la partie, les autres la trouvent dans la liste (même réseau) ou avec son code.", "Bis zu 8 Spieler (5-8 experimentell): einer hostet, die anderen finden das Spiel in der Liste (gleiches Netzwerk) oder über den Code.", "Hasta 8 jugadores (5-8 experimental): uno crea la partida, los demás la encuentran en la lista (misma red) o con su código.", "Fino a 8 giocatori (5-8 sperimentale): uno crea la partita, gli altri la trovano nell'elenco (stessa rete) o con il suo codice.", "Tot 8 spelers (5-8 experimenteel): één host het spel, de anderen vinden het in de lijst (zelfde netwerk) of met de code." })
                                    : g_screen == Screen::HostMode
-                                       ? T("Start or load your game: the players wait for you at the HUB.",
-                                           "Comece ou carregue o seu jogo: os jogadores esperam você no HUB.")
-                                       : T("The list shows the games on this network; a code also works over the internet.",
-                                           "A lista mostra as partidas desta rede; o código serve também pela internet.");
+                                       ? T({ "Start or load your game: the players wait for you at the HUB.", "Comece ou carregue o seu jogo: os jogadores esperam você no HUB.", "Commencez ou chargez votre partie: les joueurs vous attendent au HUB.", "Starte oder lade dein Spiel: die Spieler warten im HUB auf dich.", "Empieza o carga tu partida: los jugadores te esperan en el HUB.", "Inizia o carica la tua partita: i giocatori ti aspettano all'HUB.", "Start of laad je spel: de spelers wachten op je in de HUB." })
+                                       : T({ "The list shows the games on this network; a code also works over the internet.", "A lista mostra as partidas desta rede; o código serve também pela internet.", "La liste montre les parties de ce réseau; un code marche aussi sur internet.", "Die Liste zeigt die Spiele in diesem Netzwerk; ein Code funktioniert auch über das Internet.", "La lista muestra las partidas de esta red; un código también funciona por internet.", "L'elenco mostra le partite di questa rete; un codice funziona anche via internet.", "De lijst toont de spellen op dit netwerk; een code werkt ook via internet." });
                 DrawHelp(v, pal, { help });
                 if (g_screen == Screen::HostMode)
-                    DrawHelp(v, pal, { std::string(T("Name: ", "Nome: ")) + lobby::LocalName() }, HELP_Y + 40.0f);
+                    DrawHelp(v, pal, { std::string(T({ "Name: ", "Nome: ", "Nom: ", "Name: ", "Nombre: ", "Nome: ", "Naam: " })) + lobby::LocalName() }, HELP_Y + 40.0f);
                 return;
             }
             switch (g_screen)
@@ -819,7 +817,7 @@ namespace mp::menu
             {
                 std::vector<lobby::Server> servers = lobby::Servers();
                 if (servers.empty())
-                    Draw(v, FontId::Small, T("Looking for games on this network...", "Procurando partidas nesta rede..."), VIRTUAL_W * 0.5f,
+                    Draw(v, FontId::Small, T({ "Looking for games on this network...", "Procurando partidas nesta rede...", "Recherche de parties sur ce réseau...", "Suche nach Spielen in diesem Netzwerk...", "Buscando partidas en esta red...", "Ricerca di partite su questa rete...", "Zoeken naar spellen op dit netwerk..." }), VIRTUAL_W * 0.5f,
                          ROWS_Y + 40.0f, LIST_CELL, pal.info, 0.5f, 980.0f);
                 g_row = std::min(g_row, std::max(0, int(servers.size()) - 1));
                 float y = ROWS_Y;
@@ -829,26 +827,26 @@ namespace mp::menu
                     const TextStyle& style = int(i) == g_row ? pal.selected : pal.normal;
                     std::string state = std::to_string(s.players) + "/" + std::to_string(s.maxPlayers);
                     if (s.locked)
-                        state += std::string("  ") + T("PASSWORD", "SENHA");
+                        state += std::string("  ") + T({ "PASSWORD", "SENHA", "MOT DE PASSE", "PASSWORT", "CONTRASEÑA", "PASSWORD", "WACHTWOORD" });
                     if (s.inGame)
-                        state += std::string("  ") + T("IN A LEVEL", "EM FASE");
+                        state += std::string("  ") + T({ "IN A LEVEL", "EM FASE", "EN NIVEAU", "IN EINEM LEVEL", "EN UN NIVEL", "IN UN LIVELLO", "IN EEN LEVEL" });
                     float stateW = Width(FontId::Small, state, LIST_CELL);
                     Draw(v, FontId::Small, s.name, 300.0f, y, LIST_CELL, style, 0.0f, std::min(360.0f, 980.0f - stateW - 30.0f - 300.0f));
                     Draw(v, FontId::Small, state, 980.0f, y, LIST_CELL, style, 1.0f, 400.0f);
                     AddZone(280.0f, y - 6.0f, 1000.0f, y + LIST_CELL + 6.0f, Hit::Row, int(i));
                     y += LIST_PITCH;
                 }
-                DrawHelp(v, pal, { T("A: join    B: back", "A: entrar    B: voltar") });
+                DrawHelp(v, pal, { T({ "A: join    B: back", "A: entrar    B: voltar", "A: entrer    B: retour", "A: beitreten    B: zurück", "A: entrar    B: volver", "A: entra    B: indietro", "A: deelnemen    B: terug" }) });
                 break;
             }
             case Screen::Code:
                 DrawJoin(v, pal);
                 break;
             case Screen::Password:
-                DrawTyping(v, pal, T("This game has a password", "Esta partida tem senha"));
+                DrawTyping(v, pal, T({ "This game has a password", "Esta partida tem senha", "Cette partie a un mot de passe", "Dieses Spiel hat ein Passwort", "Esta partida tiene contraseña", "Questa partita ha una password", "Dit spel heeft een wachtwoord" }));
                 break;
             case Screen::Name:
-                DrawTyping(v, pal, T("Your name in the games online (A-Z, 0-9, up to 12)", "O seu nome nas partidas online (A-Z, 0-9, até 12)"));
+                DrawTyping(v, pal, T({ "Your name in the games online (A-Z, 0-9, up to 12)", "O seu nome nas partidas online (A-Z, 0-9, até 12)", "Votre nom dans les parties en ligne (A-Z, 0-9, 12 au maximum)", "Dein Name in den Online-Spielen (A-Z, 0-9, bis zu 12)", "Tu nombre en las partidas online (A-Z, 0-9, hasta 12)", "Il tuo nome nelle partite online (A-Z, 0-9, fino a 12)", "Je naam in de online spellen (A-Z, 0-9, tot 12)" }));
                 break;
             case Screen::Waiting:
             {
@@ -866,13 +864,12 @@ namespace mp::menu
                     DrawCodeKeys(v, pal);
                     DrawCodeLine(v, pal, SUB_Y, SUB_CELL);
                     DrawRoster(v, pal, ROWS_Y, false, nullptr, rosterCell, rosterPitch);
-                    DrawHelp(v, pal, { lobby::HostInGame() ? T("The host is in a level: you join the next one it starts.",
-                                                               "O host está numa fase: você entra na próxima que ele começar.")
-                                                           : T("Waiting for the host to start a level...", "Esperando o host começar uma fase...") }, HELP_Y - 16.0f);  // a little up, clear of the code keys
+                    DrawHelp(v, pal, { lobby::HostInGame() ? T({ "The host is in a level: you join the next one it starts.", "O host está numa fase: você entra na próxima que ele começar.", "L'hôte est dans un niveau: vous rejoignez le prochain qu'il lance.", "Der Host ist in einem Level: du trittst dem nächsten bei, den er startet.", "El host está en un nivel: te unes al siguiente que empiece.", "L'host è in un livello: entri nel prossimo che avvia.", "De host zit in een level: je doet mee met het volgende dat hij start." })
+                                                           : T({ "Waiting for the host to start a level...", "Esperando o host começar uma fase...", "En attente que l'hôte lance un niveau...", "Warten, bis der Host ein Level startet...", "Esperando a que el host empiece un nivel...", "In attesa che l'host avvii un livello...", "Wachten tot de host een level start..." }) }, HELP_Y - 16.0f);  // a little up, clear of the code keys
                 }
                 if (lobby::GetState() == lobby::State::Joined)
                 {
-                    std::string look = std::string("\xC2\xB4 ") + T("SKIN AND COLOR", "SKIN E COR");
+                    std::string look = std::string("\xC2\xB4 ") + T({ "SKIN AND COLOR", "SKIN E COR", "SKIN ET COULEUR", "SKIN UND FARBE", "SKIN Y COLOR", "SKIN E COLORE", "SKIN EN KLEUR" });
                     // Under the players (the waiting text is at the help's place).
                     float y = ROWS_Y + float(lobby::Players().size()) * rosterPitch + 16.0f;
                     float right = Draw(v, FontId::Small, look, VIRTUAL_W * 0.5f, y, SUB_CELL, pal.selected, 0.5f, 600.0f);
@@ -893,8 +890,8 @@ namespace mp::menu
         void RasterizeHostPassword(const View& v, const Palette& pal)
         {
             constexpr float TITLE = 38.0f;
-            std::string title = T("PASSWORD", "SENHA");
-            std::string back = std::string("\xC2\xB2 ") + T("BACK", "VOLTAR"), note = T("Empty = no password", "Vazia = sem senha");
+            std::string title = T({ "PASSWORD", "SENHA", "MOT DE PASSE", "PASSWORT", "CONTRASEÑA", "PASSWORD", "WACHTWOORD" });
+            std::string back = std::string("\xC2\xB2 ") + T({ "BACK", "VOLTAR", "RETOUR", "ZURÜCK", "VOLVER", "INDIETRO", "TERUG" }), note = T({ "Empty = no password", "Vazia = sem senha", "Vide = pas de mot de passe", "Leer = kein Passwort", "Vacía = sin contraseña", "Vuota = nessuna password", "Leeg = geen wachtwoord" });
             float keysH = keyboard::HEIGHT;
             float contentW = std::max({ 10 * keyboard::PITCH_X, Width(FontId::Large, title, TITLE), FooterWidth(back, note) });
             Box box = FitBox(contentW, TITLE + 16.0f + FIELD_CELL + 20.0f + keysH + 16.0f + HELP_CELL, VIRTUAL_W * 0.5f, 0.5f, -1.0f);
@@ -923,9 +920,9 @@ namespace mp::menu
             constexpr float NET = 22.0f, TOP = ROWS_Y - 20.0f, BOTTOM = CODE_KEYS_Y - 8.0f;
             std::vector<lobby::Player> list = lobby::Players();
             int players = int(list.size());
-            Draw(v, FontId::Large, "MULTIPLAYER", VIRTUAL_W * 0.5f, TITLE_Y, TITLE_CELL, pal.title, 0.5f, 980.0f);
+            Draw(v, FontId::Large, T({ "MULTIPLAYER", "MULTIPLAYER", "MULTIJOUEUR", "MEHRSPIELER", "MULTIJUGADOR", "MULTIGIOCATORE", "MULTIPLAYER" }), VIRTUAL_W * 0.5f, TITLE_Y, TITLE_CELL, pal.title, 0.5f, 980.0f);
             DrawCodeLine(v, pal, SUB_Y, SUB_CELL);
-            Draw(v, FontId::Small, lobby::InternetText(g_portuguese), VIRTUAL_W * 0.5f, SUB_Y + SUB_CELL + 6.0f, NET, pal.help, 0.5f, 980.0f);
+            Draw(v, FontId::Small, lobby::InternetText(g_language), VIRTUAL_W * 0.5f, SUB_Y + SUB_CELL + 6.0f, NET, pal.help, 0.5f, 980.0f);
             // The players, then the rows (in the larger font, as the other screens' rows).
             float listPitch = std::clamp((BOTTOM - TOP) * 0.4f / std::max(players, 1), 22.0f, LIST_PITCH);
             float listCell = std::min(LIST_CELL, listPitch - 6.0f);
@@ -956,7 +953,7 @@ namespace mp::menu
             }
             // No help lines, as the game's menus; only A on another player needs saying (it kicks).
             if (g_row < players && !list[size_t(g_row)].me)
-                DrawHelp(v, pal, { std::string("\xC2\xB4 ") + T("KICK", "EXPULSAR") }, CODE_KEYS_Y - 30.0f);
+                DrawHelp(v, pal, { std::string("\xC2\xB4 ") + T({ "KICK", "EXPULSAR", "EXPULSER", "KICKEN", "EXPULSAR", "ESPELLI", "UITSCHOPPEN" }) }, CODE_KEYS_Y - 30.0f);
             DrawCodeKeys(v, pal);
         }
 
@@ -965,16 +962,16 @@ namespace mp::menu
         {
             const Palette& pal = DIMMED;
             constexpr float TITLE = 38.0f;
-            const char* rows[LEVEL_MENU_ROWS] = { T("RESUME", "CONTINUAR"), T("SETTINGS", "CONFIGURAÇÕES"), T("QUIT TO THE MAIN MENU", "SAIR PARA O MENU PRINCIPAL") };
-            std::string back = std::string("\xC2\xB2 ") + T("BACK TO THE GAME", "VOLTAR AO JOGO");
-            float contentW = std::max(Width(FontId::Large, "MULTIPLAYER", TITLE), FooterWidth(back, ""));
+            const char* rows[LEVEL_MENU_ROWS] = { T({ "RESUME", "CONTINUAR", "REPRENDRE", "FORTSETZEN", "CONTINUAR", "RIPRENDI", "DOORGAAN" }), T({ "SETTINGS", "CONFIGURAÇÕES", "OPTIONS", "EINSTELLUNGEN", "OPCIONES", "OPZIONI", "INSTELLINGEN" }), T({ "QUIT TO THE MAIN MENU", "SAIR PARA O MENU PRINCIPAL", "QUITTER POUR LE MENU PRINCIPAL", "ZUM HAUPTMENÜ", "SALIR AL MENÚ PRINCIPAL", "ESCI AL MENU PRINCIPALE", "NAAR HET HOOFDMENU" }) };
+            std::string back = std::string("\xC2\xB2 ") + T({ "BACK TO THE GAME", "VOLTAR AO JOGO", "RETOUR AU JEU", "ZURÜCK ZUM SPIEL", "VOLVER AL JUEGO", "TORNA AL GIOCO", "TERUG NAAR HET SPEL" });
+            float contentW = std::max(Width(FontId::Large, T({ "MULTIPLAYER", "MULTIPLAYER", "MULTIJOUEUR", "MEHRSPIELER", "MULTIJUGADOR", "MULTIGIOCATORE", "MULTIPLAYER" }), TITLE), FooterWidth(back, ""));
             for (const char* row : rows)
                 contentW = std::max(contentW, Width(FontId::Large, row, ROW_CELL));
             contentW = std::min(contentW, 640.0f);
             Box box = FitBox(contentW, TITLE + 20.0f + int(LEVEL_MENU_ROWS) * ROW_PITCH + 8.0f + HELP_CELL, VIRTUAL_W * 0.5f, 0.5f, -1.0f);
             DrawBox(v, box);
             float y = box.Top();
-            Draw(v, FontId::Large, "MULTIPLAYER", VIRTUAL_W * 0.5f, y, TITLE, pal.title, 0.5f, box.Room(y, TITLE));
+            Draw(v, FontId::Large, T({ "MULTIPLAYER", "MULTIPLAYER", "MULTIJOUEUR", "MEHRSPIELER", "MULTIJUGADOR", "MULTIGIOCATORE", "MULTIPLAYER" }), VIRTUAL_W * 0.5f, y, TITLE, pal.title, 0.5f, box.Room(y, TITLE));
             y += TITLE + 20.0f;
             for (int row = 0; row < LEVEL_MENU_ROWS; row++)
             {
@@ -1146,7 +1143,7 @@ namespace mp::menu
 
         void Open()
         {
-            g_portuguese = settings::Get().language.rfind("pt", 0) == 0;
+            g_language = settings::UiLanguageOf(settings::Get().language);
             g_open = true;
             g_closing = false;
             g_openedAt = plat::TickCountMs();
@@ -1186,7 +1183,7 @@ namespace mp::menu
             case lobby::Reason::Password: return settings::Tr(TXT_WRONG_PASSWORD);
             case lobby::Reason::Version: return settings::Tr(TXT_VERSION);
             case lobby::Reason::NoAnswer: return settings::Tr(TXT_NO_ANSWER);
-            default: return lobby::ReasonText(reason, g_portuguese);
+            default: return lobby::ReasonText(reason, g_language);
             }
         }
 
@@ -1376,7 +1373,7 @@ namespace mp::menu
                 if (EditField(pressed, NAME_LENGTH))
                 {
                     if (g_field.empty())
-                        ShowMessage(T("TYPE YOUR NAME", "DIGITE O SEU NOME"), Screen::Name);
+                        ShowMessage(T({ "TYPE YOUR NAME", "DIGITE O SEU NOME", "TAPEZ VOTRE NOM", "GIB DEINEN NAMEN EIN", "ESCRIBE TU NOMBRE", "SCRIVI IL TUO NOME", "TYP JE NAAM" }), Screen::Name);
                     else
                     {
                         SaveName(g_field);
@@ -1391,7 +1388,7 @@ namespace mp::menu
                 {
                     if (!lobby::Host())
                     {
-                        ShowMessage(lobby::ReasonText(lobby::LastReason(), g_portuguese), Screen::HostMode);
+                        ShowMessage(lobby::ReasonText(lobby::LastReason(), g_language), Screen::HostMode);
                         break;
                     }
                     bool newGame = g_row == 0;
@@ -1654,13 +1651,13 @@ namespace mp::menu
             constexpr float HINT_Y = 624.0f, HINT_CELL = 36.0f, HINT_ARROW = 22.0f;
             const colors::Colour& c = colors::Get(colors::Mine());
             float y = 236.0f;
-            Draw(v, FontId::Large, T("COLOR", "COR"), CX, y, TITLE_CELL, TITLE, 0.5f, 380.0f);
+            Draw(v, FontId::Large, T({ "COLOR", "COR", "COULEUR", "FARBE", "COLOR", "COLORE", "KLEUR" }), CX, y, TITLE_CELL, TITLE, 0.5f, 380.0f);
             y += TITLE_CELL + 14.0f;
             float arrowW = art::IconWidth(art::ICON_LEFT, ARROW);  // turned, the arrow is ARROW wide and arrowW high
             art::DrawIconTurned(g_canvas, art::ICON_LEFT, v.X(CX - ARROW * 0.5f), v.Y(y), ARROW * v.s, true);
             AddZone(CX - 80.0f, y - 8.0f, CX + 80.0f, y + arrowW + 6.0f, Hit::Up);
             y += arrowW + 10.0f;
-            std::string name = T(c.en, c.pt);
+            std::string name = T(c.name);
             float nameW = std::min(Width(FontId::Large, name, NAME_CELL), 300.0f), total = DISC + 12.0f + nameW;
             DrawDisc(v, CX - total * 0.5f, y + (NAME_CELL - DISC) * 0.5f, DISC, colors::Mine());
             Draw(v, FontId::Large, name, CX - total * 0.5f + DISC + 12.0f, y, NAME_CELL, HINT, 0.0f, nameW);
@@ -1668,7 +1665,7 @@ namespace mp::menu
             art::DrawIconTurned(g_canvas, art::ICON_LEFT, v.X(CX - ARROW * 0.5f), v.Y(y), ARROW * v.s, false);
             AddZone(CX - 80.0f, y - 6.0f, CX + 80.0f, y + arrowW + 8.0f, Hit::Down);
             // The hint: the two arrows one over the other, then COLOR, as the game's B BACK.
-            std::string hint = T("COLOR", "COR");
+            std::string hint = T({ "COLOR", "COR", "COULEUR", "FARBE", "COLOR", "COLORE", "KLEUR" });
             float hintArrowH = art::IconWidth(art::ICON_LEFT, HINT_ARROW);
             float hintW = HINT_ARROW + 8.0f + Width(FontId::Large, hint, HINT_CELL), hx = VIRTUAL_W * 0.5f - hintW * 0.5f;
             float top = HINT_Y + HINT_CELL * 0.5f - hintArrowH - 1.0f;
@@ -1730,7 +1727,7 @@ namespace mp::menu
             }
             if (!g_open && g_levelMenuRequested.exchange(false))
             {
-                g_portuguese = settings::Get().language.rfind("pt", 0) == 0;
+                g_language = settings::UiLanguageOf(settings::Get().language);
                 g_palette = &DIMMED;
                 g_lobbyModal = false;
                 g_levelModal = true;

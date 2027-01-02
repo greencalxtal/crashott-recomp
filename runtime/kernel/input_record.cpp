@@ -610,7 +610,7 @@ namespace
             start = k;
             lastWrite = k;
             marks.clear();
-            name = "gravado_" + LocalTime("%Y%m%d_%H%M%S");
+            name = "recorded_" + LocalTime("%Y%m%d_%H%M%S");
             startedAt = LocalTime("%Y-%m-%d %H:%M:%S");
             dir = RecordDir();
             g_shots++;  // the recording run's own screenshot of the moments the replay captures

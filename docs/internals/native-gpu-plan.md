@@ -28,7 +28,7 @@ Related: [graphics.md](graphics.md) (renderer facts), [performance.md](performan
 
 ## 1. Where the time goes today (measured)
 
-`tools/perf/bench.py native_base_sampled --profile desempenho_vila_direto --sample 300 --sample-start 20
+`tools/perf/bench.py native_base_sampled --profile performance_village_direct --sample 300 --sample-start 20
 --sample-seconds 15`, worktree build of `a906172` (Vulkan, llvm-mingw), 1080p native, no frame limit, window
 focused, alone on the machine. Result: **162 fps** (6.17 ms, p99 8.3 ms); renderer pacing 5.83 ms/frame.
 
@@ -229,8 +229,8 @@ feed, and its test profile is in the milestone's checklist.
 ## 5. Milestones
 
 Every milestone: (1) lands behind a switch, default off until parity; (2) compares captures against the PM4
-path (`menu`, `vila_sem_cena`, `iluminacao_tela`, `configuracoes`; captures in `build\native_gpu\<milestone>\`);
-(3) measures `desempenho_vila_direto` with `tools\perf\bench.py` (alone on the machine); (4) is committed on
+path (`menu`, `village_no_cutscene`, `lighting_screen`, `settings`; captures in `build\native_gpu\<milestone>\`);
+(3) measures `performance_village_direct` with `tools\perf\bench.py` (alone on the machine); (4) is committed on
 `main` (it was `native-gpu` until the merge) with the profiles named in the message; (5) updates this table and the task board.
 
 Since the merge into `main` the finished milestones have no switches (only the native paths remain). New
@@ -291,7 +291,7 @@ noted; tiling moves up from (f) to M2 because it is the measured bottleneck and 
   `8226E308` / `8226E6A8` (block copies of the big-endian shadow registers; the cross-segment case still goes
   through D3D's 0x8226DCD0) and a native kick (writes the INDIRECT_BUFFER packets, hands CP_RB_WPTR to the
   command processor without the trap; the PIX/capture paths stay with the original). Output is byte-identical:
-  `CRASH_NATIVE_D3D_VERIFY=1` runs both and compares (vila_sem_cena: 2.1 M register and 0.5 M constant flushes,
+  `CRASH_NATIVE_D3D_VERIFY=1` runs both and compares (village_no_cutscene: 2.1 M register and 0.5 M constant flushes,
   0 mismatches). Village: 441 -> **464 fps** (both with the tile-resolve dedupe, which only became active
   here: the M2 Resolve hook had been declared `extern "C"` and the game never called it).
 - What limits now (sampled): game thread 62% game/engine, 13% xn, 5.6% D3D, **19% waiting for the previous
@@ -346,8 +346,8 @@ remains; at the end the ring carries only markers and fences and the command pro
 | M4.2 shaders by handle | `8226F448` (shader load): the D3D shader object maps to a `ShaderEntry` (created once, per bound microcode) | records carry the shader handles | same + `--precompile-shaders` covers them | IM_LOAD packets, per-draw microcode compares |
 | M4.3 textures | `xnTexture::vf11/13/14` + `8226E548` (fetch constants): host textures made at create/unlock, decoded once (decode cache), HD keys unchanged; the write watch stays as the safety net | records carry texture handles + sampler state | captures + HD pack test | per-draw `GetTextureView` lookups/hashes |
 | M4.4 vertex/index buffers | D3D buffer create/lock/unlock (xnPrimBuffer vf4-vf12): host buffers swapped at unlock; dynamic ones per frame | draws reference host buffers | captures | per-draw vertex/index swaps and copies (`BuildIndices`, vertex upload) |
-| M4.5 targets, clears, resolves | SetRenderTarget/DepthStencil, Clear (0x82284290), Resolve (0x8227F9E8): host commands on host images tied to the D3D surfaces | explicit aliasing cases (velocity clear through depth, packed depth for the stencil shadows) | captures, `iluminacao_tela`, DLSS/FSR | EDRAM keying, resolve emulation |
-| M4.6 swap, Bink, frontend | Swap (0x82274080), Bink textures (`movie::PlayerBink`) | present from the host command | `boot`, `menu`, `configuracoes` | XE_SWAP packet path |
+| M4.5 targets, clears, resolves | SetRenderTarget/DepthStencil, Clear (0x82284290), Resolve (0x8227F9E8): host commands on host images tied to the D3D surfaces | explicit aliasing cases (velocity clear through depth, packed depth for the stencil shadows) | captures, `lighting_screen`, DLSS/FSR | EDRAM keying, resolve emulation |
+| M4.6 swap, Bink, frontend | Swap (0x82274080), Bink textures (`movie::PlayerBink`) | present from the host command | `boot`, `menu`, `settings` | XE_SWAP packet path |
 | M7 | the rest of the 98 entry points (`tools/d3d_map.py`) | the command processor becomes the render thread; the PM4 parser, register file and EDRAM code are deleted | full profile set | everything Xenos-level except shader translation |
 
 Collaborator split: M4.3 (textures) and M4.4 (buffers) are independent of each other once M4.1 exists; each
@@ -365,13 +365,13 @@ owns its hook file (`gpu/native/d3d_textures.cpp`, `gpu/native/d3d_buffers.cpp`)
 - Captures: run the same profile with `--set env={ CRASH_GPU_PATH = "native" }` and without; compare with
   `tools\perf\side_by_side.py` / `compare_runs.py` (mean difference per channel; the earlier rounds accepted
   ≤ 3/255 on the first 20 playable seconds). Copy the chosen PNGs to `build\native_gpu\<milestone>\`.
-- Profiles: `menu`, `configuracoes` (frontend + settings UI + overlay), `vila_sem_cena` (village, motion blur,
-  shadows, resolves), `iluminacao_tela` (lighting), `fase_direta` (a level with refraction/ice), plus
+- Profiles: `menu`, `settings` (frontend + settings UI + overlay), `village_no_cutscene` (village, motion blur,
+  shadows, resolves), `lighting_screen` (lighting), `direct_level` (a level with refraction/ice), plus
   `gpu_debug=true` once per milestone (validation clean).
-- Performance: `python tools\perf\bench.py <name> --profile desempenho_vila_direto` (add `--sample 300
+- Performance: `python tools\perf\bench.py <name> --profile performance_village_direct` (add `--sample 300
   --sample-start 20 --sample-seconds 15` for a profile; `tools\perf\profile.py` names the samples).
   Wait until no `CrashOTTRecomp.exe` runs. Never use the player's userdata.
-- Baseline (M0): 162 fps, 6.17 ms, p99 8.3 ms, CP 3.5 ms/frame (`build\desempenho\native_base_sampled.json`).
+- Baseline (M0): 162 fps, 6.17 ms, p99 8.3 ms, CP 3.5 ms/frame (`build\performance\native_base_sampled.json`).
 - After M2 (same machine, window unfocused in both): tiling 179 fps / single pass **429 fps** (p99 3.3 ms, 1% low
   214 fps), CP 1.39 ms/frame (`m2_final_tiled.json`, `m2_final_single.json`). Sampled: the game thread waits on
   the fence 5% of the time (was 62%); 63% game/engine, 16% D3D, 15% xn; the CP thread is idle most of the time.

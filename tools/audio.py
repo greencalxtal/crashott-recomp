@@ -168,7 +168,7 @@ def plan_export(index):
 def write_index_csv(plan, names):
     with open(INDEX_CSV, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow(["arquivo", "canais", "taxa", "segundos", "usos", "entradas", "nomes originais"])
+        w.writerow(["file", "channels", "rate", "seconds", "uses", "entries", "original names"])
         for path, uses in sorted(plan, key=lambda p: p[0].lower()):
             r = names.get((uses[0]["archive"], uses[0]["entry"]), {})
             w.writerow([path, r.get("channels", ""), r.get("rate", ""), r.get("seconds", ""), len(uses),
@@ -220,10 +220,10 @@ def cmd_export(args):
                     suspicious.append(f"{path}: {fields['empty_frames']} XMA frame(s) with no output")
             elif parts[0] == "error":
                 failed += 1
-                print("ERRO:", line)
+                print("ERROR:", line)
         listing.unlink()
         for line in suspicious[:20]:
-            print("AVISO:", line)
+            print("WARNING:", line)
         print(f"{ok} converted, {failed} error(s), {len(suspicious)} with frames that did not decode")
         if failed or result.returncode not in (0, 1):
             save_names(names)
@@ -239,7 +239,7 @@ def cmd_export(args):
         top = "/".join(path.split("/")[:2]) if path.startswith("vozes/") else path.split("/")[0]
         kinds[top] = kinds.get(top, 0) + 1
     print("files: " + ", ".join(f"{k} {n}" for k, n in sorted(kinds.items())))
-    print(f"índice: {INDEX_CSV.relative_to(ROOT)}; por entrada: {NAMES_CSV.relative_to(ROOT)}")
+    print(f"index: {INDEX_CSV.relative_to(ROOT)}; per entry: {NAMES_CSV.relative_to(ROOT)}")
     return 0
 
 
@@ -254,7 +254,7 @@ def cmd_videos(args):
         raw = assets.raw_path(e["archive"], e["entry"])
         out = VIDEO / (Path(e["entry"]).stem + ".mp4")
         if out.exists() and out.stat().st_mtime >= raw.stat().st_mtime and not args.force:
-            print(f"{out.name}: já existe")
+            print(f"{out.name}: already exists")
             continue
         print(f"{e['entry']} -> {out.relative_to(ROOT)}")
         result = subprocess.run([str(exe), "bik2mp4", str(raw), str(out), "--kbps", str(args.kbps)])
@@ -315,14 +315,14 @@ def audio_length(path):
                 break
             pos += 8 + n + (n & 1)
         if not fmt or size is None:
-            raise ValueError("WAV sem fmt/data")
+            raise ValueError("WAV without fmt/data")
         _tag, channels, rate, _bps, align, _bits = fmt
         return channels, rate, size // align
     if data[:4] == b"OggS":
         # Identification header in the first page; length = granule position of the last page.
         ident = data.find(b"\x01vorbis")
         if ident < 0:
-            raise ValueError("Ogg sem Vorbis")
+            raise ValueError("Ogg without Vorbis")
         channels, rate = data[ident + 11], struct.unpack_from("<I", data, ident + 12)[0]
         last = data.rfind(b"OggS")
         granule = struct.unpack_from("<q", data, last + 6)[0]
@@ -420,7 +420,7 @@ def cmd_build(args):
         try:
             channels, rate, samples = audio_length(f)
         except ValueError as e:
-            print(f"AVISO: {rel}: {e}")
+            print(f"WARNING: {rel}: {e}")
             continue
         note = ""
         orig_seconds = float(rows[0]["seconds"])
