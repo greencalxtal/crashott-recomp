@@ -92,8 +92,8 @@ namespace settings::prompts
 
         // The PS2 controller mapping (controls.h) on the screen shown now: its screen, or false when
         // the buttons are the game's (Xbox 360 mapping, another screen, the preview). Only the
-        // PlayStation icons follow it (the Xbox ones are the game's own pictures; the keyboard has
-        // its own keys).
+        // PlayStation and Switch icons follow it (the Xbox ones are the game's own pictures; the
+        // keyboard has its own keys).
         bool MappedScreen(settings::PadScreen& screen)
         {
             uint32_t node = settings::menu::FrontendNode();
@@ -114,7 +114,7 @@ namespace settings::prompts
             { 0xBE, settings::PadButton::LB },
         };
 
-        // The screen each PlayStation style was made for (Style), read back when drawing for that
+        // The screen each PlayStation or Switch style was made for (Style), read back when drawing for that
         // style: the frontend node may change between the two (leaving the pause), and an icon drawn
         // for the wrong screen would stay in the renderer's cache under that style.
         std::mutex g_styleMutex;
@@ -313,7 +313,7 @@ namespace settings::prompts
             menu_art::DrawGameText(canvas, menu_art::FontId::Large, u, cx - width * 0.5f, cy - cell * 0.5f, cell, style);
         }
 
-        // The PlayStation labels (L1 R2 ...) in a heavy sans-serif, as the PS2 version's buttons
+        // The PlayStation and Switch labels (L1 R2 ... B ZL ...) in a heavy sans-serif, as the PS2 version's buttons
         // have them: the OS's font (plat::TextCanvas), the ink centred on (cx, cy), capitals
         // `height` high, at most `maxWidth` wide. False without that font (Label then).
         bool SansLabel(menu_art::Canvas& canvas, const std::string& text, float cx, float cy, float height, float maxWidth, menu_art::Color color)
@@ -371,10 +371,9 @@ namespace settings::prompts
             return image;
         }
 
-        // PlayStation face button, in the look of the game's PS2 version (its icons were only a
-        // reference, nothing is copied): black disc, grey rim thicker on top, a faint gloss, the
-        // symbol bold and saturated.
-        void FaceButton(Canvas& c, char32_t icon, float cx, float cy, float r)
+        // The dark disc of a face button (PS2 look, the PlayStation's and the Switch's): black disc,
+        // grey rim thicker on top, a faint gloss.
+        void Disc(Canvas& c, float cx, float cy, float r)
         {
             c.Shape(Rgb(0x050506), [&](float x, float y) { return Circle(x, y, cx, cy, r); });
             c.Shape(Rgb(0x6A6C73), [&](float x, float y) { return Circle(x, y, cx, cy, r * 0.92f); });
@@ -382,6 +381,14 @@ namespace settings::prompts
             c.Shape(Rgb(0xFFFFFF, 0.09f), [&](float x, float y) {
                 return std::max(Circle(x, y, cx, cy + r * 0.04f, r * 0.84f), -Circle(x, y, cx + r * 0.16f, cy + r * 0.26f, r * 0.84f));
             });
+        }
+
+        // PlayStation face button, in the look of the game's PS2 version (its icons were only a
+        // reference, nothing is copied): black disc, grey rim thicker on top, a faint gloss, the
+        // symbol bold and saturated.
+        void FaceButton(Canvas& c, char32_t icon, float cx, float cy, float r)
+        {
+            Disc(c, cx, cy, r);
             float s = r * 0.44f, t = std::max(1.3f, r * 0.13f);
             switch (icon)
             {
@@ -440,6 +447,23 @@ namespace settings::prompts
             c.Shape(Rgb(0x050506), shape(0, 0));
             c.Shape(Rgb(0x6A6C73), shape(edge, 0));
             c.Shape(Rgb(0x1B1C20), shape(edge * 1.9f, edge * 0.4f));
+        }
+
+        // The shoulder key of L1 R1 L2 R2 (PS2 proportions: L2 / R2 a little wider than high with a
+        // bowed bottom, L1 / R1 flat and wide; as large as the icon area lets them be), drawn on `c`.
+        // Sets where its label goes (height, width, centre height); the PlayStation and the Switch share it.
+        void Shoulder(Canvas& c, char32_t icon, float bw, float bh, float cx, float cy, float& textHeight, float& textWidth, float& textY)
+        {
+            bool trigger = icon == 0xB7 || icon == 0xBD;
+            float aspect = trigger ? 1.12f : 1.6f;
+            float kw = std::min(bw, bh * aspect), kh = kw / aspect;
+            if (trigger)
+                TriggerKey(c, cx, cy, kw * 0.5f, kh * 0.5f);
+            else
+                DarkKey(c, cx - kw * 0.5f, cy - kh * 0.5f, cx + kw * 0.5f, cy + kh * 0.5f, kh * 0.3f);
+            textHeight = kh * (trigger ? 0.36f : 0.46f);
+            textWidth = kw * 0.72f;
+            textY = trigger ? cy - kh * 0.04f : cy + kh * 0.02f;
         }
 
         // A mouse with button `button` (1 left, 2 right, 3 middle) lit.
@@ -619,7 +643,7 @@ namespace settings::prompts
         uint32_t h = 2166136261u;
         h = (h ^ uint32_t(device)) * 16777619u;
         settings::PadScreen screen;
-        bool mapped = device == Device::PlayStation && MappedScreen(screen);
+        bool mapped = (device == Device::PlayStation || device == Device::Switch) && MappedScreen(screen);
         if (mapped)
             h = (h ^ (0x100u + uint32_t(screen))) * 16777619u;
         if (device == Device::Keyboard)
@@ -739,7 +763,7 @@ namespace settings::prompts
         std::string text;
         menu_art::Color textColor{ 24, 24, 26, 255 };
         float textHeight = 0, textWidth = 0, textY = cy;
-        bool sans = false;  // the PlayStation labels: SansLabel
+        bool sans = false;  // the PlayStation and Switch labels: SansLabel
 
         if (device == Device::PlayStation)
         {
@@ -772,20 +796,54 @@ namespace settings::prompts
             }
             case 0xB7: case 0xB8: case 0xBD: case 0xBE:  // R2 R1 L2 L1
             {
-                // The PS2's proportions: L2 / R2 a little wider than high with a bowed bottom,
-                // L1 / R1 flat and wide; as large as the game's icon area lets them be.
-                bool trigger = icon == 0xB7 || icon == 0xBD;
-                float aspect = trigger ? 1.12f : 1.6f;
-                float kw = std::min(bw, bh * aspect), kh = kw / aspect;
-                if (trigger)
-                    TriggerKey(shapes, cx, cy, kw * 0.5f, kh * 0.5f);
-                else
-                    DarkKey(shapes, cx - kw * 0.5f, cy - kh * 0.5f, cx + kw * 0.5f, cy + kh * 0.5f, kh * 0.3f);
+                Shoulder(shapes, icon, bw, bh, cx, cy, textHeight, textWidth, textY);
                 text = icon == 0xB7 ? "R2" : icon == 0xB8 ? "R1" : icon == 0xBD ? "L2" : "L1";
                 textColor = { 214, 215, 220, 255 };
-                textHeight = kh * (trigger ? 0.36f : 0.46f);
-                textWidth = kw * 0.72f;
-                textY = trigger ? cy - kh * 0.04f : cy + kh * 0.02f;
+                sans = true;
+                break;
+            }
+            default:
+                return false;  // stick, arrows, rotate: generic, kept
+            }
+        }
+        else if (device == Device::Switch)
+        {
+            {
+                std::lock_guard lock(g_styleMutex);
+                if (auto it = g_styleScreens.find(style); it != g_styleScreens.end())
+                    icon = MappedIcon(icon, it->second);
+            }
+            switch (icon)
+            {
+            case 0xB1: case 0xB2: case 0xB3: case 0xB4:  // the letter of the physical button: B A Y X
+            {
+                float r = std::min(bw, bh) * 0.5f;
+                Disc(shapes, cx, cy, r);
+                text = icon == 0xB1 ? "B" : icon == 0xB2 ? "A" : icon == 0xB3 ? "Y" : "X";
+                textColor = { 230, 231, 235, 255 };
+                textHeight = r * 0.9f;
+                textWidth = r * 1.2f;
+                textY = cy;
+                sans = true;
+                break;
+            }
+            case 0xB5: case 0xB6:  // BACK = minus, START = plus, drawn (no text)
+            {
+                float r = std::min(bw, bh) * 0.5f, arm = r * 0.42f, line = std::max(1.3f, r * 0.11f);
+                Disc(shapes, cx, cy, r);
+                if (icon == 0xB6)
+                    shapes.Shape(Rgb(0xE6E7EB), [&](float x, float y) {
+                        return std::min(Segment(x, y, cx - arm, cy, cx + arm, cy, line), Segment(x, y, cx, cy - arm, cx, cy + arm, line));
+                    });
+                else
+                    shapes.Shape(Rgb(0xE6E7EB), [&](float x, float y) { return Segment(x, y, cx - arm, cy, cx + arm, cy, line); });
+                break;
+            }
+            case 0xB7: case 0xB8: case 0xBD: case 0xBE:  // ZR R ZL L
+            {
+                Shoulder(shapes, icon, bw, bh, cx, cy, textHeight, textWidth, textY);
+                text = icon == 0xB7 ? "ZR" : icon == 0xB8 ? "R" : icon == 0xBD ? "ZL" : "L";
+                textColor = { 214, 215, 220, 255 };
                 sans = true;
                 break;
             }
@@ -834,12 +892,12 @@ namespace settings::prompts
         }
         std::error_code error;
         std::filesystem::create_directories(directory, error);
-        // Rows: the game's icons, PlayStation, keyboard (gameplay), keyboard (menus); one sheet per height.
+        // Rows: the game's icons, PlayStation, Switch, keyboard (gameplay), keyboard (menus); one sheet per height.
         struct Row
         {
             int device, menus;
         };
-        const Row rows[] = { { int(Device::Xbox), 0 }, { int(Device::PlayStation), 0 }, { int(Device::Keyboard), 0 }, { int(Device::Keyboard), 1 } };
+        const Row rows[] = { { int(Device::Xbox), 0 }, { int(Device::PlayStation), 0 }, { int(Device::Switch), 0 }, { int(Device::Keyboard), 0 }, { int(Device::Keyboard), 1 } };
         for (int height : { 32, 64, 128 })
         {
             int gap = height / 4, sheetW = gap, sheetH = gap + int(std::size(rows)) * (height + gap);

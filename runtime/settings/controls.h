@@ -11,7 +11,7 @@
 //   jump = "SPACE"
 //   light_attack = "MOUSE1, J"
 //   mouse_sensitivity = 100     # %, mouse -> camera
-//   prompts = "auto"            # auto | xbox | playstation | keyboard (button icons)
+//   prompts = "auto"            # auto | xbox | playstation | switch | keyboard (button icons)
 //   player1 = "auto"            # local co-op: the controller of each player (kernel/pad_slots.h):
 //   player2 = "auto"            # auto | xbox1..xbox4 (XInput) | playstation1..playstation4
 //   pad_layout = "xbox360"      # controller mapping: xbox360 (the game's) | ps2
@@ -76,7 +76,7 @@ namespace settings
     bool PadScreenOf(uint32_t node, PadScreen& screen);
 
     // Which button icons the menus and the HUD show.
-    enum class PromptStyle : uint8_t { Auto, Xbox, PlayStation, Keyboard };
+    enum class PromptStyle : uint8_t { Auto, Xbox, PlayStation, Switch, Keyboard };
 
     struct Controls
     {
@@ -100,7 +100,7 @@ namespace settings
     const char* ActionLabel(Action action, bool portuguese);  // the settings screen: "LIGHT ATTACK"
     std::string KeyName(uint16_t key);                      // "W", "SPACE", "MOUSE1"; "" for 0
     bool ParseKey(const std::string& name, uint16_t& key);  // case-insensitive
-    const char* PromptStyleName(PromptStyle style);         // "auto", "xbox", "playstation", "keyboard"
+    const char* PromptStyleName(PromptStyle style);         // "auto", "xbox", "playstation", "switch", "keyboard"
     const char* PadLayoutName(PadLayout layout);            // "xbox360", "ps2"
     const char* PadButtonId(PadButton button);              // "a", "lt", "dpad_up" (the log)
     // The physical button that presses game button `button` with `layout` on `screen`.

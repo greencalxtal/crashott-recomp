@@ -12,7 +12,7 @@ Profiles: `teclado`, `icones`, `mouse_menus`, `controles_tela`, `coop_p2`;
 | `kernel/pad_slots.*` | Which physical device drives which player (co-op) |
 | `kernel/stick_rotation_hook.cpp` | Spin moves from the keyboard |
 | `settings/controls.*` | `[controls]` in settings.toml |
-| `settings/prompt_icons.*` | Our own PlayStation / keyboard button icons |
+| `settings/prompt_icons.*` | Our own PlayStation / Switch / keyboard button icons |
 | `settings/menu_mouse.*` | Mouse in the game's Scrooby menus |
 | `settings/touch_controls.*` | On-screen touch pad (Android): gameplay only, the menus take the touch as the mouse |
 
@@ -69,8 +69,11 @@ Profiles: `teclado`, `icones`, `mouse_menus`, `controles_tela`, `coop_p2`;
 - Applied in `kernel/xam_input_imports.cpp` `RemapPad`, right after `input::slots::Read` (every physical pad,
   every player) and on each `CRASH_INPUT_SCRIPT` press. The keyboard (`pc_input`) and the touch controls are
   added after it and are not remapped. Logs `[input] controller mapping: ps2, gameplay (...)` / `ps2, menus (...)` on each change.
-- Icons: `prompt_icons.cpp` `MappedIcon` swaps the **PlayStation** icons on those screens (the style hash
+- Icons: `prompt_icons.cpp` `MappedIcon` swaps the **PlayStation** and **Switch** icons on those screens (the style hash
   includes the screen, so the renderer redraws them). The Xbox icons are the game's own textures and stay.
+  The Switch style is picked by hand (BUTTON ICONS → SWITCH, `controls.prompts = "switch"`); AUTO never detects it.
+  It changes only the icons (the letter is the physical position: bottom shows B, right A, left Y, top X; LB→L, RB→R,
+  LT→ZL, RT→ZR, START→+, BACK→−), not the mapping. With `pad_layout=ps2` the icons follow the physical button, as PlayStation ones do.
   The pause screens (1081 / 1109 / 1134) swap the buttons but keep the gameplay icons: they have no B / Y
   prompts of their own, and the level drawn behind them does (the B floating over a hint stone turned into
   Triangle). The screen is fixed when `Style()` makes the style (`g_styleScreens`) and read back when drawing:

@@ -905,6 +905,7 @@ namespace input::pc
         {
         case settings::PromptStyle::Xbox: return Device::Xbox;
         case settings::PromptStyle::PlayStation: return Device::PlayStation;
+        case settings::PromptStyle::Switch: return Device::Switch;
         case settings::PromptStyle::Keyboard: return Device::Keyboard;
         default: return Device(g_device.load());
         }
@@ -915,6 +916,7 @@ namespace input::pc
         switch (device)
         {
         case Device::PlayStation: return "playstation";
+        case Device::Switch: return "switch";
         case Device::Keyboard: return "keyboard";
         default: return "xbox";
         }

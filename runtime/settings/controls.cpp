@@ -209,6 +209,7 @@ namespace settings
         {
         case PromptStyle::Xbox: return "xbox";
         case PromptStyle::PlayStation: return "playstation";
+        case PromptStyle::Switch: return "switch";
         case PromptStyle::Keyboard: return "keyboard";
         default: return "auto";
         }
@@ -296,7 +297,7 @@ namespace settings
         else if (key == "prompts")
         {
             valid = false;
-            for (PromptStyle style : { PromptStyle::Auto, PromptStyle::Xbox, PromptStyle::PlayStation, PromptStyle::Keyboard })
+            for (PromptStyle style : { PromptStyle::Auto, PromptStyle::Xbox, PromptStyle::PlayStation, PromptStyle::Switch, PromptStyle::Keyboard })
             {
                 if (lower == PromptStyleName(style))
                 {
@@ -345,7 +346,7 @@ namespace settings
             << "invert_y = " << (c.invertY ? "true" : "false") << "   # inverts the camera's vertical axis (mouse and keys)\n"
             << "vibration = " << (c.vibration ? "true" : "false") << "   # controller vibration (XInput, DualSense and SDL pads), applies at once\n"
             << "lightbar = " << (c.lightbar ? "true" : "false") << "   # DualSense / DualShock 4 light bar in the player's or titan's colour, applies at once\n"
-            << "prompts = \"" << PromptStyleName(c.prompts) << "\"   # button icons: auto (the last device used) | xbox | playstation | keyboard\n"
+            << "prompts = \"" << PromptStyleName(c.prompts) << "\"   # button icons: auto (the last device used) | xbox | playstation | switch | keyboard\n"
             << "player1 = \"" << c.players[0] << "\"   # local co-op, player 1's controller: auto | keyboard | xbox1..xbox4 (XInput) | playstation1..playstation4\n"
             << "player2 = \"" << c.players[1] << "\"   # player 2's controller (a single controller is player 1, with the keyboard; keyboard: the keyboard is theirs alone)\n"
             << "pad_layout = \"" << PadLayoutName(c.padLayout) << "\"   # gameplay controller layout: xbox360 (the game's) | ps2 (the PS2 version's)\n";

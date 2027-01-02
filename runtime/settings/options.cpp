@@ -371,6 +371,7 @@ namespace settings::options
             {
             case PromptStyle::Xbox: return "XBOX";
             case PromptStyle::PlayStation: return "PLAYSTATION";
+            case PromptStyle::Switch: return "SWITCH";
             case PromptStyle::Keyboard: return t({ "KEYBOARD", "TECLADO" });
             default: return t({ "AUTOMATIC", "AUTOMÁTICO" });
             }
@@ -575,7 +576,7 @@ namespace settings::options
                      t({ "takes it from player 1; with AUTO one pad = player 1.", "o tira do jogador 1; em AUTO um controle só é o 1." }) };
         case Item::Prompts:
             return { t({ "Icons in menus and hints: the last device used,", "Ícones nos menus e dicas: o último aparelho usado," }),
-                     t({ "or always Xbox / PlayStation / keyboard.", "ou sempre Xbox / PlayStation / teclado." }) };
+                     t({ "or always Xbox / PlayStation / Switch / keyboard.", "ou sempre Xbox / PlayStation / Switch / teclado." }) };
         case Item::ControllerLayout:
             return { t({ "The controller's buttons: XBOX 360 (the game's) or the PS2", "Botões do controle: XBOX 360 (os do jogo) ou os da versão" }),
                      t({ "version's (R1 blocks, R2 kicks; Y goes back in the menus).", "de PS2 (R1 defende, R2 chuta; Y volta nos menus)." }) };
@@ -725,7 +726,7 @@ namespace settings::options
             SetLightingPreset(values, preset);
             break;
         }
-        case Item::Prompts: values.controls.prompts = Cycle(values.controls.prompts, 4, direction); break;
+        case Item::Prompts: values.controls.prompts = Cycle(values.controls.prompts, 5, direction); break;
         case Item::ControllerLayout: values.controls.padLayout = Cycle(values.controls.padLayout, 2, direction); break;
         case Item::Player1:
         case Item::Player2:
