@@ -63,7 +63,7 @@ L = {
     "tug": 1.0, "tug_ms": 500,
     "height": 0.5, "height_ms": 1000, "hover_ms": 2000,
     "stopped_ms": 300,  # a Crash's animation time unchanged for this long on both: the world is stopped there
-    "seat": 0.4, "seat_ms": 500, "accessory": 0.4, "accessory_near": 1.5,
+    "seat": 0.4, "seat_ms": 500, "accessory": 0.4, "accessory_near": 1.5, "pose_ms": 1500,
     "anim_ms": 1000, "anim_share": 0.15,
     "treadmill_ms": 1500,  # the game alone does it for 1 s (the baseline scenario)
     "yaw": 60.0, "yaw_ms": 1000,
@@ -567,16 +567,33 @@ def accessories(p):
             owner = votes.most_common(1)[0][0] if votes else "-"
         if owner == "-" or owner not in p.client.rows:
             continue
-        samples = []
+        samples, swapped = [], []
         for row in p.client.rows[name]:
-            mine, its, there = p.client.at(owner, row.t), p.host.at(owner, row.t), p.host.at(name, row.t)
+            # Which enemy of a wave wears the glasses is each machine's own: on another of the same kind there, they
+            # are judged by their place on that one.
+            other = p.client.at(row.parent, row.t) if row.parent not in ("-", owner) else None
+            wearer = row.parent if other and other.kind in ENEMIES and other.kind == p.host.rows[owner][0].kind else owner
+            mine, its, there = p.client.at(wearer, row.t), p.host.at(owner, row.t), p.host.at(name, row.t)
             if not (mine and its and there and p.usable(mine) and p.usable(its)) or math.dist(its.pos, there.pos) > L["accessory_near"]:
                 continue  # knocked off on the host too
             here = local_offset(row, mine)
-            off = min((math.dist(here, local_offset(r, o)) for r in p.host.window(name, row.t - p.delay, row.t + 50)
-                       if (o := p.host.at(owner, r.t))), default=None)
+
+            def closest(before, after):
+                return min((math.dist(here, local_offset(r, o)) for r in p.host.window(name, before, after)
+                            if (o := p.host.at(owner, r.t))), default=None)
+
+            off = closest(row.t - p.delay, row.t + 50)
+            if off is not None and off > L["accessory"]:
+                # The head moves with the animation and each machine is at its own moment of it: any place it has on
+                # the host in those seconds will do.
+                off = closest(row.t - p.delay - L["pose_ms"], row.t + L["pose_ms"])
             if off is not None:  # None: the host had not seen the owner yet at any of those moments
                 samples.append((row.t, off > L["accessory"], off))
+                if wearer != owner:
+                    swapped.append((row, wearer))
+        if swapped:
+            row, wearer = swapped[0]
+            p.add("accessory", "warn", row, row.t, swapped[-1][0].t, 0, 0, f"on the client it is {wearer} that wears it, not {owner}")
         for a, b, worst in lasting(samples, L["seat_ms"]):
             p.add("accessory", "fail", p.client.rows[name][0], a, b, worst, L["accessory"],
                   f"on the client up to {worst:.2f} off its place on its owner {owner} for {(b - a) / 1000:.1f} s")
@@ -600,8 +617,14 @@ def riders(p):
                     seat.append((row.t, True, 99.0))
                     continue
                 here = local_offset(row, mount)
-                refs = [(r, o) for r in own.window(player, row.t - p.delay, row.t + 50) if r.parent == titan and (o := own.at(titan, r.t))]
-                off = min((math.dist(here, local_offset(r, o)) for r, o in refs), default=0.0)
+
+                def closest(before, after):
+                    return min((math.dist(here, local_offset(r, o)) for r in own.window(player, before, after)
+                                if r.parent == titan and (o := own.at(titan, r.t))), default=0.0)
+
+                off = closest(row.t - p.delay, row.t + 50)
+                if off > L["seat"]:  # the seat moves with the titan's animation, as a head does (accessories)
+                    off = closest(row.t - p.delay - L["pose_ms"], row.t + L["pose_ms"])
                 seat.append((row.t, off > L["seat"] and not stopped(p, player, row.t), off))
             row = view.rows[player][0] if view.rows.get(player) else own.rows[player][0]
             if not linked:
@@ -732,7 +755,8 @@ def props(p):
         samples = []
         for row in p.client.rows[name]:
             refs = p.host.window(name, row.t - p.delay, row.t + 50)
-            if refs and p.t0 < row.t < p.t1 and not p.quiet(row.t):
+            # Far from a player the game does not run a piece: each machine holds it where it stopped.
+            if refs and p.t0 < row.t < p.t1 and not p.quiet(row.t) and watched(p, row):
                 d = min(math.dist(r.pos, row.pos) for r in refs)
                 samples.append((row.t, d > 1.0, d))
         for a, b, worst in lasting(samples, L["state_ms"], SILENT):

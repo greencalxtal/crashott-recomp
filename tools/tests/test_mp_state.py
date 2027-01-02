@@ -37,9 +37,9 @@ def world(t):
     return s
 
 
-def rows(role, fault=None, stopped=lambda t: False):
+def rows(role, fault=None, stopped=lambda t: False, on_host=None):
     """One side's file. Each machine is LAG behind the other for what the other decides; `fault(t, name, item)`
-    changes what the client shows (item: a dict of the row's fields). While `stopped(t)` no animation time advances."""
+    changes what the client shows and `on_host` what the host does (item: a dict of the row's fields). While `stopped(t)` no animation time advances."""
     out = ["# v1", 'M 1000 end "wait client timeout 90" ok']
     for frame in range(SECONDS * 60):
         t = frame / 60
@@ -49,8 +49,9 @@ def rows(role, fault=None, stopped=lambda t: False):
             owner = "client" if name == "P1" or (name == T1 and 20 < t < 35) else "host"
             kind, parent, pos, yaw, node, hp = (now if owner == role else late)[name]
             i = dict(kind=kind, parent=parent, pos=pos, body=pos, yaw=yaw, node=node, hp=hp, flags=31, target="P0", state=-1)
-            if fault and role == "client":
-                i = fault(t, name, i)
+            change = fault if role == "client" else on_host
+            if change:
+                i = change(t, name, i)
                 if i is None:
                     continue
             p, b = i["pos"], i["body"]
@@ -230,6 +231,51 @@ class Detectors(unittest.TestCase):
 
     def test_glasses(self):
         self.caught("accessory", shift([G1], dz=1.0))
+
+    def test_glasses_on_another_enemy_of_the_wave(self):
+        """Each machine gives them to one of the pair: on its head there, no fault; off any head, one."""
+        def worn(lift):
+            def fault(t, name, i):
+                if name == G1:
+                    x, y, z = world(max(0, t - LAG / 1000))[E2][2]
+                    i.update(parent=E2, pos=(x, 1.0 + lift, z), body=(x, 1.0 + lift, z), yaw=world(max(0, t - LAG / 1000))[E2][3])
+                return i
+            return self.run_pair(fault)
+        pair = worn(0.0)
+        self.assertNotIn("accessory", self.failed(pair), ms.text_report(pair))
+        self.assertIn("accessory", self.failed(worn(1.0)))
+
+    def test_glasses_on_a_head_at_another_moment_of_its_animation(self):
+        """The head lifts them every few seconds, at a time of its own on each machine: no fault."""
+        def lifted(shift):
+            def fault(t, name, i):
+                if name == G1 and (t + shift) % 3 < 1.2:
+                    x, y, z = i["pos"]
+                    i.update(pos=(x, y + 0.6, z), body=(x, y + 0.6, z))
+                return i
+            return fault
+        with tempfile.TemporaryDirectory() as folder:
+            h, c = Path(folder, "h.tsv"), Path(folder, "c.tsv")
+            h.write_text(rows("host", on_host=lifted(0)))
+            c.write_text(rows("client", lifted(1.5)))
+            pair = ms.analyse(ms.read_state(h, "host"), ms.read_state(c, "client"), LAG)
+        self.assertNotIn("accessory", self.failed(pair), ms.text_report(pair))
+
+    def test_seat_at_another_moment_of_the_titans_animation(self):
+        """The titan lifts its rider every few seconds, at a time of its own on each machine: no fault."""
+        def lifted(shift):
+            def fault(t, name, i):
+                if name in ("P0", "P1") and i["parent"] == T1 and (t + shift) % 3 < 1.2:
+                    x, y, z = i["pos"]
+                    i.update(pos=(x, y + 0.6, z), body=(x, y + 0.6, z))
+                return i
+            return fault
+        with tempfile.TemporaryDirectory() as folder:
+            h, c = Path(folder, "h.tsv"), Path(folder, "c.tsv")
+            h.write_text(rows("host", on_host=lifted(0)))
+            c.write_text(rows("client", lifted(1.5)))
+            pair = ms.analyse(ms.read_state(h, "host"), ms.read_state(c, "client"), LAG)
+        self.assertNotIn("seat", self.failed(pair), ms.text_report(pair))
 
     def test_rider_behind_titan(self):
         self.caught("seat", shift(["P1"], dz=-1.5, dy=-1.8, when=lambda t: 20 < t < 35, body=True))
@@ -417,6 +463,16 @@ class Detectors(unittest.TestCase):
         self.assertNotIn("missing", self.failed(pair), ms.text_report(pair))
         late = self.run_extra(host_extra=pickup(range(5000, 8000, 100)), client_extra=pickup(range(5300, 8000, 100)))
         self.assertNotIn("missing", self.failed(late), ms.text_report(late))
+
+    def test_piece_stopped_far_from_a_player_is_not_judged(self):
+        """A platform the game no longer runs, far from a player: each machine holds it where it stopped."""
+        def platform(z, x):
+            return "".join(f"A {t} 00000000000000F1 820184E4 - {x} 0.0 {z} {x} 0.0 {z} 0.0 0 0 0.10 0 -1 -1 0 - -1\n"
+                           for t in range(5000, 20000, 100))
+        far = self.run_extra(host_extra=platform(200.0, 0.0), client_extra=platform(200.0, 11.0))
+        self.assertNotIn("prop", self.failed(far), ms.text_report(far))
+        near = self.run_extra(host_extra=platform(8.0, 0.0), client_extra=platform(8.0, 11.0))
+        self.assertIn("prop", self.failed(near), ms.text_report(near))
 
     def test_accessory_only_on_one_side_warns(self):
         """Glasses on the host only for 3 s: a warning, as before (a collectable is the one that fails)."""

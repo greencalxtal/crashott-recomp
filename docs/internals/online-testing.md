@@ -177,8 +177,8 @@ Cada fallo sale en `report.md` con el detector, el instante y el actor. Los lím
 | `twitch` | Vibra adelante y atrás (microcorrecciones). |
 | `stuck`, `frozen`, `treadmill` | Allí anda y aquí no; se queda clavado; anda sin avanzar. |
 | `body` | El cuerpo físico y el dibujo tiran en direcciones distintas. |
-| `accessory` | Gafas o casco fuera de su sitio en quien los lleva. |
-| `ride`, `seat` | Montado en una máquina y no en la otra, o mal sentado. Con el mundo parado en las dos (la animación de ese Crash no avanza: tutorial, fin de nivel) ni `seat` ni `height` juzgan a ese jugador. |
+| `accessory` | Gafas o casco fuera de su sitio en quien los lleva (vale cualquier sitio que tengan en el host en ±1,5 s: la cabeza se mueve con la animación). En una oleada cada máquina reparte las gafas a su manera: si en el cliente las lleva otro enemigo de la misma clase, se juzgan sobre ese y solo avisa. |
+| `ride`, `seat` | Montado en una máquina y no en la otra, o mal sentado (vale cualquier postura que tenga en su máquina en ±1,5 s: la animación va a otro compás). Con el mundo parado en las dos (la animación de ese Crash no avanza: tutorial, fin de nivel) ni `seat` ni `height` juzgan a ese jugador. |
 | `anim` | Hace movimientos que su máquina no está haciendo. |
 | `missing`, `late` | Está en un lado y no en el otro; muere a destiempo. Un objeto recogible (orbe, pickup) que solo está en un lado más de 1 s también salta: en vuelo llega en menos de 1 s y no cuenta. |
 | `hp`, `stun`, `visible`, `state`, `prop` | Vida, aturdimiento, visibilidad, estado u objetos del escenario distintos. |
@@ -191,11 +191,13 @@ enemigos en movimiento).
 
 En los puntos de control (`cp NOMBRE ...` del registro del director): el mojo total (`stat mojo=`, y el 21 de la
 línea `stats`) distinto en las dos máquinas falla; un objeto en una sola máquina falla si sigue ahí en dos puntos
-de control seguidos (un punto suelto puede ser un objeto en vuelo y solo avisa); los demás contadores solo avisan.
+de control seguidos (un punto suelto puede ser un objeto en vuelo y solo avisa); los demás contadores solo avisan. La vida de un enemigo distinta en un solo punto suelto también avisa (uno puede
+morir justo entre las dos fotos); falla si dura dos seguidos o está en el último.
 
-Lo que no cuenta, a propósito: los 3 primeros segundos del cliente (el juego lo lleva junto al host), lo que está a
-más de 60 unidades de los jugadores (la reserva de enemigos y objetos fuera del mapa) y, en los escenarios que
-recargan el nivel solo en el cliente, los pasos de objetivos que repite.
+Lo que no cuenta, a propósito: las piezas del escenario (`prop`) mientras algún jugador está a más de 60 unidades
+(el juego no las mueve y cada máquina las deja donde pararon), los 3 primeros segundos del cliente (el juego lo
+lleva junto al host), lo que está a más de 60 unidades de los jugadores (la reserva de enemigos y objetos fuera del
+mapa) y, en los escenarios que recargan el nivel solo en el cliente, los pasos de objetivos que repite.
 
 ## Escribir un escenario
 

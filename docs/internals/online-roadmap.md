@@ -42,24 +42,27 @@ necesitan la misma versión. Proton no es Windows real.
   se aturden de un golpe.
 - `quick` (2 de enero), `full`, `level_end` y `level_end_lobby` pasan. Sala de mojo (1182): las dos salen solas.
 
-**Falla o sin confirmar, por prioridad:**
+**Falla o sin confirmar, por prioridad** (`quick`, `full` y `controls` pasan el 2 de enero):
 
-1. L1_E3: dos `play` de 25 min sin cierres, ninguno llega al final. El forzado de esperas ya funciona. Límite de la
-   prueba: el anfitrión se queda montado en un titán y el teletransporte no lo mueve (pulsar Y no lo bajó). El cliente
-   sí llega a x,z de (-191, 24, 838), pero al suelo (y 9,4); no se sabe si ese volumen se puede cumplir así.
-2. Diferencias vistas en esos `play`: guiones de escenario hasta 11 m distintos 75 s, accesorios del cliente a 27 m
-   unos 40 s (solo 1.ª pasada), dos enemigos con vida 7 en el anfitrión y 0 en el cliente.
-3. `levels_chain`: enemigo con posición no numérica en el anfitrión (L4_E4); accesorios del cliente hasta 61 m fuera
-   al pasar a L5_E1 (10 s, quizá ids reutilizados entre niveles) y 0,5 m en L5_E3.
-4. Cinemáticas de mitad de nivel, de final y de jefe: nunca ejecutadas en sesión (las pruebas las saltan). Sin
-   bloqueo indefinido en el código. Riesgo: las secuencias repetidas de L5_E1 podrían retener 10 s cada vez.
-5. Plataformas de L1_E3: lejos, cada máquina las congela en un punto distinto (1 m). Piezas móviles con un jugador
-   encima, sin probar (falta `board`).
-6. El progreso solo se guarda en el anfitrión.
-7. Prop cíclico `EB26C1597BDC767F` (L1_E1): el cliente va unos 8 s desfasado.
-8. Diferencias breves en L1_E2/E3 (gorros a 0,5 m, cliente montado a 1,5 m del asiento). `autoplay` no gana los
-   combates que piden ir montado. Sin lobby el cliente se queda en la pantalla de fin.
-9. Sin probar: Windows real, dos PC, sala de mojo desde el HUB, desconexión en la pantalla de fin, `entities_*`.
+1. L1_E3: dos `play` de 25 min sin cierres, ninguno llega al final. Límite de la prueba: el anfitrión se queda montado
+   en un titán y el teletransporte no lo mueve (pulsar Y no lo bajó). El cliente llega a x,z de (-191, 24, 838), pero al
+   suelo (y 9,4); no se sabe si ese volumen se puede cumplir así.
+2. Objetos de clase `82018434` que al final de L1_E3 están unos solo en el anfitrión y otros solo en el cliente, y P0
+   quieto en el cliente mientras en el anfitrión anda (4 ventanas en una pasada).
+3. L4_E4: enemigos con posición no numérica y, a la vez, gafas a 5 m o 0,6 m durante 1 s en el cliente.
+4. Rompible cíclico `EB26C1597BDC767F` (L1_E1): va con el reloj del nivel y el cliente carga 8 s después, así que lo ve
+   8 s desfasado, también de cerca. Sin arreglar; `state` lo sigue suspendiendo.
+5. Cinemáticas de mitad de nivel, de final y de jefe: nunca ejecutadas en sesión. Riesgo: las secuencias repetidas de
+   L5_E1 podrían retener 10 s cada vez.
+6. Piezas móviles con un jugador encima, sin probar (falta `board`). El progreso solo se guarda en el anfitrión.
+7. `autoplay` no gana los combates que piden ir montado. Sin lobby el cliente se queda en la pantalla de fin.
+8. Sin probar: Windows real, dos PC, sala de mojo desde el HUB, desconexión en la pantalla de fin, `entities_*`.
+
+**Explicado, los detectores ya no lo suspenden** (no volver a investigarlo):
+
+- Gafas a 16-61 m: cada máquina las reparte entre enemigos iguales a su manera. Gafas y asiento a 0,5-1,1 m: la
+  animación va a otro compás. Guiones y plataformas lejos de los jugadores: cada máquina los para donde estaban. Vida
+  7/0: la foto cae entre dos muertes.
 
 **Siguiente paso:** encontrar cómo bajar del titán en `autoplay` (comprobarlo con un escenario corto) antes de otro
 `play --level L1_E3`; y jugar dos personas L1_E1 y L1_E2 con lobby.
