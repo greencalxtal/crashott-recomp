@@ -1,14 +1,14 @@
-# Run and test control of CrashRecomp.
+# Run and test control of CrashOTT Recomp.
 # Lido por tools/run_game.py:
 #
 #  python tools\run_game.py jogar          (builds and opens the game with your saves, dist\userdata)
 #   python tools\run_game.py boot           (runs a profile and checks the result)
-#  python tools\run_game.py boot --dist    (the same with dist\CrashRecomp.exe, as the player opens it)
+#  python tools\run_game.py boot --dist    (the same with dist\CrashOTTRecomp.exe, as the player opens it)
 #  python tools\run_game.py --all          (runs every profile with test = true; takes long)
 #  python tools\run_game.py --list         (lists the profiles)
 #   python tools\run_game.py boot --set timeout=60 --set audio=true
 #
-# Relative paths are relative to the project folder (CrashRecomp).
+# Relative paths are relative to the project folder (CrashOTTRecomp).
 # Every test runs on a copy of tests/userdata_base (fixed saves and settings.toml); only the
 # jogar profile uses your real userdata (dist/userdata).
 #
@@ -19,9 +19,9 @@
 # into the level or save through the game's own code, and buttons are anchored to events (["@gameplay_ready"]).
 
 [paths]
-exe = "build/CrashRecomp.exe"             # o exe compilado (--dist usa dist/CrashRecomp.exe)
+exe = "build/CrashOTTRecomp.exe"             # o exe compilado (--dist usa dist/CrashOTTRecomp.exe)
 game = ""                                 # your copy of the game (read only); empty = config/local.toml or [paths] game from dist/userdata/settings.toml (tools/buildenv.py)
-mods = "dist/mods"                        # the game's mods (the same folder dist\CrashRecomp.exe uses)
+mods = "dist/mods"                        # the game's mods (the same folder dist\CrashOTTRecomp.exe uses)
 userdata = "dist/userdata"                # your real saves and options: only the jogar profile (userdata_mode = "shared") uses them
 test_userdata = "tests/userdata_base"     # fixed test base (saves + settings.toml); each run uses a copy of it
 test_shadercache = "tests/shadercache"    # the tests' shader cache (new shaders from each run go in here)
@@ -36,7 +36,7 @@ auto = true
 # The toolchain comes from tools/buildenv.py: the portable one in toolchain\ (llvm-mingw, CMake, Ninja), or with
 # [build] toolchain = "msvc" in config/local.toml Visual Studio (vswhere) + clang-cl.
 build_dir = "build"
-target = "CrashRecomp"
+target = "CrashOTTRecomp"
 
 # Values used by every profile; each profile can override any of them.
 [defaults]

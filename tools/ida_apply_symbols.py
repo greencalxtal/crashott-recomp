@@ -60,7 +60,7 @@ def main():
                 set_name(int(vt['col'], 16), cls['name'] + '::RTTI_Complete_Object_Locator' + suffix)
                 vtables += 1
 
-    print('CrashRecomp symbols: %d functions named, %d kept (user names), %d vtables labelled' % (named, kept, vtables))
+    print('CrashOTT Recomp symbols: %d functions named, %d kept (user names), %d vtables labelled' % (named, kept, vtables))
 
 
 main()

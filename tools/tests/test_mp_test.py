@@ -322,7 +322,7 @@ class Launch(unittest.TestCase):
         self.assertTrue((out / "fight" / "host.log").is_file() and (out / "fight" / "client.log").is_file())
         for role, timeout in (("host", 40), ("client", 54)):
             args = (self.runs / f"20260101-000000_mp_test_{role}" / "args").read_text().splitlines()
-            for expected in ("--no-build", "build/CrashRecomp", "boot=level:L1_E2", f"timeout={timeout}",
+            for expected in ("--no-build", "build/CrashOTTRecomp", "boot=level:L1_E2", f"timeout={timeout}",
                              f"env.CRASH_MP_TEST={(self.scenarios / 'fight.mpt').resolve()}",
                              "env.CRASH_MP_OBJECTIVE_PROBE=1", "env.CRASH_MP_LAG=80", "env.CRASH_MP_LOSS=2"):
                 self.assertIn(expected, args)

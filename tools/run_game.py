@@ -1,4 +1,4 @@
-"""Runs CrashRecomp.exe with a profile from config/run.toml and checks the result.
+"""Runs CrashOTTRecomp.exe with a profile from config/run.toml and checks the result.
 
     python tools/run_game.py <profile> [--set key=value ...] [--no-build]
     python tools/run_game.py --all          # every profile with test = true
@@ -42,7 +42,7 @@ The summary prints when each event happened.
 
 Userdata: every test (userdata_mode = "copy", the default) runs on a fresh copy of the fixed test
 base, tests/userdata_base ([paths].test_userdata); only `jogar` ("shared") uses the player's
-userdata (dist/userdata). --dist runs dist/CrashRecomp.exe (tools/make_dist.py) with only
+userdata (dist/userdata). --dist runs dist/CrashOTTRecomp.exe (tools/make_dist.py) with only
 --userdata, so the exe finds the game, mods, languages and data by itself, as when the player
 double-clicks it.
 """
@@ -115,7 +115,7 @@ def load_config(path):
     # The dump is machine-specific: config/local.toml or the player's settings.toml (tools/buildenv.py).
     paths = config.setdefault("paths", {})
     if not WINDOWS and paths.get("exe", "").endswith(".exe"):
-        paths["exe"] = paths["exe"][:-4]  # run.toml names the Windows build: build/CrashRecomp
+        paths["exe"] = paths["exe"][:-4]  # run.toml names the Windows build: build/CrashOTTRecomp
     if not paths.get("game"):
         game = buildenv.game_folder()
         if game is None:
@@ -289,7 +289,7 @@ def build(config, run_dir):
         log_path = run_dir / "build.log"
         try:
             env = buildenv.build_env()
-            commands = buildenv.build_commands(ROOT, resolve(b.get("build_dir", "build")), b.get("target", "CrashRecomp"))
+            commands = buildenv.build_commands(ROOT, resolve(b.get("build_dir", "build")), b.get("target", "CrashOTTRecomp"))
         except SystemExit as error:
             print(error)
             return False
@@ -306,7 +306,7 @@ def build(config, run_dir):
         return True
     script = run_dir / "build.cmd"
     buildenv.write_cmd(script, [*buildenv.cmd_prelude(), *buildenv.build_lines(
-        ROOT, resolve(b.get("build_dir", "build")), b.get("target", "CrashRecomp"))])
+        ROOT, resolve(b.get("build_dir", "build")), b.get("target", "CrashOTTRecomp"))])
     log_path = run_dir / "build.log"
     with open(log_path, "w", encoding="utf-8", errors="replace") as log:
         result = subprocess.run(["cmd", "/d", "/c", str(script)], stdout=log, stderr=subprocess.STDOUT, cwd=ROOT)
@@ -729,7 +729,7 @@ def run_profile(config, name, overrides, do_build, dist=False):
 def main():
     # Accented messages; pipes default to the ANSI code page on Windows.
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    parser = argparse.ArgumentParser(description="Runs CrashRecomp with a profile from config/run.toml.")
+    parser = argparse.ArgumentParser(description="Runs CrashOTT Recomp with a profile from config/run.toml.")
     parser.add_argument("profile", nargs="?", help="profile to run")
     parser.add_argument("--all", action="store_true", help="run every profile with test = true")
     parser.add_argument("--list", action="store_true", help="list the profiles")
@@ -738,8 +738,8 @@ def main():
     parser.add_argument("--no-build", action="store_true", help="do not build before running")
     parser.add_argument("--config", default=str(CONFIG), help="configuration file")
     parser.add_argument("--exe", help="run another executable instead of paths.exe (e.g. one linked aside "
-                                      "while build\\CrashRecomp.exe is running); implies --no-build")
-    parser.add_argument("--dist", action="store_true", help="run dist\\CrashRecomp.exe as the player does (only --userdata; "
+                                      "while build\\CrashOTTRecomp.exe is running); implies --no-build")
+    parser.add_argument("--dist", action="store_true", help="run dist\\CrashOTTRecomp.exe as the player does (only --userdata; "
                         "the exe finds game, mods, languages and data by itself); implies --no-build (update with tools\\make_dist.py)")
     parser.add_argument("--runs", help="run folder instead of paths.runs (e.g. build/auto_tests)")
     args = parser.parse_args()
@@ -748,7 +748,7 @@ def main():
     if args.runs:
         config["paths"]["runs"] = args.runs
     if args.dist:
-        config["paths"]["exe"] = str(resolve(config["paths"].get("dist", "dist")) / ("CrashRecomp" + EXE))
+        config["paths"]["exe"] = str(resolve(config["paths"].get("dist", "dist")) / ("CrashOTTRecomp" + EXE))
         args.no_build = True
     if args.exe:
         config["paths"]["exe"] = args.exe

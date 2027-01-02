@@ -1,7 +1,7 @@
 # DEV leftovers in Crash of the Titans (Xbox 360, retail)
 
 What the developers (Radical Entertainment) left in the retail executable and data that helps test automation,
-mods and debugging, and what the CrashRecomp runtime exposes from it (surveyed 2026-10-22). The game's own build
+mods and debugging, and what the CrashOTT Recomp runtime exposes from it (surveyed 2026-10-22). The game's own build
 data: `g_bakedBuildData` = "Built by: hmillar ... 2007-07-26", `g_bakedP4Data` = 37008 (Lua globals).
 
 Code: `runtime/dev/` (`dev_tools.cpp`, `dev_cheats.cpp`, `dev_library.lua.inc`, `dev_console.cpp`,

@@ -1,4 +1,4 @@
-# Pacote de idioma do CrashRecomp: português do Brasil (README, "Tradução PT-BR").
+# Pacote de idioma do CrashOTT Recomp: português do Brasil (README, "Tradução PT-BR").
 # O jogo roda em inglês por baixo (vozes originais em inglês, english.rcf) e o runtime troca os
 # textos em inglês destes pacotes do default.rcf pelos de texts\<bíblia>.txt quando o jogo abre o
 # arquivo. Escolha em SETTINGS > IDIOMA ou com game.language = "pt-br" no userdata\settings.toml.

@@ -14,10 +14,6 @@ Released as a pre-release:
 - The installer takes the game's `.iso`.
 - Repository in English.
 
-Left:
-
-- Get reports from Windows players: nobody has built or run the game on Windows since the fork.
-
 ## v1.11: stability
 
 - Crashes at the start of episode 1, in chapter 9 and at level 20 (#10, #4, #36): boot every level, and play the
@@ -44,7 +40,7 @@ Left:
 
 - **Launcher on SDL3 on Windows too**, as on Linux and Android, instead of Win32 + Direct3D 11: one window,
   drawing and input path, so testing on Linux covers most of what Windows shows. SDL3 would have to be linked
-  into the installer. Waits for someone who can test it on Windows.
+  into the installer.
 - **HD AI Remaster and subtitles** are derived from the game: replace the downloads with tools that generate them
   from the player's own copy.
 - **Online:** real authentication (the password travels as a reusable hash), packet fuzzing and maybe a relay

@@ -150,7 +150,7 @@ def build():
          f"-DCRASH_FFMPEG_ANDROID={FFMPEG_INSTALL.as_posix() if all(f.is_file() for f in FFMPEG_LIBS) else ''}", "-Wno-dev"],
         env=env, stdout=subprocess.DEVNULL)
     say("building libmain.so and libSDL3.so")
-    run(["cmake", "--build", CMAKE_BUILD, "--target", "CrashRecomp", "CrashLauncher"], env=env)
+    run(["cmake", "--build", CMAKE_BUILD, "--target", "CrashOTTRecomp", "CrashLauncher"], env=env)
 
 
 def ffmpeg():
@@ -300,7 +300,7 @@ def keystore():
         password_file.write_text(password, encoding="ascii")
         say(f"new signing key: {KEYSTORE.relative_to(ROOT)} (keep it: an update signed with another key won't install)")
         run([jdk_tool("keytool"), "-genkeypair", "-keystore", KEYSTORE, "-alias", "crashrecomp", "-keyalg", "RSA", "-keysize", "3072",
-             "-validity", "10000", "-storepass", password, "-keypass", password, "-dname", "CN=CrashRecomp personal build"],
+             "-validity", "10000", "-storepass", password, "-keypass", password, "-dname", "CN=CrashOTT Recomp personal build"],
             stdout=subprocess.DEVNULL)
     return password_file.read_text(encoding="ascii").strip()
 
@@ -345,12 +345,12 @@ def apk(debuggable=False):
     run([jdk_tool("java"), "-cp", BUILD_TOOLS / "lib" / "d8.jar", "com.android.tools.r8.D8", "--release", "--min-api", MIN_SDK,
          "--lib", ANDROID_JAR, "--output", OUT, *class_files])
 
-    # Resources: android/res (the launcher icon) plus launcher/crashrecomp.png, the project's icon, as
-    # @drawable/crashrecomp_icon. Manifest + resources -> base APK.
+    # Resources: android/res (the launcher icon) plus launcher/crashottrecomp.png, the project's icon, as
+    # @drawable/crashottrecomp_icon. Manifest + resources -> base APK.
     res = OUT / "res"
     shutil.copytree(ROOT / "android" / "res", res)
     (res / "drawable-nodpi").mkdir(exist_ok=True)
-    shutil.copy(ROOT / "launcher" / "crashrecomp.png", res / "drawable-nodpi" / "crashrecomp_icon.png")
+    shutil.copy(ROOT / "launcher" / "crashottrecomp.png", res / "drawable-nodpi" / "crashottrecomp_icon.png")
     say("aapt2 compile + link")
     run([BUILD_TOOLS / ("aapt2" + EXE), "compile", "--dir", res, "-o", OUT / "res.zip"])
     run([BUILD_TOOLS / ("aapt2" + EXE), "link", "-o", OUT / "base.apk", "-I", ANDROID_JAR, "--manifest", ROOT / "android" / "AndroidManifest.xml",
@@ -599,7 +599,7 @@ def toolchain():
 
     # The runtime (runtime/, built by the `build` step: the same objects as libmain.so's, so the
     # game links the same on the phone) and the static libraries it needs, without debug info.
-    objects = sorted((CMAKE_BUILD / "CMakeFiles" / "CrashRecomp.dir").rglob("*.o"))
+    objects = sorted((CMAKE_BUILD / "CMakeFiles" / "CrashOTTRecomp.dir").rglob("*.o"))
     if not objects:
         sys.exit("the runtime is not built: run `python tools/android_build.py build` first")
     runtime = ONDEVICE_ROOT / "runtime"

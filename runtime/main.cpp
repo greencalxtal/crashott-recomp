@@ -1,7 +1,7 @@
-// CrashRecomp runtime entry point: sets up guest memory, maps the XEX image, fills the indirect
+// CrashOTT Recomp runtime entry point: sets up guest memory, maps the XEX image, fills the indirect
 // call table and runs the title's entry point (_xstart) on a guest thread.
 //
-// Usage: CrashRecomp.exe [--game <folder>] [--mods <folder>] [--userdata <folder>]
+// Usage: CrashOTTRecomp.exe [--game <folder>] [--mods <folder>] [--userdata <folder>]
 //                        [--languages <folder>] [--data <folder>] [--xex <default.xex>] [--image <image.bin>]
 //   Every folder defaults to one next to the exe (paths.h): game\ (or [paths] game of
 //   settings.toml, or a folder picker on the first run), mods\, userdata\, languages\, data\.
@@ -103,14 +103,14 @@ int main(int argc, char** argv)
     // the texts of the language pack chosen there, if any (after the SETTINGS label patch).
     settings::LoadLanguagePacks(paths::Languages());
     settings::Load(vfs::UserDataDir());
-    // The log also goes to userdata\crashrecomp_log.txt, always (a bug report; on Android logcat's ring is gone
+    // The log also goes to userdata\crashottrecomp_log.txt, always (a bug report; on Android logcat's ring is gone
     // minutes later, and a PC host's crash at the end of an online level left nothing to read); the last run's
-    // stays as crashrecomp_log_prev.txt (a crash, then the game opened again). [video] gpu_diagnostics only
+    // stays as crashottrecomp_log_prev.txt (a crash, then the game opened again). [video] gpu_diagnostics only
     // adds the GPU and driver details.
     {
-        std::filesystem::path logFile = vfs::UserDataDir() / "crashrecomp_log.txt";
+        std::filesystem::path logFile = vfs::UserDataDir() / "crashottrecomp_log.txt";
         std::error_code ignored;
-        std::filesystem::rename(logFile, vfs::UserDataDir() / "crashrecomp_log_prev.txt", ignored);
+        std::filesystem::rename(logFile, vfs::UserDataDir() / "crashottrecomp_log_prev.txt", ignored);
         SetLogFile(logFile.wstring().c_str());
         Log("[main] the log is also written to %s", logFile.string().c_str());
     }

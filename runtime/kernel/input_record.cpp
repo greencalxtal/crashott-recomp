@@ -164,7 +164,7 @@ namespace
         if (const char* dir = getenv("CRASH_RECORD_DIR"); dir && *dir)
             return fs::path(dir);
         fs::path folder = plat::ExecutablePath().parent_path();
-        // build\CrashRecomp.exe in the project: next to config\run.toml.
+        // build\CrashOTTRecomp.exe in the project: next to config\run.toml.
         if (fs::exists(folder.parent_path() / "config" / "run.toml"))
             return folder.parent_path() / "config" / "recorded";
         return folder / "recorded";
@@ -673,7 +673,7 @@ namespace
             }
 
             std::string text;
-            text += "# CrashRecomp: controller 0 recorded with F5 on " + startedAt + ".\n";
+            text += "# CrashOTT Recomp: controller 0 recorded with F5 on " + startedAt + ".\n";
             text += "# Run from boot with:  python tools/run_game.py " + name + "\n";
             text += "#\n";
             text += "# Time: game seconds (controller reads / 30) since the first read, not wall clock.\n";

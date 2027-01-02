@@ -1,5 +1,5 @@
 // CrashLauncher: edits userdata\settings.toml before the game starts, with the game's own look
-// (Dear ImGui on Direct3D 11), then starts CrashRecomp.exe.
+// (Dear ImGui on Direct3D 11), then starts CrashOTTRecomp.exe.
 //
 // Nothing of the game is in the launcher: like the settings screen of the runtime it reads the
 // fonts (Titans_Large / Titans_Small, with the button icons), the message frame, the stars and the
@@ -9,7 +9,7 @@
 // game folder it still opens (plain backdrop, Windows font) so the folder can be chosen in SETUP.
 //
 //   CrashLauncher.exe [--game ...] [--userdata ...] [...]   the same folder arguments as the game,
-//                                                          passed on to CrashRecomp.exe
+//                                                          passed on to CrashOTTRecomp.exe
 //   CrashLauncher.exe --screenshot <file.png> [--tab N] [--view simple|advanced]
 //                                                          draws one frame to a PNG and exits (tests)
 //   CrashLauncher.exe --diagnostics                        writes userdata\diagnostics.txt (the SETUP tab's
@@ -853,10 +853,10 @@ namespace
         g_quit = true;
         return true;
 #elif !defined(_WIN32)
-        // CrashOTTDE in the installed layout (tools/make_dist.py --installed), else CrashRecomp.
+        // CrashOTTDE in the installed layout (tools/make_dist.py --installed), else CrashOTTRecomp.
         fs::path game = paths::ExeDir() / "CrashOTTDE";
         if (!Exists(game))
-            game = paths::ExeDir() / "CrashRecomp";
+            game = paths::ExeDir() / "CrashOTTRecomp";
         pid_t pid = Exists(game) ? Spawn(game, g_passArgs, paths::ExeDir()) : 0;
         if (!pid)
         {
@@ -872,7 +872,7 @@ namespace
         // CrashOTTDE.exe in the single-file installer's layout (tools/make_dist.py --installed).
         fs::path exe = paths::ExeDir() / "CrashOTTDE.exe";
         if (!Exists(exe))
-            exe = paths::ExeDir() / "CrashRecomp.exe";
+            exe = paths::ExeDir() / "CrashOTTRecomp.exe";
         std::wstring command = L"\"" + exe.wstring() + L"\"";
         for (const std::string& arg : g_passArgs)
         {
@@ -885,7 +885,7 @@ namespace
         PROCESS_INFORMATION pi{};
         if (!CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, FALSE, 0, nullptr, paths::ExeDir().c_str(), &si, &pi))
         {
-            g_message[0] = T({ "Could not start CrashRecomp.exe:", "Não foi possível abrir o CrashRecomp.exe:" });
+            g_message[0] = T({ "Could not start CrashOTTRecomp.exe:", "Não foi possível abrir o CrashOTTRecomp.exe:" });
             g_message[1] = Narrow(exe.wstring());
             g_modal = Modal::Message;
             return false;

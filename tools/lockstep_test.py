@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 TEMPLATE = r"""
 [paths]
-exe = "build/CrashRecomp.exe"
+exe = "build/CrashOTTRecomp.exe"
 game = ""
 mods = "dist/mods"
 userdata = "dist/userdata"
@@ -38,7 +38,7 @@ runs = "build/runs"
 [build]
 auto = false
 build_dir = "build"
-target = "CrashRecomp"
+target = "CrashOTTRecomp"
 
 [profiles.net_host]
 description = "lockstep test host"

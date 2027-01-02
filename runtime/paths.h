@@ -2,7 +2,7 @@
 // Where the runtime finds everything, resolved once at startup (paths::Init) relative to the exe,
 // so the game runs from any folder without paths baked in at build time:
 //
-//   <exe folder>\CrashRecomp.exe   + the FFmpeg / DLSS / FidelityFX DLLs next to it
+//   <exe folder>\CrashOTTRecomp.exe   + the FFmpeg / DLSS / FidelityFX DLLs next to it
 //   <exe folder>\game\             the game dump (default.xex, *.rcf), optional: see Game()
 //   <exe folder>\mods\             mods (fs/vfs.h)
 //   <exe folder>\userdata\         saves, settings.toml, shader cache
@@ -12,9 +12,9 @@
 //
 // Installed by the single-file installer (tools\make_dist.py --installed): the exe is
 // CrashOTTDE.exe and only game\, mods\ and userdata\ are next to it; languages\ and data\ are in the
-// CrashRecomp\ subfolder (with the project the game was built from).
+// CrashOTTRecomp\ subfolder (with the project the game was built from).
 //
-// Development build (build\CrashRecomp.exe, no languages\ next to it and the project's
+// Development build (build\CrashOTTRecomp.exe, no languages\ next to it and the project's
 // CMakeLists.txt one level up): languages\ of the project, data = private\, and mods\ / userdata\
 // of dist\ (the player's folder made by tools\make_dist.py) or, without dist\, of the project.
 //

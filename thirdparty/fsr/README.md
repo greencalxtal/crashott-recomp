@@ -11,5 +11,5 @@ Subset of AMD's FidelityFX SDK, https://github.com/GPUOpen-LibrariesAndSDKs/Fide
 
 `runtime/gpu/upscaler.cpp` loads the DLL at run time (nothing is linked) and asks for the FSR 3.1.x
 upscaler explicitly, on the renderer's own Vulkan device. Frame generation is not used. The CMake
-build copies the DLL next to `CrashRecomp.exe`; `tools/setup.py` downloads these files (pinned
+build copies the DLL next to `CrashOTTRecomp.exe`; `tools/setup.py` downloads these files (pinned
 SHA-256). Folders left by older checkouts (`Kits/`, the `*_dx12.dll`) are not used any more.

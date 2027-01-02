@@ -99,7 +99,7 @@ def game_folder():
         pass
     if is_game_folder(ROOT / "dist" / "game"):
         return ROOT / "dist" / "game"
-    if is_game_folder(ROOT.parent / "game") and (ROOT.parent / "CrashRecomp").resolve() == ROOT.resolve():
+    if is_game_folder(ROOT.parent / "game") and (ROOT.parent / "CrashOTTRecomp").resolve() == ROOT.resolve():
         return ROOT.parent / "game"  # installed by the single-file installer (make_dist --installed)
     return None
 

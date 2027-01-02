@@ -106,7 +106,7 @@ Test profiles: `iluminacao`, `iluminacao_tela`,
 - Safe mode / diagnostics (issue #3, black flicker on an Intel UHD): `[video] gpu_safe_mode = "on"` or a
   list of `barriers, instances, serial, memory, depth, present, cache` (`rhi::SafeMode`; `CRASH_GPU_SAFE`
   overrides), `[video] gpu_diagnostics = true` (`CRASH_GPU_DIAG`): driver, heaps, limits, extensions,
-  per-format features, surface; the log also goes to `userdata\crashrecomp_log.txt`; a validation layer
+  per-format features, surface; the log also goes to `userdata\crashottrecomp_log.txt`; a validation layer
   copied into `vulkan_layers\` next to the exe is loaded (`VK_ADD_LAYER_PATH`). Always logged: driver,
   heaps, limits, formats lacking a use, swap chains / VK_SUBOPTIMAL_KHR / unshown frames, ring peak and
   mid-frame submits, memory budget.

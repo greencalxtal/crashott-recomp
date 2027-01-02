@@ -1,5 +1,5 @@
 """Self time by source line inside the given runtime functions (samples whose RIP is in them),
-with llvm-symbolizer and build\CrashRecomp.pdb.
+with llvm-symbolizer and build\CrashOTTRecomp.pdb.
 
     python tools/perf/hot_lines.py <samples.txt> <function substring> [...] [--top 20]
 """
@@ -20,7 +20,7 @@ def main():
     parser.add_argument("functions", nargs="+")
     parser.add_argument("--top", type=int, default=20)
     args = parser.parse_args()
-    symbols = P.Symbols(ROOT / "build" / "CrashRecomp.map", ROOT / "private" / "symbols" / "functions.csv")
+    symbols = P.Symbols(ROOT / "build" / "CrashOTTRecomp.map", ROOT / "private" / "symbols" / "functions.csv")
     base = 0x140000000
     exe = None
     per_function = {f: collections.Counter() for f in args.functions}
@@ -42,7 +42,7 @@ def main():
                     totals[f] += int(parts[2])
     for f, counter in per_function.items():
         query = "".join(f"0x{a:x}\n" for a in counter)
-        out = subprocess.run([SYMBOLIZER, f"--obj={ROOT / 'build' / 'CrashRecomp.exe'}", "--relativenames"],
+        out = subprocess.run([SYMBOLIZER, f"--obj={ROOT / 'build' / 'CrashOTTRecomp.exe'}", "--relativenames"],
                              input=query, capture_output=True, text=True).stdout
         blocks = out.strip().split("\n\n")
         lines = collections.Counter()

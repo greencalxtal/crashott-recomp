@@ -1,14 +1,14 @@
 """Assembles dist\\, the folder to play from: the exe and its DLLs together with mods\\, userdata\\,
 languages\\, the optional data derived from your game and a game\\ folder for the dump.
 
-    python tools/make_dist.py                         # updates dist\\ from build\\CrashRecomp.exe
+    python tools/make_dist.py                         # updates dist\\ from build\\CrashOTTRecomp.exe
     python tools/make_dist.py --game D:\\Games\\Crash   # also tells the game where your dump is
     python tools/make_dist.py --no-remaster           # without the HD AI Remaster data
     cmake --build build --target dist                 # the same, after building
 
 dist\\
     CrashLauncher.exe               the launcher: the options with the game's look, then PLAY
-    CrashRecomp.exe                 the game (our code + the recompiled code)
+    CrashOTTRecomp.exe                 the game (our code + the recompiled code)
     *.dll                           FFmpeg (LGPL), NVIDIA DLSS, AMD FidelityFX (licenses in licenses\\)
     game\\                           your game dump (default.xex, default.rcf...), or [paths] game in
                                     userdata\\settings.toml (--game; the exe also asks on the first run)
@@ -21,19 +21,19 @@ dist\\
     README.txt
 
 Updated on every run: the exe, the DLLs, languages\\, data\\, licenses\\ and README.txt. Never touched:
-game\\, mods\\ and userdata\\ (only created when missing). Fails if dist\\CrashRecomp.exe is running.
+game\\, mods\\ and userdata\\ (only created when missing). Fails if dist\\CrashOTTRecomp.exe is running.
 
 --installed (the single-file installer, through setup.py --play-dir): the play folder is the install
-folder and holds only what the player uses; the rest goes to its CrashRecomp\\ subfolder, which is
+folder and holds only what the player uses; the rest goes to its CrashOTTRecomp\\ subfolder, which is
 also the project the game was built from (the runtime finds languages\\ and data\\ there, paths.h):
 
     <install>\\                          "Crash of the Titans Definitive Edition"
-        CrashLauncher.exe, CrashOTTDE.exe (the game: build\\CrashRecomp.exe renamed), *.dll
+        CrashLauncher.exe, CrashOTTDE.exe (the game: build\\CrashOTTRecomp.exe renamed), *.dll
         game\\ (the dump, always copied), userdata\\, mods\\
-        CrashRecomp\\                    languages\\, data\\, licenses\\ + the project (toolchain\\, build\\...)
+        CrashOTTRecomp\\                    languages\\, data\\, licenses\\ + the project (toolchain\\, build\\...)
 No README.txt files there.
 
-On Linux the same, with CrashRecomp / CrashOTTDE and CrashLauncher (no .exe) and the .so files the build
+On Linux the same, with CrashOTT Recomp / CrashOTTDE and CrashLauncher (no .exe) and the .so files the build
 put next to the exe (FFmpeg, DXC, SDL3; the exes find them with their $ORIGIN rpath) instead of the DLLs.
 """
 import argparse
@@ -49,7 +49,7 @@ WINDOWS = sys.platform == "win32"
 EXE = ".exe" if WINDOWS else ""
 
 LICENSES = {
-    "CrashRecomp_LICENSE.txt": ROOT / "LICENSE",
+    "CrashOTTRecomp_LICENSE.txt": ROOT / "LICENSE",
     "THIRD_PARTY_NOTICES.md": ROOT / "THIRD_PARTY_NOTICES.md",
     "ffmpeg_LICENSE.txt": ROOT / "thirdparty" / "ffmpeg" / "LICENSE.txt",
     "ffmpeg_README.md": ROOT / "thirdparty" / "ffmpeg" / "README.md",
@@ -68,15 +68,15 @@ LICENSES = {
 REMASTERS = ["remaster_full/mods/remaster_full", "remaster_l1/mods_final/remaster_l1_final"]
 REMASTER_PARTS = ["rcf", "hd_textures"]
 
-README = """CrashRecomp - Crash of the Titans (Xbox 360) recompiled for Windows
+README = """CrashOTT Recomp - Crash of the Titans (Xbox 360) recompiled for Windows
 ===================================================================
 
-To play: CrashLauncher.exe (the options, with the game's look, then PLAY) or CrashRecomp.exe directly.
+To play: CrashLauncher.exe (the options, with the game's look, then PLAY) or CrashOTTRecomp.exe directly.
 
 Folders
   game\\       your game (default.xex, default.rcf, english.rcf, sound1.rcf...). If the game is in
               another folder, that goes in userdata\\settings.toml ([paths] game); the first time
-              without a game, CrashRecomp asks where it is.
+              without a game, CrashOTT Recomp asks where it is.
   mods\\       mods (one per folder; see the project's README, "Mods").
   userdata\\   your saves, settings.toml (the SETTINGS screen's options) and the shader cache.
   languages\\  language packs (Brazilian Portuguese).
@@ -85,7 +85,7 @@ Folders
   licenses\\   licenses of FFmpeg, DLSS, FidelityFX, SMAA and Dear ImGui.
 
 Sharing
-  This folder is your installation: don't publish it. CrashRecomp.exe holds the game's recompiled code
+  This folder is your installation: don't publish it. CrashOTTRecomp.exe holds the game's recompiled code
   and game\\ is the game itself. For someone else to play, send them the project's link
   (https://github.com/greencalxtal/crashott-recomp): the installer builds everything from their copy.
   The subtitles and HD AI Remaster in data\\ come from the project's releases; mods made from the
@@ -98,19 +98,19 @@ In-game keys: F1 overlay, F12 screenshot, Alt+Enter full screen.
 GAME_README = """Put your Crash of the Titans (Xbox 360) files here: default.xex, default.rcf,
 english.rcf, sound1.rcf, sound2.rcf, shaders\\... (the whole game folder).
 
-If the game is in another folder there is no need to copy it: CrashRecomp uses [paths] game from
+If the game is in another folder there is no need to copy it: CrashOTT Recomp uses [paths] game from
 userdata\\settings.toml (or asks for the folder the first time). The game files are never changed.
 """
 
-MODS_README = """CrashRecomp mods: one folder per mod (mods\\<name>\\...). load_order.txt (optional) sets the order.
+MODS_README = """CrashOTT Recomp mods: one folder per mod (mods\\<name>\\...). load_order.txt (optional) sets the order.
 See "Mods" in the project's README. Mods made from the game's files are for your own use only.
 """
 
 
-README_LINUX = """CrashRecomp - Crash of the Titans (Xbox 360) recompiled for Linux
+README_LINUX = """CrashOTT Recomp - Crash of the Titans (Xbox 360) recompiled for Linux
 =================================================================
 
-To play: ./CrashLauncher (the options, with the game's look, then PLAY) or ./CrashRecomp directly.
+To play: ./CrashLauncher (the options, with the game's look, then PLAY) or ./CrashOTTRecomp directly.
 On the Steam Deck, add CrashLauncher to Steam as a non-Steam game.
 
 Folders
@@ -123,7 +123,7 @@ Folders
   licenses/   licenses of FFmpeg, DXC, SDL, FreeType, SMAA and Dear ImGui.
 
 Sharing
-  This folder is your installation: don't publish it. CrashRecomp holds the game's recompiled code
+  This folder is your installation: don't publish it. CrashOTT Recomp holds the game's recompiled code
   and game/ is the game itself. For someone else to play, send them the project's link
   (https://github.com/greencalxtal/crashott-recomp): the installer builds everything from their copy.
 
@@ -147,7 +147,7 @@ def running(exe):
         return False
     try:
         out = subprocess.run(["powershell", "-NoProfile", "-Command",
-                              "Get-Process CrashRecomp, CrashOTTDE -ErrorAction SilentlyContinue | ForEach-Object { $_.Path }"],
+                              "Get-Process CrashOTTRecomp, CrashOTTDE -ErrorAction SilentlyContinue | ForEach-Object { $_.Path }"],
                              capture_output=True, text=True, timeout=30).stdout
     except (OSError, subprocess.TimeoutExpired):
         return False
@@ -231,19 +231,19 @@ def set_game_folder(userdata, game):
 def main():
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description="Assembles dist\\ (the game, ready to play) from the build.")
-    parser.add_argument("--exe", default=str(ROOT / "build" / ("CrashRecomp" + EXE)), help="the built CrashRecomp.exe (default: build\\CrashRecomp.exe)")
+    parser.add_argument("--exe", default=str(ROOT / "build" / ("CrashOTTRecomp" + EXE)), help="the built CrashOTTRecomp.exe (default: build\\CrashOTTRecomp.exe)")
     parser.add_argument("--out", default=str(ROOT / "dist"), help="output folder (default: dist)")
     parser.add_argument("--game", help="your game folder: written to [paths] game in dist's userdata\\settings.toml")
     parser.add_argument("--no-remaster", action="store_true", help="leave the HD AI Remaster out of data\\")
     parser.add_argument("--no-data", action="store_true", help="no data\\ (subtitles, symbols, remaster)")
     parser.add_argument("--installed", action="store_true",
-                        help="the installer's layout: only what the player uses in --out, the rest in --out\\CrashRecomp")
+                        help="the installer's layout: only what the player uses in --out, the rest in --out\\CrashOTTRecomp")
     args = parser.parse_args()
 
     exe = Path(args.exe).resolve()
     out = Path(args.out).resolve()
-    support = out / "CrashRecomp" if args.installed else out  # languages\, data\, licenses\
-    game_exe = out / (INSTALLED_EXE if args.installed else "CrashRecomp" + EXE)
+    support = out / "CrashOTTRecomp" if args.installed else out  # languages\, data\, licenses\
+    game_exe = out / (INSTALLED_EXE if args.installed else "CrashOTTRecomp" + EXE)
     if not exe.is_file():
         raise SystemExit(f"{exe} not found: build first (cmake --build build)")
     if running(game_exe):

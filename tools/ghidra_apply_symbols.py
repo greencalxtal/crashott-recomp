@@ -17,7 +17,7 @@
 #     CompleteObjectLocator and the TypeDescriptor, and turns the namespaces into classes.
 # Names already set by hand (SourceType.USER_DEFINED) are kept.
 #
-# @category CrashRecomp
+# @category CrashOTT Recomp
 # @runtime Jython
 import csv
 import json
@@ -153,7 +153,7 @@ def run():
             except Exception as e:
                 printerr('%s: %s' % (name, e))
 
-    print('CrashRecomp symbols: %d functions named, %d kept (user-defined), %d vtables labelled' % (named, skipped, vtables))
+    print('CrashOTT Recomp symbols: %d functions named, %d kept (user-defined), %d vtables labelled' % (named, skipped, vtables))
 
 
 run()

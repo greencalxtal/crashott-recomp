@@ -1,7 +1,7 @@
 """Attacks a real host with two made-up players (UDP on this PC, no second game) and checks that it holds:
 a pad sent for a player from another port is dropped, and no player is told another's token.
 
-    python tests/online/security.py            # builds nothing: build/CrashRecomp as it is
+    python tests/online/security.py            # builds nothing: build/CrashOTTRecomp as it is
     python tests/online/security.py --exe X    # another executable
 
 One online test at a time: it uses the game's port 47810.

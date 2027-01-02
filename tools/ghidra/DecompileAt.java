@@ -2,7 +2,7 @@
 // tools/image_to_elf.py's ELF was imported into (see docs/internals/linux_port.md):
 //   analyzeHeadless private/ghidra CrashOTT -process image.elf -noanalysis -readOnly \
 //       -scriptPath tools/ghidra -postScript DecompileAt.java 0x822765C0 [...]
-// @category CrashRecomp
+// @category CrashOTT Recomp
 import ghidra.app.decompiler.DecompInterface;
 import ghidra.app.decompiler.DecompileResults;
 import ghidra.app.script.GhidraScript;

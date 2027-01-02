@@ -1,7 +1,7 @@
 // UPDATE, in the left menu of an install made by the single-file installer (CrashSetup-<tag>.exe
 // writes its tag to .crashrecomp_version next to CrashLauncher.exe; a clone's dist\ has none, and
 // no UPDATE). At startup a thread asks GitHub for the latest release; UPDATE then downloads only
-// its CrashSetup-<tag>.exe to %TEMP%\CrashRecomp-update, checks it against the release's
+// its CrashSetup-<tag>.exe to %TEMP%\CrashOTTRecomp-update, checks it against the release's
 // SHA256SUMS.txt and starts it on this folder with --autostart and the extras installed now
 // (installer.inc). The launcher closes and the installer installs over this version: the saves,
 // settings, mods and the copy of the game in game\ stay, the new version is built from that copy,
@@ -58,7 +58,7 @@ std::string HttpGet(const std::wstring& url, std::string* body, HANDLE file = IN
     parts.lpszUrlPath = path, parts.dwUrlPathLength = DWORD(std::size(path));
     if (!WinHttpCrackUrl(url.c_str(), 0, 0, &parts) || parts.nScheme != INTERNET_SCHEME_HTTPS)
         return "not an https:// address: " + Narrow(url);
-    HINTERNET session = WinHttpOpen(L"CrashRecomp-launcher", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    HINTERNET session = WinHttpOpen(L"CrashOTTRecomp-launcher", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     HINTERNET connect = session ? WinHttpConnect(session, host, parts.nPort, 0) : nullptr;
     HINTERNET request = connect ? WinHttpOpenRequest(connect, L"GET", path, nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE)
                                 : nullptr;
@@ -217,7 +217,7 @@ void DownloadUpdate()
         error = name + T({ " is not in the release's SHA256SUMS.txt", " não está no SHA256SUMS.txt da release" });
     wchar_t temp[MAX_PATH];
     GetTempPathW(MAX_PATH, temp);
-    fs::path dir = fs::path(temp) / L"CrashRecomp-update", target = dir / Widen(name), part = target;
+    fs::path dir = fs::path(temp) / L"CrashOTTRecomp-update", target = dir / Widen(name), part = target;
     part += L".part";
     std::error_code ec;
     fs::create_directories(dir, ec);
@@ -347,7 +347,7 @@ void StartInstaller()
     };
     if (!shortcut(FOLDERID_Desktop, L""))
         command += L" --option no-desktop";
-    if (!shortcut(FOLDERID_Programs, L"CrashRecomp"))
+    if (!shortcut(FOLDERID_Programs, L"CrashOTT Recomp"))
         command += L" --option no-startmenu";
     SetEnvironmentVariableW(L"CRASH_SETUP_LANGUAGE", Pt() ? L"pt" : L"en");  // the installer speaks the launcher's language
     STARTUPINFOW si{ sizeof(si) };

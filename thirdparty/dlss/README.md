@@ -15,8 +15,8 @@ reconstruction DLLs (`nvngx_dlssg.dll`, `nvngx_dlssd.dll`) were not taken.
 
 The CMake build links the static library into **`CrashDlss.dll`** (target `CrashDlss`:
 `runtime/gpu/dlss_module/crash_dlss.cpp`, our code behind a small C interface, + `ngx_msvc_compat.cpp`),
-which `CrashRecomp.exe` (`runtime/gpu/upscaler.cpp`) and the launcher / installer (`launcher/gpu_probe.inc`,
-NGX's capability check) load at run time, and copies `nvngx_dlss.dll` next to `CrashRecomp.exe`.
+which `CrashOTTRecomp.exe` (`runtime/gpu/upscaler.cpp`) and the launcher / installer (`launcher/gpu_probe.inc`,
+NGX's capability check) load at run time, and copies `nvngx_dlss.dll` next to `CrashOTTRecomp.exe`.
 
 Distribution: the license lets an application ship the SDK's materials "as incorporated in object
 code format into a software application" (section 1.c, requirements in section 2) and limits DLSS to

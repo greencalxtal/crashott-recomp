@@ -951,7 +951,7 @@ def main(argv=None):
     parser.add_argument("names", nargs="*", metavar="NAME", help="scenarios to run")
     parser.add_argument("--all", action="store_true", help="run every scenario")
     parser.add_argument("--list", action="store_true", help="list the scenarios")
-    parser.add_argument("--exe", default="build/CrashRecomp", help="game executable (default: %(default)s)")
+    parser.add_argument("--exe", default="build/CrashOTTRecomp", help="game executable (default: %(default)s)")
     parser.add_argument("--exe-host", help="the host's executable, when not --exe (tools/proton_game.py: the Windows build)")
     parser.add_argument("--exe-client", help="the client's executable, when not --exe")
     parser.add_argument("--lag", type=int, metavar="MS", help=f"one-way delay of received packets (default {NETWORK['lag']})")

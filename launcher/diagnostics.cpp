@@ -152,7 +152,7 @@ namespace diagnostics
         std::string mods;
         for (const std::string& mod : r.mods)
             mods += (mods.empty() ? "" : ", ") + mod;
-        std::string text = "**CrashRecomp** " + (r.version.empty() ? std::string("(own build)") : r.version) + "\n\n" +
+        std::string text = "**CrashOTT Recomp** " + (r.version.empty() ? std::string("(own build)") : r.version) + "\n\n" +
                            "- System: " + r.system + "\n- CPU: " + r.cpu + "\n- Memory: " + r.memory + "\n- GPU: " + r.gpu +
                            "\n- Mods: " + (mods.empty() ? "none" : mods) + "\n\n### Settings\n" + Fenced(SettingsExcerpt(r.settings), "toml");
         if (!r.log.empty())

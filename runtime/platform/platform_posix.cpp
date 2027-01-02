@@ -564,7 +564,7 @@ namespace plat
 
     uint8_t* ReserveMemoryWithViews(size_t size, uintptr_t preferred, size_t sectionSize, const size_t* viewOffsets, size_t viewCount)
     {
-        int section = memfd_create("crashrecomp-physical", MFD_CLOEXEC);
+        int section = memfd_create("crashottrecomp-physical", MFD_CLOEXEC);
         if (section < 0)
             return nullptr;
         if (ftruncate(section, off_t(sectionSize)) != 0)
@@ -1037,7 +1037,7 @@ namespace plat
                 title ? title : "", text ? text : "");
 #if defined(__ANDROID__)
         __android_log_print(kind == MessageKind::Error ? ANDROID_LOG_ERROR : kind == MessageKind::Warning ? ANDROID_LOG_WARN : ANDROID_LOG_INFO,
-                            "CrashRecomp", "%s: %s", title ? title : "", text ? text : "");
+                            "CrashOTTRecomp", "%s: %s", title ? title : "", text ? text : "");
         return; // no zenity / kdialog: the SDL message box comes from android_main_android.cpp
 #endif
         std::string command;

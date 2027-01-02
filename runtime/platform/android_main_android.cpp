@@ -86,7 +86,7 @@ namespace
             return 0;
         auto createInstance = reinterpret_cast<PFN_vkCreateInstance>(getInstanceProcAddr(nullptr, "vkCreateInstance"));
         VkApplicationInfo app{ VK_STRUCTURE_TYPE_APPLICATION_INFO };
-        app.pApplicationName = "CrashRecomp";
+        app.pApplicationName = "CrashOTT Recomp";
         app.apiVersion = VK_API_VERSION_1_1;
         VkInstanceCreateInfo info{ VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO };
         info.pApplicationInfo = &app;
@@ -356,7 +356,7 @@ namespace
             Log("[android] no Vulkan loader: %s", dlerror());
             return;
         }
-        SDL_Window* window = SDL_CreateWindow("CrashRecomp", 0, 0, SDL_WINDOW_FULLSCREEN);
+        SDL_Window* window = SDL_CreateWindow("CrashOTT Recomp", 0, 0, SDL_WINDOW_FULLSCREEN);
         if (!window)
         {
             Log("[android] SDL_CreateWindow failed: %s", SDL_GetError());
@@ -369,7 +369,7 @@ namespace
         const char* extensions[] = { VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_ANDROID_SURFACE_EXTENSION_NAME };
         uint32_t extensionCount = 2;
         VkApplicationInfo app{ VK_STRUCTURE_TYPE_APPLICATION_INFO };
-        app.pApplicationName = "CrashRecomp";
+        app.pApplicationName = "CrashOTT Recomp";
         app.apiVersion = loaderVersion >= VK_API_VERSION_1_3 ? VK_API_VERSION_1_3 : loaderVersion;
         VkInstanceCreateInfo instanceInfo{ VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO };
         instanceInfo.pApplicationInfo = &app;
@@ -555,7 +555,7 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char* a
     const char* external = SDL_GetAndroidExternalStoragePath();
     if (!external)
     {
-        __android_log_print(ANDROID_LOG_ERROR, "CrashRecomp", "no external files folder: %s", SDL_GetError());
+        __android_log_print(ANDROID_LOG_ERROR, "CrashOTTRecomp", "no external files folder: %s", SDL_GetError());
         return 1;
     }
     std::filesystem::path files = external;
@@ -580,9 +580,9 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char* a
     if (!std::filesystem::is_regular_file(files / "game" / "default.xex", error))
     {
         std::string text = "Copy your Crash of the Titans dump (default.xex, default.rcf...) to\n" + (files / "game").string() +
-                           "\n\nThe Vulkan probe has finished: see logcat (tag CrashRecomp).";
+                           "\n\nThe Vulkan probe has finished: see logcat (tag CrashOTTRecomp).";
         Log("[android] no game in %s: stopping after the Vulkan probe", (files / "game").c_str());
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "CrashRecomp", text.c_str(), nullptr);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "CrashOTT Recomp", text.c_str(), nullptr);
         SDL_Quit();
         return 0;
     }
@@ -603,7 +603,7 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char* a
 
     // Arguments: args.txt in the files folder, one per line.
     auto* arguments = new GameArguments();
-    arguments->strings.push_back("CrashRecomp");
+    arguments->strings.push_back("CrashOTTRecomp");
     std::ifstream argsFile(files / "args.txt");
     for (std::string line; std::getline(argsFile, line);)
     {

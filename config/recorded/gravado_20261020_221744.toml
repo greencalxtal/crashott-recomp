@@ -1,4 +1,4 @@
-# CrashRecomp: controller 0 recorded with F5 on 2026-10-20 22:17:44.
+# CrashOTT Recomp: controller 0 recorded with F5 on 2026-10-20 22:17:44.
 # Run from boot with:  python tools/run_game.py gravado_20261020_221744
 #
 # Time: game seconds (controller reads / 30) since the first read, not wall clock.

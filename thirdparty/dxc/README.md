@@ -11,7 +11,7 @@ License** (`LICENSE.TXT` in that repository; the release zips carry it).
   (`LICENSE-MS.txt`, `LICENSE-LLVM.txt`), which `tools/setup.py` takes from Microsoft's signed
   release `v1.9.2609` (`dxc_2026_09_29.zip`, `bin/x64/dxcompiler.dll`, pinned SHA-256). The Vulkan
   SDK's `Bin/dxcompiler.dll` works too; the Windows SDK's copy has no SPIR-V backend and won't do.
-  CMake copies it next to `CrashRecomp.exe` (from here, or from `%VULKAN_SDK%\Bin` when this folder
+  CMake copies it next to `CrashOTTRecomp.exe` (from here, or from `%VULKAN_SDK%\Bin` when this folder
   has none).
 
 Without it the Vulkan renderer can only use SPIR-V already in `userdata\shadercache\*.spv`; the

@@ -6,7 +6,7 @@ Takes the game's own arguments, so it goes wherever a test takes an executable:
     python3 tools/mp_test.py quick --exe tools/proton_game.py                 # both games Windows
     python3 tools/mp_test.py quick --exe-host tools/proton_game.py            # Windows host, Linux client
 
-The exe is build/win/CrashRecomp.exe (CRASH_WINDOWS_EXE) and Proton the newest one Steam has (CRASH_PROTON,
+The exe is build/win/CrashOTTRecomp.exe (CRASH_WINDOWS_EXE) and Proton the newest one Steam has (CRASH_PROTON,
 its folder). The prefix is build/win/proton, shared by both games. Proton is not Windows: what passes here
 still has to be tried on a real Windows PC.
 """
@@ -31,7 +31,7 @@ def find_proton():
 
 
 def main():
-    exe = Path(os.environ.get("CRASH_WINDOWS_EXE") or ROOT / "build" / "win" / "CrashRecomp.exe")
+    exe = Path(os.environ.get("CRASH_WINDOWS_EXE") or ROOT / "build" / "win" / "CrashOTTRecomp.exe")
     if not exe.is_file():
         raise SystemExit(f"no Windows build at {exe}")
     proton = find_proton()

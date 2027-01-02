@@ -61,7 +61,7 @@ def download(url, digest, dest):
     dest.parent.mkdir(parents=True, exist_ok=True)
     print(f"downloading {url}", flush=True)
     part = dest.with_name(dest.name + ".part")
-    request = urllib.request.Request(url, headers={"User-Agent": "CrashRecomp-sdl3"})
+    request = urllib.request.Request(url, headers={"User-Agent": "CrashOTTRecomp-sdl3"})
     with urllib.request.urlopen(request, timeout=300) as response, open(part, "wb") as out:
         shutil.copyfileobj(response, out, 1 << 20)
     if sha256(part) != digest:
@@ -126,7 +126,7 @@ def main():
     # pkg-config and the compiler flags split paths at spaces ("Área de trabalho"): the sysroot through
     # a link without them.
     import tempfile
-    link = Path(tempfile.gettempdir()) / "crashrecomp-steamrt-sysroot"
+    link = Path(tempfile.gettempdir()) / "crashottrecomp-steamrt-sysroot"
     if link.is_symlink() or link.exists():
         link.unlink()
     link.symlink_to(sysroot)

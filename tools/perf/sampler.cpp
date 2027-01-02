@@ -1,9 +1,9 @@
-// Sampling profiler for CrashRecomp.exe (no admin, no ETW): every interval it suspends each thread
+// Sampling profiler for CrashOTTRecomp.exe (no admin, no ETW): every interval it suspends each thread
 // of the target that used CPU since the last tick, reads its stack with StackWalk64 (the exe's
 // .pdata covers the recompiled functions too) and resumes it. Output: one line per sample,
 //   S <tid> <cycles since last tick> <rip> <return address 1> ...   (hex, absolute)
 // plus "M <exe base>" and "T <tid> <total cycles>" at the end. tools/perf/profile.py names the
-// addresses with the linker map (build\CrashRecomp.map) and private\symbols\functions.csv.
+// addresses with the linker map (build\CrashOTTRecomp.map) and private\symbols\functions.csv.
 //
 //   sampler.exe <pid> <seconds> <interval_us> <out.txt> [max_frames]
 //

@@ -88,8 +88,8 @@ std::string MakeDiagnostics()
             report.mods.push_back(Narrow(entry.path().filename().wstring()));
     fs::path userData = paths::UserData();
     report.settings = ReadText(userData / "settings.toml");
-    report.log = ReadText(userData / "crashrecomp_log.txt");
-    report.previousLog = ReadText(userData / "crashrecomp_log_prev.txt");
+    report.log = ReadText(userData / "crashottrecomp_log.txt");
+    report.previousLog = ReadText(userData / "crashottrecomp_log_prev.txt");
 
     std::string text = diagnostics::Text(report);
     std::ofstream out(userData / "diagnostics.txt", std::ios::binary | std::ios::trunc);

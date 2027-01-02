@@ -337,7 +337,7 @@ def posed_locals(skeleton, anim, frame, conjugate):
 
 class Gltf:
     def __init__(self):
-        self.doc = {"asset": {"version": "2.0", "generator": "CrashRecomp tools/models.py"},
+        self.doc = {"asset": {"version": "2.0", "generator": "CrashOTT Recomp tools/models.py"},
                     "scene": 0, "scenes": [{"nodes": []}], "nodes": [], "meshes": [], "buffers": [],
                     "bufferViews": [], "accessors": [], "materials": [], "textures": [], "images": [],
                     "samplers": [{"wrapS": 10497, "wrapT": 10497}], "skins": []}

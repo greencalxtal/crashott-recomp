@@ -57,7 +57,7 @@ def main():
     for entry in json.loads(compdb):
         file = entry["file"].replace("\\", "/")
         command = entry.get("command", "")
-        if "CrashRecomp.dir" not in entry.get("output", "") + command or "/runtime/" not in file:
+        if "CrashOTTRecomp.dir" not in entry.get("output", "") + command or "/runtime/" not in file:
             continue
         if any(s in file for s in SKIP) or (filters and not any(f in file for f in filters)):
             continue
