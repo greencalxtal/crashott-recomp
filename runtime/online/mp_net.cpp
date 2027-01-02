@@ -42,6 +42,7 @@
 #include "mp_colors.h"
 #include "mp_drops.h"
 #include "mp_movers.h"
+#include "mp_props.h"
 #include "mp_follow.h"
 #include "mp_hybrid.h"
 #include "mp_lobby.h"
@@ -1495,6 +1496,8 @@ namespace
                 mp::drops::ReceiveState(data, size);
             else if (type == mp::movers::EVENT_MOVERS && n.role == Role::Client)
                 mp::movers::Receive(data, size);
+            else if (type == mp::props::EVENT_PROPS && n.role == Role::Client)
+                mp::props::Receive(data, size);
             else if (type == mp::drops::EVENT_CLAIM)
             {
                 if (n.role == Role::Host)
@@ -3980,6 +3983,7 @@ namespace mp
         mp::actions::Reset();
         mp::drops::NewLevel(n.level);
         mp::movers::NewLevel(n.level);
+        mp::props::NewLevel(n.level);
         memset(n.lookDone, 0, sizeof(n.lookDone));
         memset(n.interests, 0, sizeof(n.interests));
         memset(n.lastSnap, 0, sizeof(n.lastSnap));
@@ -3999,6 +4003,7 @@ namespace mp
         g_alias.clear();
         mp::drops::Reloaded();  // cases 5, 6: the drop table starts again
         mp::movers::Reloaded();
+        mp::props::Reloaded();
         objectives::LevelLoaded();
         test::LevelLoaded();
     }
@@ -4049,6 +4054,7 @@ namespace mp
             mp::objectives::SessionChanged();
             mp::drops::SessionReset();
             mp::movers::SessionReset();
+            mp::props::SessionReset();
             n.goneAt.clear();
             n.diedHere.clear();
             n.forgetNext.clear();
@@ -4464,6 +4470,25 @@ namespace
         link.name = &NameOf;
         return link;
     }
+
+    mp::props::Link PropsLink(Net& n)
+    {
+        mp::props::Link link;
+        link.host = n.role == Role::Host;
+        link.client = n.role == Role::Client;
+        link.players = n.players;
+        link.mySlot = n.slot;
+        link.level = n.level;
+        {
+            std::lock_guard<std::mutex> lock(n.padMutex);
+            for (uint32_t slot = 0; slot < mp::MAX_PLAYERS && slot < 32; ++slot)
+                if (n.remoteInPlay[slot])
+                    link.inPlay |= 1u << slot;
+        }
+        link.actors = &Actors;
+        link.name = &NameOf;
+        return link;
+    }
 }
 
 // CPathFollowingBehaviour's update (the moving pieces): this = r3, the actor = r4, f1 = the time step.
@@ -4504,6 +4529,8 @@ PPC_FUNC(sub_82092668)
         mp::drops::Tick(ctx, base, DropsLink(N()));
     if (mp::InLevel())
         mp::movers::Tick(MoversLink(N()));
+    if (mp::InLevel())
+        mp::props::Tick(PropsLink(N()));
 }
 
 // CAIManager::vf10 / CObjectiveManager::vf10: skipped on a client with CRASH_MP_SUPPRESS, once its

@@ -40,6 +40,7 @@ NAMES = {"82017B04": "NPC", "82017B8C": "titan", "82017D5C": "fodder", "82017E5C
 TITANS = {"82017B8C", "82017E5C", "82017F0C", "82017CDC", "82017DDC"}
 ENEMIES = TITANS | {"82017B04", "82017D5C", "82017C5C"}
 ACCESSORY, CRASH, COLLECTABLE = "8201662C", "82016BD4", "82016A6C"
+PROJECTILE = "82018434"  # the game's ProjectileAmmo: each machine makes its own shots, under its own names
 
 
 def alive(row):
@@ -76,6 +77,7 @@ L = {
     "jump_own_ms": 350, "jump_own_share": 0.6,  # a player's jump the reference made itself (own_speed) is no jump
     "mover_reach": 1.0, "mover_dist": 2.0, "mover_ms": 1500,  # a moving piece: the client's place vs the host's lately
     "mover_enter_ms": 5000, "mover_ahead_ms": 100,
+    "projectile_pair": 4.0,  # units: a projectile on one machine and one on the other at one place
 }
 
 
@@ -157,6 +159,10 @@ def read_state(path, role):
                         shift = int(anchor["unix"]) - int(anchor["clock"])
                 elif p[0] == "A" and len(p) == 21:
                     f = [float(v) for v in p[5:12]]
+                    # Only the physics body's height, with the drawn place right: the game does this by itself to
+                    # enemies as L5_E1 loads (also with CRASH_MP_FOLLOW=0), and no screen shows it.
+                    if not math.isfinite(f[4]) and all(map(math.isfinite, f[:4] + f[5:])):
+                        f[4] = f[1]
                     if not all(map(math.isfinite, f)):  # a moment at a level's start; place() reports one that stays
                         side.broken[p[2]].append(p[1])
                         continue
@@ -306,34 +312,44 @@ class Pair:
 
     def quiet(self, t):
         """A cutscene plays (or did 2 s ago) on either side, or a teleport / level step just ran."""
+        return self.calm_overlaps(t, t)
+
+    def calm_overlaps(self, a, b):
+        """Whether a quiet stretch (see quiet) on either side overlaps [a, b]: a teleport in the middle of a window
+        makes the whole window quiet, though neither its first nor its last moment is."""
         for side in (self.host, self.client):
-            if not hasattr(side, "calm"):
-                side.calm = [(w[0], w[0] + 2000) for w in side.world if w[2]]
-                side.calm += [(m[0] - 200, m[0] + 1500 + self.delay) for m in side.marks
-                              if re.search(r"\b(teleport|goto|level|collect|jack)\b", m[1])]
-                # One side's own level change: the other follows seconds later (mp_net.cpp FollowHostLevel).
-                # Until the scenario saw the client in again ("wait client"), however long its load took.
-                for m in side.marks:
-                    if re.search(r"\blevel (host|client|all)\b", m[1]):
-                        back = next((b[0] for b in side.marks if b[0] > m[0] and re.match(r'end "wait client.* ok', b[1])), None)
-                        side.calm.append((m[0], back + 3000 if back else m[0] + L["follow_ms"]))
-                side.calm += [(m[0] - 50, m[0] + 400) for m in side.marks if m[1].startswith("photo")]
-                # A level change by itself (the end screens): until the other side is in the new level too.
-                other = self.client if side is self.host else self.host
-                was = last = None
-                for w in side.world:
-                    level = w[1].rsplit("_", 1)[0]
-                    if was not in (None, level) and level != "-":
-                        there = next((o[0] for o in other.world if o[0] >= w[0] - L["follow_ms"] and o[1].rsplit("_", 1)[0] == level), None)
-                        # From its last row in the old level: while it loads it writes nothing, and what went is stamped late.
-                        side.calm.append((min(last, w[0] - 2000), max(there or w[0] + L["follow_ms"], w[0]) + 3000))
-                    was, last = level if level != "-" else was, w[0]
-                side.calm.sort()
-                side.calm_at = [c[0] for c in side.calm]
-            i = bisect.bisect_right(side.calm_at, t)
-            if any(a <= t <= b for a, b in side.calm[:i]):
+            self.prepare_calm(side)
+            i = bisect.bisect_right(side.calm_at, b)
+            if any(x <= b and a <= y for x, y in side.calm[:i]):
                 return True
         return False
+
+    def prepare_calm(self, side):
+        """The side's quiet stretches, sorted by start (once)."""
+        if hasattr(side, "calm"):
+            return
+        side.calm = [(w[0], w[0] + 2000) for w in side.world if w[2]]
+        side.calm += [(m[0] - 200, m[0] + 1500 + self.delay) for m in side.marks
+                      if re.search(r"\b(teleport|goto|level|collect|jack)\b", m[1])]
+        # One side's own level change: the other follows seconds later (mp_net.cpp FollowHostLevel).
+        # Until the scenario saw the client in again ("wait client"), however long its load took.
+        for m in side.marks:
+            if re.search(r"\blevel (host|client|all)\b", m[1]):
+                back = next((b[0] for b in side.marks if b[0] > m[0] and re.match(r'end "wait client.* ok', b[1])), None)
+                side.calm.append((m[0], back + 3000 if back else m[0] + L["follow_ms"]))
+        side.calm += [(m[0] - 50, m[0] + 400) for m in side.marks if m[1].startswith("photo")]
+        # A level change by itself (the end screens): until the other side is in the new level too.
+        other = self.client if side is self.host else self.host
+        was = last = None
+        for w in side.world:
+            level = w[1].rsplit("_", 1)[0]
+            if was not in (None, level) and level != "-":
+                there = next((o[0] for o in other.world if o[0] >= w[0] - L["follow_ms"] and o[1].rsplit("_", 1)[0] == level), None)
+                # From its last row in the old level: while it loads it writes nothing, and what went is stamped late.
+                side.calm.append((min(last, w[0] - 2000), max(there or w[0] + L["follow_ms"], w[0]) + 3000))
+            was, last = level if level != "-" else was, w[0]
+        side.calm.sort()
+        side.calm_at = [c[0] for c in side.calm]
 
 
 # ------------------------------------------------------------------------------------------------ detectors
@@ -493,7 +509,7 @@ def stuck(p):
             ref, view = p.reference(name, t)
             a = [r for r in ref.window(name, t, t + L["stuck_ms"]) if p.usable(r)]
             b = [r for r in view.window(name, t, t + L["stuck_ms"] + p.delay) if p.usable(r)]
-            if len(a) > 5 and len(b) > 5 and not p.quiet(t) and not p.quiet(t + L["stuck_ms"]) and \
+            if len(a) > 5 and len(b) > 5 and not p.calm_overlaps(t, t + L["stuck_ms"]) and \
                     reach(a) > L["stuck_ref"] and reach(b) < L["stuck_view"]:
                 bad.append((t, view.role, reach(a)))
             t += L["stuck_ms"] // 2
@@ -700,8 +716,29 @@ def pooled(row):
     return row.kind in ENEMIES and row.flags & HAS_RENDER and not row.flags & VISIBLE
 
 
+def projectile_partners(p):
+    """A projectile only one machine has is paired, one to one, with one only the other has when their lives overlap
+    and their first and last positions agree (each machine makes its own shots, under its own names).
+    Returns {(role, name): the other machine's name}."""
+    grace = p.delay + L["gone_ms"]
+    lone = lambda side, other: sorted(n for n, rows in side.rows.items()  # noqa: E731
+                                      if rows and rows[0].kind == PROJECTILE and n not in other.rows)
+    partner, free = {}, lone(p.client, p.host)
+    for a in lone(p.host, p.client):
+        ra = p.host.rows[a]
+        for b in free:
+            rb = p.client.rows[b]
+            if ra[-1].t >= rb[0].t - grace and rb[-1].t >= ra[0].t - grace and \
+                    math.dist(ra[0].pos, rb[0].pos) < L["projectile_pair"] and math.dist(ra[-1].pos, rb[-1].pos) < L["projectile_pair"]:
+                partner[p.host.role, a], partner[p.client.role, b] = b, a
+                free.remove(b)
+                break
+    return partner
+
+
 def life(p):
     """On both, with the same hitpoints, stun, visibility and target, and dying at the same time."""
+    twins = projectile_partners(p)
     for name in sorted(set(p.host.rows) | set(p.client.rows)):
         kind = (p.host.rows.get(name) or p.client.rows.get(name))[0].kind
         # A collectable (an orb, a pickup) must be on the other machine within about a second of being on this one,
@@ -711,10 +748,14 @@ def life(p):
         grace = p.delay + hold
         for side, other in ((p.host, p.client), (p.client, p.host)):
             samples = []
+            twin = twins.get((side.role, name))
             for row in side.rows.get(name, ()):
                 if p.t0 + grace < row.t < p.t1 - grace and (row.hp != 0) and not pooled(row) and not row.flags & OUT and not p.quiet(row.t) and \
                         (row.name.startswith("P") or watched(p, row)):
-                    there = other.rows.get(name) and any(other.at(name, row.t + d) for d in (-grace, 0, grace))
+                    if twin:  # a shot of its own under another name: there if the twin is within reach of it
+                        there = any(math.dist(q.pos, row.pos) < L["projectile_pair"] for q in other.window(twin, row.t - grace, row.t + grace))
+                    else:
+                        there = other.rows.get(name) and any(other.at(name, row.t + d) for d in (-grace, 0, grace))
                     samples.append((row.t, not there, 1.0))
             level = "warn" if kind == ACCESSORY else "fail"
             # Never on the other one: but not for a thing that came and went (the host takes away what a client
@@ -744,7 +785,8 @@ def life(p):
                 p.add(detector, "warn" if kind == COLLECTABLE else level, p.client.rows[name][0], a, b, (b - a) / 1000, L[key] / 1000,
                       f"{detector} differs for {(b - a) / 1000:.1f} s")
         deaths = [next((r.t for a, r in zip(s.rows[name], s.rows[name][1:]) if a.hp > 0 and r.hp == 0), None) for s in (p.host, p.client)]
-        if None not in deaths and kind in ENEMIES and abs(deaths[0] - deaths[1]) > L["late_ms"] + p.delay - L["delay"]:
+        if None not in deaths and kind in ENEMIES and abs(deaths[0] - deaths[1]) > L["late_ms"] + p.delay - L["delay"] \
+                and not p.quiet(min(deaths)):  # one died while the other was still loading the level
             p.add("late", "fail", p.host.rows[name][0], min(deaths), max(deaths), abs(deaths[0] - deaths[1]) / 1000, L["late_ms"] / 1000,
                   f"dies {abs(deaths[0] - deaths[1])} ms apart on the two machines")
 

@@ -482,6 +482,47 @@ class Detectors(unittest.TestCase):
         self.assertNotIn("missing", self.failed(pair), ms.text_report(pair))
         self.assertTrue(any(f.detector == "missing" and f.level == "warn" for f in pair.found), ms.text_report(pair))
 
+    def run_marked(self, fault, marks):
+        """The client with `fault`; the host's file with `marks` (its own lines, "M ms text")."""
+        with tempfile.TemporaryDirectory() as folder:
+            h, c = Path(folder, "h.tsv"), Path(folder, "c.tsv")
+            h.write_text(rows("host") + marks)
+            c.write_text(rows("client", fault))
+            return ms.analyse(ms.read_state(h, "host"), ms.read_state(c, "client"))
+
+    def test_body_height_alone_not_a_number_is_not_a_broken_position(self):
+        """The body's height only (the drawn place is right): nothing. Its x too: a fail."""
+        for broken, fails in ((("by",), False), (("bx", "by"), True)):
+            lines = ""
+            for ms_ in (2000, 5000):
+                v = {"bx": "1.000", "by": "1.000"}
+                v.update({k: "nan" for k in broken})
+                lines += f"A {ms_} NANNY 82017D5C - 1.000 1.000 1.000 {v['bx']} {v['by']} 1.000 0.0 0 0 0.10 0 10 -1 31 - -1\n"
+            lines += "A 6000 NANNY 82017D5C - 1.000 1.000 1.000 1.000 1.000 1.000 0.0 0 0 0.10 0 10 -1 31 - -1\n"
+            found = [f for f in self.run_marked(None, lines).found if "not a number" in f.text]
+            self.assertEqual(bool(found), fails, broken)
+
+    def test_stuck_teleport_in_the_middle_of_a_window_is_not_stuck(self):
+        """The host's titan teleports 0.7 s into the window 10-13 s (rows at 1000 + 1000 x world seconds); the client
+        shows it still from 9 to 15 s. Neither the window's first nor its last moment is quiet: only the middle is."""
+        self.assertIn("stuck", self.failed(self.run_marked(hold_still(E1, 8, 14), "")), "control: no teleport")
+        pair = self.run_marked(hold_still(E1, 8, 14), "M 10700 goto all enemy, teleport\n")
+        self.assertNotIn("stuck", self.failed(pair), ms.text_report(pair))
+
+    def test_projectiles_named_differently_at_one_place_pair(self):
+        """Each machine makes its own shots: the same shot under another name on the other machine is not missing."""
+        pair = self.run_extra(host_extra=shot(SHOT1, 5000, 8000), client_extra=shot(SHOT2, 5000, 8000, pos=(2.0, 1.0, 1.0)))
+        self.assertNotIn("missing", self.failed(pair), ms.text_report(pair))
+
+    def test_extra_projectile_on_one_side_is_missing(self):
+        """A shot the other machine does not have fails, and one shot there pairs with only one of two on the host."""
+        one = self.run_extra(host_extra=shot(SHOT1, 5000, 8000))
+        self.assertIn("missing", self.failed(one), ms.text_report(one))
+        two = self.run_extra(host_extra=shot(SHOT1, 5000, 8000) + shot(SHOT3, 5000, 8000), client_extra=shot(SHOT2, 5000, 8000))
+        self.assertIn("missing", self.failed(two), ms.text_report(two))
+        apart = self.run_extra(host_extra=shot(SHOT1, 5000, 8000), client_extra=shot(SHOT2, 5000, 8000, pos=(10.0, 1.0, 1.0)))
+        self.assertIn("missing", self.failed(apart), ms.text_report(apart))
+
 
 DROP = "00000000000000D1"
 
@@ -529,6 +570,28 @@ def pickup(times, name="00000000000000C1"):
     """Rows of a collectable (an orb) at those moments in ms, near the players."""
     return "".join(f"A {t} {name} 82016A6C - 0.500 1.000 0.000 0.500 1.000 0.000 0.0 0 0 0.10 0 10 -1 31 - -1\n"
                    for t in times)
+
+
+def hold_still(name, lo, hi):
+    """The client keeps `name` where it was at `lo` from `lo` to `hi` seconds of the world (the host moves on)."""
+    held = {}
+
+    def fault(t, n, i):
+        if n == name and lo < t < hi:
+            i["pos"] = i["body"] = held.setdefault(n, i["pos"])
+        return i
+    return fault
+
+
+SHOT1, SHOT2, SHOT3 = ("%016X" % n for n in (0x91, 0x92, 0x93))
+
+
+def shot(name, t0, t1, pos=(1.0, 1.0, 1.0)):
+    """A projectile (the game's ProjectileAmmo) at pos from t0 to t1 ms, a row every 100 ms, then gone."""
+    x, y, z = pos
+    out = [f"A {t} {name} 82018434 - {x:.3f} {y:.3f} {z:.3f} {x:.3f} {y:.3f} {z:.3f} 0.0 0 0 0.10 0 10 -1 31 - -1\n"
+           for t in range(t0, t1, 100)]
+    return "".join(out) + f"D {t1} {name}\n"
 
 
 if __name__ == "__main__":

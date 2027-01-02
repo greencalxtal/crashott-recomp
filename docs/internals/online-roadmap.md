@@ -29,9 +29,9 @@ con zig), mando y ratón reales en los menús nuevos, invitación de Discord.
 
 **Siguiente paso:** unirse desde otro PC por Tailscale.
 
-## Estado actual (2 de enero de 2027, los 20 niveles cargan en online)
+## Estado actual (2 de enero de 2027, arreglados rompible de L1_E1 y falsos fallos de L1_E3 y L4_E4)
 
-Todo en un solo PC, con 60 ms de ida, 0-20 ms de variación y 1 % de pérdidas. Protocolo 21: los dos ordenadores
+Todo en un solo PC, con 60 ms de ida, 0-20 ms de variación y 1 % de pérdidas. Protocolo 22: los dos ordenadores
 necesitan la misma versión. Proton no es Windows real.
 
 **Funciona** (prueba; Linux salvo que se diga):
@@ -42,28 +42,29 @@ necesitan la misma versión. Proton no es Windows real.
   se aturden de un golpe.
 - Sin fuego amigo (`game.friendly_fire = false`, manda el anfitrión): `friendly_fire` falla sin la regla y pasa con
   ella, a pie y titán contra titán. En local no se ha conseguido un golpe entre jugadores en una prueba.
-- `quick` (2 de enero), `full`, `level_end` y `level_end_lobby` pasan. Sala de mojo (1182): las dos salen solas.
+- `quick`, `full`, `level_end` y `level_end_lobby` pasaron el 2 de enero, antes del protocolo 22; no repetidas.
+- Rompible cíclico de L1_E1: `cycle_L1_E1` falla sin `mp_props` (26,9 s distinto) y pasa con él.
+- Sala de mojo (1182): las dos salen solas.
 
-**Falla o sin confirmar, por prioridad** (`quick`, `full` y `controls` pasan el 2 de enero):
+**Falla o sin confirmar, por prioridad:**
 
 1. L1_E3: dos `play` de 25 min sin cierres, ninguno llega al final. Límite de la prueba: el anfitrión se queda montado
    en un titán y el teletransporte no lo mueve (pulsar Y no lo bajó). El cliente llega a x,z de (-191, 24, 838), pero al
-   suelo (y 9,4); no se sabe si ese volumen se puede cumplir así.
-2. Objetos de clase `82018434` que al final de L1_E3 están unos solo en el anfitrión y otros solo en el cliente, y P0
-   quieto en el cliente mientras en el anfitrión anda (4 ventanas en una pasada).
-3. L4_E4: enemigos con posición no numérica y, a la vez, gafas a 5 m o 0,6 m durante 1 s en el cliente.
-4. Rompible cíclico `EB26C1597BDC767F` (L1_E1): va con el reloj del nivel y el cliente carga 8 s después, así que lo ve
-   8 s desfasado, también de cerca. Sin arreglar; `state` lo sigue suspendiendo.
-5. Cinemáticas de mitad de nivel, de final y de jefe: nunca ejecutadas en sesión. Riesgo: las secuencias repetidas de
+   suelo (y 9,4); no se sabe si ese volumen se puede cumplir así. Los proyectiles (`82018434`) «solo en una pantalla» y
+   P0 «quieto» eran del detector: la partida grabada ya no da ningún FAIL (no se ha repetido la partida).
+2. `load_L4_E4` (L4_E4 y paso a L5_E1) sigue en FAIL: gafas a 0,5-0,6 en el cliente durante 0,6 s (`F2E8E509F1FB44EA`) y
+   la vida de un objeto (`820168AC`) distinta 4 s al entrar.
+3. Cinemáticas de mitad de nivel, de final y de jefe: nunca ejecutadas en sesión. Riesgo: las secuencias repetidas de
    L5_E1 podrían retener 10 s cada vez.
-6. Piezas móviles con un jugador encima, sin probar (falta `board`). El progreso solo se guarda en el anfitrión.
-7. `autoplay` no gana los combates que piden ir montado. Sin lobby el cliente se queda en la pantalla de fin.
-8. Sin probar: Windows real, dos PC, sala de mojo desde el HUB, desconexión en la pantalla de fin, `entities_*`.
+4. Piezas móviles con un jugador encima, sin probar (falta `board`). El progreso solo se guarda en el anfitrión.
+5. `autoplay` no gana los combates que piden ir montado. Sin lobby el cliente se queda en la pantalla de fin.
+6. Sin probar: Windows real, dos PC, sala de mojo desde el HUB, desconexión en la pantalla de fin, `entities_*`.
 
 **Explicado, los detectores ya no lo suspenden** (no volver a investigarlo):
 
 - Gafas a 16-61 m: cada máquina las reparte entre enemigos iguales a su manera. Gafas y asiento a 0,5-1,1 m: la
-  animación va a otro compás. Guiones y plataformas lejos de los jugadores: cada máquina los para donde estaban. Vida
+  animación va a otro compás. Posición «no numérica» al cargar L5_E1 (se atribuía a L4_E4): es la altura del cuerpo físico
+  de unos enemigos, sale también con `CRASH_MP_FOLLOW=0` y se dibujan en su sitio. Guiones y plataformas lejos de los jugadores: cada máquina los para donde estaban. Vida
   7/0: la foto cae entre dos muertes.
 
 **Siguiente paso:** encontrar cómo bajar del titán en `autoplay` (comprobarlo con un escenario corto) antes de otro
